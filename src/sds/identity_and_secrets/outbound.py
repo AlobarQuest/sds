@@ -9,6 +9,11 @@ is refused before anything is sent. A redirect is never followed, since followin
 the headers somewhere else: it raises `Redirected`, a `NoAnswer` that holds its status. An error
 names only the exception's type, never its text, which can hold what was sent.
 
+Every request goes over https, except one to the private host the guard is built with, if any: the
+instance or the landlord, by its container's exact name, over plain HTTP at the port the code fixes
+for it (`private_hosts`). Any other name that isn't a public one is refused, and everything else
+here holds for a private host too.
+
 A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
 `OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
 so trying it again is safe (rule 21). Nothing else is tried again. The timeout is a limit on each
@@ -23,6 +28,7 @@ from dataclasses import dataclass
 from typing import Final, Protocol
 from urllib.parse import unquote, urlencode
 
+from sds.identity_and_secrets.private_hosts import PrivateHost
 from sds.identity_and_secrets.values import SecretValue, scrub
 
 ATTEMPTS: Final = 3
@@ -138,9 +144,18 @@ def seconds(timeout: object) -> float:
 
 
 class Outbound:
-    def __init__(self, sender: Sender, *, sleep: Callable[[float], None]) -> None:
+    def __init__(
+        self,
+        sender: Sender,
+        *,
+        sleep: Callable[[float], None],
+        private: PrivateHost | None = None,
+    ) -> None:
+        if private is not None and type(private) is not PrivateHost:
+            raise ValueError("the guard takes one private host, or none")
         self._sender = sender
         self._sleep = sleep
+        self._private = private
 
     def send(
         self,
@@ -157,7 +172,7 @@ class Outbound:
         header_secret: HeaderSecret | None = None,
         largest_body: int | None = None,
     ) -> Reply:
-        """Send one request over https, with `body` if it's given, if `permit` allows it, and give
+        """Send one request, with `body` if it's given, if `permit` allows it, and give
         the reply. `header_secret` and `largest_body` alone have a default, none, so no caller
         without them changes. `largest_body` is the most bytes the reply's body may hold, the
         sender's own cap when it's none; at 0 the body isn't read, and the reply's is empty.
@@ -170,9 +185,10 @@ class Outbound:
         if header_secret is not None:
             _judge_header_secret(header_secret, headers)
             held.append(header_secret.value)
+        origin = self._origin(host)
         sent_path = _judged_path(method, host, path, permit, held)
         _judge_body(body, held)
-        url = f"https://{host}{sent_path}" + (f"?{urlencode(query)}" if query else "")
+        url = f"{origin}{sent_path}" + (f"?{urlencode(query)}" if query else "")
         timeout = seconds(timeout)
         cap = _cap(largest_body)
         all_headers = _headers(headers, credential, header_secret)
@@ -196,6 +212,14 @@ class Outbound:
             if reply.status not in GATEWAY_ERRORS or attempt == attempts - 1:
                 return reply
         raise failure from None
+
+    def _origin(self, host: object) -> str:
+        """The scheme and the host to send to: plain HTTP for the private host alone."""
+        if self._private is not None and host == self._private.name:
+            return self._private.origin
+        if not isinstance(host, str) or HOST.fullmatch(host) is None:
+            raise Refused("a host is a lowercase DNS name, with no port, or the private host")
+        return f"https://{host}"
 
 
 def _cap(largest_body: object) -> tuple[int, ...]:
@@ -222,8 +246,6 @@ def _judged_path(method: str, host: str, path: str, permit: Permit, held: list[S
     """The path to send, once the permit allows it. Any doubt refuses, naming no value held."""
     if not isinstance(method, str) or METHOD.fullmatch(method) is None:
         raise Refused("a method is uppercase letters")
-    if not isinstance(host, str) or HOST.fullmatch(host) is None:
-        raise Refused("a host is a lowercase DNS name, with no port")
     if not isinstance(path, str) or PATH.fullmatch(path) is None:
         raise Refused("a path starts with / and holds only a URL path's characters")
     resolved = without_dot_segments(path)

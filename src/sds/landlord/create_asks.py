@@ -32,14 +32,15 @@ its ask's contract is `400`; a list, a record, or a vendor that fails is `503`, 
 logged.
 
 An app is served at the domains its ask names, each one of its client's apps' names, and a Change
-Manager at its client's own instance network's names alone (`client_names`); any other domain is
-the one refusal (rule 18). Each is served over HTTPS alone, plain HTTP redirected (`coolify`). A
-name the client already holds answers that resource and changes none of its domains.
+Manager at its client's Change Manager's names alone (`client_names`); any other domain, such as
+one that belongs to an instance or the landlord, is the one refusal (rule 18). Each is served over
+HTTPS alone, plain HTTP redirected (`coolify`). A name the client already holds answers that
+resource and changes none of its domains.
 
-An app gets one host entry for each name its client's apps network calls, and a Change Manager one
-for each its client's instance network calls, at the proxy's address on that network, read from
-Docker (`client_names`); an address Docker doesn't give is couldn't check, before anything is
-recorded or created. A database calls no name and gets none.
+An app gets one host entry for each of its client's apps' names, at the proxy's address on the apps
+network, read from Docker (`client_names`); an address Docker doesn't give is couldn't check, before
+anything is recorded or created. A database and a Change Manager call no name through the proxy, and
+get none.
 """
 
 from collections.abc import Callable, Mapping
@@ -164,7 +165,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         memory_mib=ask.memory_mib,
     )
     # Read before the record, so an address Docker doesn't give creates nothing.
-    called = _called(landlord.client_names, name, create.kind)
+    called = landlord.client_names.of(name).apps if create.kind == APP else ()
     hosts = host_entries(landlord.launches.docker, landlord.proxy, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     asked = landlord.launches.now()
@@ -220,24 +221,16 @@ def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
     return hosting.apps_network, hosting.apps_destination
 
 
-def _called(names: ClientNames, client: str, kind: str) -> tuple[str, ...]:
-    """The names a container of the kind calls, by the network it goes on; a database none."""
-    if kind == DATABASE:
-        return ()
-    if kind == CHANGE_MANAGER:
-        return names.on_instance_network(client)
-    return names.on_apps_network(client)
-
-
 def _names_its_own(names: ClientNames, name: str, client: Client, kind: str, ask: Any) -> bool:
     """Whether the ask's repository, for an app, and its domains, for an app or a Change Manager,
-    are the client's own: a Change Manager's among its instance network's hosts, and an app's
-    among its apps'."""
+    are the client's own: a Change Manager's among its Change Manager's names, and an app's among
+    its apps'."""
     if isinstance(ask, AppAsk) and ask.repository not in client.repositories:
         return False
     if kind == DATABASE:
         return True
-    owned = names.instance_hosts(name) if kind == CHANGE_MANAGER else names.on_apps_network(name)
+    hosts = names.of(name)
+    owned = hosts.change_manager if kind == CHANGE_MANAGER else hosts.apps
     return set(ask.domains) <= set(owned)
 
 
@@ -275,7 +268,7 @@ def _change_manager(
     hosts: _Hosts,
 ) -> str:
     image = hosting.change_manager_image
-    return landlord.hosting.create_image_app(new, image, ask.port, ask.domains, hosts)
+    return landlord.hosting.create_image_app(new, image, ask.port, ask.domains)
 
 
 CREATE_ASKS: Final = {

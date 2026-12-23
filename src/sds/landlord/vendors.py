@@ -148,11 +148,9 @@ class Hosting(Protocol):
         image: str,
         port: int,
         domains: Sequence[str],
-        hosts: Sequence[HostEntry],
     ) -> str:
         """Creates and starts an application from `image`, pinned by its digest, serving on
-        `port`, at `domains` over HTTPS alone, with `hosts` as its host entries; its uuid, or
-        `VendorFailed`."""
+        `port`, at `domains` over HTTPS alone; its uuid, or `VendorFailed`."""
         ...
 
     def restart(self, app: str) -> None:

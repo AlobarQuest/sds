@@ -131,13 +131,13 @@ from sds.identity_and_secrets.landlord_set import (
     set_permit_for,
 )
 from sds.identity_and_secrets.outbound import (
-    HOST,
     Outbound,
     Permit,
     Reply,
     seconds,
 )
 from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedCredential
+from sds.identity_and_secrets.private_hosts import is_a_private_name
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github.branch_writer import Change, Written
 
@@ -237,8 +237,8 @@ class LandlordCaller:
     def __init__(
         self, host: str, credential: PlacedCredential, outbound: Outbound, *, timeout: float
     ) -> None:
-        if not isinstance(host, str) or HOST.fullmatch(host) is None:
-            raise ValueError("a host is a lowercase DNS name, with no port")
+        if not is_a_private_name(host):
+            raise ValueError("the landlord's host is its container's name, with no port")
         if not callable(getattr(credential, "read", None)):
             raise ValueError("a caller takes where its credential is placed, as a source")
         if not isinstance(outbound, Outbound):

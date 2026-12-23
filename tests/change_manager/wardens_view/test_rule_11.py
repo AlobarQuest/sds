@@ -13,7 +13,7 @@ from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
 from sds.intake.answers import Taken
 from sds.modules.alert_hub.sender import AlertSender
-from tests.change_manager.conftest import INSTANCE, ToTheApplication
+from tests.change_manager.conftest import INSTANCE, ToTheApplication, to_the_instance
 from tests.decide.conftest import KnowsOneToken
 from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.instance.conftest import HOST as ALERTS_HOST
@@ -51,7 +51,7 @@ def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
     )
     caller = Caller(
         INSTANCE,
-        Outbound(ToTheApplication(application), sleep=lambda seconds: None),
+        to_the_instance(ToTheApplication(application)),
         source_of(SecretValue(credential_text)),
     )
     read = caller.wardens_read(wardens_token)

@@ -1,7 +1,10 @@
 """The real sender under the outbound guard: urllib, with no redirect and no proxy.
 
 urllib's default opener follows a redirect, and reads a proxy from the environment; this one does
-neither. Its headers are added as unredirected, so urllib never copies them to another request.
+neither. It sends to the URL the guard gives, over https, or over plain HTTP for a private host
+(`private_hosts`), each with the same limit and caps. Plain HTTP goes to a host on this process's
+own networks alone, and nothing is sent to any other. Its headers are added as unredirected, so
+urllib never copies them to another request.
 Every status is a reply, and a body past `LARGEST_BODY`, or past the smaller cap a caller gives, is
 refused, not read. A cap of 0 reads none of the body: the reply is its status, with no body.
 
@@ -10,10 +13,11 @@ the body (`time_limit`). Past it the connection is shut and the sender raises `T
 """
 
 import http.client
+import socket
 import ssl
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Any, Final, Protocol
 
@@ -31,29 +35,65 @@ class BodyTooLarge(Exception):
     """The reply's body runs past `LARGEST_BODY`, or the caller's smaller cap."""
 
 
+class _PrivateConnection(http.client.HTTPConnection):
+    """Plain HTTP, to a host on one of this process's own networks alone. A container's name that
+    Docker doesn't know, such as one being deployed again, can be answered by the server's own DNS;
+    an address past a gateway, public or private, is an `OSError` with nothing sent to it."""
+
+    def connect(self) -> None:
+        failure = OSError("the name has no address")
+        found = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
+        for *_, address in found:
+            connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                connection.settimeout(self.timeout)
+                connection.setsockopt(socket.SOL_SOCKET, socket.SO_DONTROUTE, 1)
+                connection.connect(address)
+            except OSError as error:
+                # Not swallowed: raised below, unless the name's next address answers.
+                connection.close()
+                failure = error
+                continue
+            self.sock = connection
+            return
+        raise failure
+
+
 class _Request(urllib.request.Request):
     """A request that holds its limit, for the handler that opens its connection."""
 
     limit: TimeLimit
 
 
-class _LimitedHttps(urllib.request.HTTPSHandler):
-    """Opens each connection where its request's limit can shut it."""
+def _limited(
+    request: urllib.request.Request, open_to: Callable[..., http.client.HTTPConnection]
+) -> Any:
+    """`open_to`, whose connection is opened where `request`'s limit can shut it."""
 
+    def connected(host: str, **given: Any) -> http.client.HTTPConnection:
+        connection = open_to(host, **given)
+        connection.connect()
+        if isinstance(request, _Request):
+            request.limit.stops(partial(shut, connection.sock))
+        return connection
+
+    return connected
+
+
+class _LimitedHttp(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_limited(req, _PrivateConnection), req)
+
+
+class _LimitedHttps(urllib.request.HTTPSHandler):
     def __init__(self) -> None:
         self._tls = ssl.create_default_context()
         self._tls.set_alpn_protocols(["http/1.1"])
         super().__init__(context=self._tls)
 
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        def connected(host: str, **given: Any) -> http.client.HTTPSConnection:
-            connection = http.client.HTTPSConnection(host, context=self._tls, **given)
-            connection.connect()
-            if isinstance(req, _Request):
-                req.limit.stops(partial(shut, connection.sock))
-            return connection
-
-        return self.do_open(connected, req)
+        opens = partial(http.client.HTTPSConnection, context=self._tls)
+        return self.do_open(_limited(req, opens), req)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -63,7 +103,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def no_redirect_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _LimitedHttps)
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirect, _LimitedHttp, _LimitedHttps
+    )
 
 
 class HttpsSender:

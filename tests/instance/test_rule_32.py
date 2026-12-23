@@ -13,6 +13,7 @@ from sds.instance.kinds import (
     Choices,
     DeclarationRefusedError,
     HttpsAddress,
+    PrivateName,
     SecretName,
     Switch,
     WholeNumber,
@@ -187,6 +188,35 @@ def test_rule_32_a_setting_that_cannot_be_read_refuses(refused, text):
 # An https address and a bounded name: each narrows to one value of a form the code fixes.
 
 ADDRESS = HttpsAddress(name="service", meaning="Where the service is.")
+
+
+CONTAINER = PrivateName(name="container", meaning="Which container.")
+
+
+@pytest.mark.parametrize("value", ["landlord-k0w4c8", "devtest-instance", "a", "a" * 63])
+def test_rule_32_a_containers_name_is_accepted(read, value):
+    assert read(f'container = "{value}"', CONTAINER).value_of(CONTAINER) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "landlord.example.test",
+        "https://landlord",
+        "landlord:8080",
+        "landlord/health",
+        "10.0.0.1",
+        "2130706433",
+        "Landlord",
+        "landlord-",
+        "land_lord",
+        "",
+        "a" * 64,
+    ],
+)
+def test_rule_32_a_public_host_a_port_or_an_address_is_no_containers_name(refused, value):
+    (problem,) = refused(f'container = "{value}"', CONTAINER)
+    assert problem == f"container: it's outside what the code allows: {CONTAINER.limit}"
 
 
 def bounded(longest: Any = 64):

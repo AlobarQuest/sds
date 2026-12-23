@@ -10,17 +10,20 @@ setting, and its token a secret, named the same way, as is Change Manager's cred
 role is read only by the command that applies the migrations, whose password comes on its standard
 input. The three secrets are in SDS's own project for the client, which the Bitwarden adapter's
 settings name. The landlord's host is a setting, and its credential is placed in the container
-(D-168), never a setting. None has a default (rule 20). `check_the_hosts` runs at
-the instance's start: alert-hub's host, the landlord's, and Change Manager's must each be a
-lowercase DNS name, as the outbound guard takes it. `check_the_container` runs there too: Change
-Manager's container must be a name the landlord gives a container, as its place ask takes it.
+(D-168), never a setting. The landlord has no public address, so its host is its container's name on
+the landlord's network, and the one private host of the instance's outbound guard
+(`the_landlords_host`). None has a default (rule 20). `check_the_hosts` runs at the instance's
+start: alert-hub's host and Change Manager's must each be a lowercase DNS name, as the outbound
+guard takes it. `check_the_container` runs there too: Change Manager's container must be a name the
+landlord gives a container, as its place ask takes it.
 """
 
 from typing import Final
 
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import HOST
-from sds.instance.kinds import BitwardenId, BoundedName, WholeNumber
+from sds.identity_and_secrets.private_hosts import Private, PrivateHost
+from sds.instance.kinds import BitwardenId, BoundedName, PrivateName, WholeNumber
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.record.engine import DEFAULT_CONNECT_LIMIT, DEFAULT_STATEMENT_LIMIT
 
@@ -99,10 +102,12 @@ CHANGE_MANAGER_CREDENTIAL_SECRET: Final = BitwardenId(
     name="change_manager_credential_secret",
     meaning="The Bitwarden ID of the secret that holds Change Manager's credential for the paths.",
 )
-LANDLORD_HOST: Final = BoundedName(
+LANDLORD_HOST: Final = PrivateName(
     name="landlord_host",
-    meaning="The host of the landlord, which the secret store module asks for the hosting's acts.",
-    longest=253,
+    meaning=(
+        "The container's name of the landlord, on the network it shares with the instances, which"
+        " the secret store module asks for the hosting's acts."
+    ),
 )
 CHANGE_MANAGER_CONTAINER: Final = BoundedName(
     name="change_manager_container",
@@ -141,15 +146,20 @@ OUTSIDE_SETTINGS: Final = (
 
 
 def check_the_hosts(settings: Settings) -> None:
-    """Refuse alert-hub's, the landlord's, or Change Manager's host when it isn't a lowercase DNS
-    name, naming each."""
+    """Refuse alert-hub's or Change Manager's host when it isn't a lowercase DNS name, naming
+    each."""
     problems = tuple(
         f"{setting.name}: it isn't a lowercase DNS name"
-        for setting in (ALERT_HUB_HOST, LANDLORD_HOST, CHANGE_MANAGER_HOST)
+        for setting in (ALERT_HUB_HOST, CHANGE_MANAGER_HOST)
         if HOST.fullmatch(settings.value_of(setting)) is None
     )
     if problems:
         raise SettingsRefusedError(problems)
+
+
+def the_landlords_host(settings: Settings) -> PrivateHost:
+    """The one host an instance calls over plain HTTP."""
+    return PrivateHost(Private.LANDLORD, settings.value_of(LANDLORD_HOST))
 
 
 def check_the_container(settings: Settings) -> None:

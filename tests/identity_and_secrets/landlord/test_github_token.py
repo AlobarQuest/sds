@@ -168,9 +168,9 @@ def test_a_time_without_a_zone_is_a_mistake_by_the_caller(ask, landlord, now):
 @pytest.mark.parametrize(
     ("host", "credential", "timeout"),
     [
-        ("Landlord.example.test", "placed", TIMEOUT),
-        ("landlord.example.test:443", "placed", TIMEOUT),
-        ("landlord", "placed", TIMEOUT),
+        ("Landlord-A1", "placed", TIMEOUT),
+        ("landlord-a1:8080", "placed", TIMEOUT),
+        ("landlord.example.test", "placed", TIMEOUT),
         (7, "placed", TIMEOUT),
         (HOST, "not a source", TIMEOUT),
         (HOST, SecretValue(CREDENTIAL), TIMEOUT),

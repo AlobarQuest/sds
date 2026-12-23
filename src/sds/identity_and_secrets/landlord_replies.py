@@ -24,7 +24,8 @@ migration run's in `landlord_migrate`.
   placed secret (`landlord_place`). A deploy and a migration run alone may also refuse with
   `{"refused": "commit_not_on_branch"}`: the commit isn't on the branch the hosting deploys the
   app from (`landlord_deploy`, `landlord_migrate`).
-- Sending: each ask is one `POST` of its JSON body through the outbound guard, with a permit for
+- Sending: each ask is one `POST` of its JSON body through the outbound guard to the landlord's
+  container on the private network it shares with the instances (`private_hosts`), with a permit for
   its own path alone (`post_permit`), the credential only in the Authorization header
   (`send_ask`).
 - An expiry: ISO 8601 with a zone, sent as `EXPIRES_AT` (`zoned_time` reads it).
@@ -47,7 +48,6 @@ from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.named import named
 from sds.identity_and_secrets.outbound import (
-    HOST,
     NoAnswer,
     Outbound,
     Permit,
@@ -56,6 +56,7 @@ from sds.identity_and_secrets.outbound import (
     seconds,
 )
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
+from sds.identity_and_secrets.private_hosts import is_a_private_name
 from sds.identity_and_secrets.values import SecretValue, scrub
 
 MODULE: Final = "secret-store"
@@ -168,8 +169,8 @@ class Asker:
     def __init__(
         self, host: str, credential: PlacedCredential, outbound: Outbound, *, timeout: float
     ) -> None:
-        if not isinstance(host, str) or HOST.fullmatch(host) is None:
-            raise ValueError("a host is a lowercase DNS name, with no port")
+        if not is_a_private_name(host):
+            raise ValueError("the landlord's host is its container's name, with no port")
         if not callable(getattr(credential, "read", None)):
             raise ValueError("an asker takes where its credential is placed, as a source")
         if not isinstance(outbound, Outbound):

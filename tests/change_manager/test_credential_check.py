@@ -20,7 +20,12 @@ from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
-from tests.change_manager.conftest import INSTANCE, MadeUpInstance, inert_change_manager
+from tests.change_manager.conftest import (
+    INSTANCE,
+    INSTANCE_URL,
+    MadeUpInstance,
+    inert_change_manager,
+)
 
 LOGIN_REFUSED = {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: Refusal.LOGIN_REFUSED.name}
 
@@ -83,7 +88,7 @@ def test_it_reads_the_record_with_the_credential_alone(caller, instance, placed,
     caller.check_credential()
 
     [(method, url, headers, body)] = instance.sent
-    assert (method, url, body) == ("GET", f"https://{INSTANCE}{wire.RECORD}", None)
+    assert (method, url, body) == ("GET", f"{INSTANCE_URL}{wire.RECORD}", None)
     assert headers[wire.CREDENTIAL_HEADER] == credential_text
     assert "Authorization" not in headers
     assert placed.reads == 1

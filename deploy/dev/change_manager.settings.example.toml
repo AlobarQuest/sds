@@ -1,5 +1,6 @@
 # The test client's Change Manager settings for the dev run, read at /etc/sds/settings.toml (the
-# image says where). Each host is a placeholder the session fills in from the runbook's steps.
+# image says where). Each https host is a placeholder the session fills in from the runbook's
+# steps; the instance is its container's name, which has no public address.
 # `tests/landlord/dev_kit/test_settings_examples.py` reads this file with Change Manager's own
 # reader, so every name and shape matches the code.
 
@@ -10,4 +11,4 @@ wardens_view = "sds-wardens-view"
 change_manager_address = "https://change-manager.dev.example.test/signed-in"
 login_service_authorization = "https://id.example.test/authorize"
 login_service_token = "https://id.example.test/api/oidc/token"
-instance_address = "https://instance.dev.example.test"
+instance_address = "devtest-instance"

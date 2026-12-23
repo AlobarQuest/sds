@@ -65,9 +65,8 @@ from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 @dataclass(frozen=True)
 class Landlord:
     """What the asks are served from: the list's and the hashes' paths, the vendors, the
-    launches, the caps on a read of logs, the names a client's containers reach through the proxy
-    and the proxy's container (`client_names`), and what a backup needs, none when backups aren't
-    set."""
+    launches, the caps on a read of logs, each client's public names and the proxy's container
+    (`client_names`), and what a backup needs, none when backups aren't set."""
 
     clients: Path
     hashes: Path

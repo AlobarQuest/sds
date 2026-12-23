@@ -3,18 +3,16 @@
 It reads the build's commit from where the image writes it (`sds.instance.build_commit`), and
 refuses to start without one. It reads the settings file `--settings` names, and refuses to start
 on a bad one, naming it (rule 20); a part that refuses a setting as it's built is refused the same
-way, and so is an instance address with a path, since the caller takes the instance's host alone.
-Any other error building a part refuses too, named by its type alone. A refusal is one log line and
-exit code 2.
+way. Any other error building a part refuses too, named by its type alone. A refusal is one log
+line and exit code 2.
 
-Otherwise it builds the parts: the outbound guard over the HTTPS sender; the sign-in's parts, the
-pending sign-ins, each way's with a key made as it's built, and the sessions in memory, the client's
-and the Warden's apart; and the caller,
-with Change Manager's credential read where the landlord places it (D-168). It serves the
-application with uvicorn on `PORT` until SIGTERM, which uvicorn handles. Every log line is one JSON
-object on stdout (Code Brain 3), the server's own lines too; there's no access log, since a
-request's query can hold a sign-in's code.
-"""
+Otherwise it builds the parts: the outbound guard over the real sender, whose one private host is
+the client's instance; the sign-in's parts, the pending sign-ins, each way's with a key made as
+it's built, and the sessions in memory, the client's and the Warden's apart; and the caller, with
+Change Manager's credential read where the landlord places it (D-168). It serves the application
+with uvicorn on `PORT` until SIGTERM, which uvicorn handles. Every log line is one JSON object on
+stdout (Code Brain 3), the server's own lines too; there's no access log, since a request's query
+can hold a sign-in's code."""
 
 import argparse
 import time
@@ -37,16 +35,15 @@ from sds.change_manager.wardens_view import WardensSignIn
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.private_hosts import Private, PrivateHost
 from sds.instance.build_commit import COMMIT_FILE, read_commit
 from sds.instance.json_logs import configure_logging, server_log_config
-from sds.instance.kinds import host_and_path
 from sds.instance.settings import Settings, SettingsRefusedError
 
 LOG = structlog.get_logger(__name__)
 
 PORT: Final = 8000
 REFUSES_TO_START: Final = 2
-NOT_A_HOST_ALONE: Final = "it has a path, and Change Manager calls its instance's host alone"
 
 
 def main(
@@ -72,7 +69,11 @@ def main(
         return REFUSES_TO_START
     try:
         settings = read_change_managers_settings(arguments.settings)
-        outbound = Outbound(sender or HttpsSender(no_redirect_opener()), sleep=time.sleep)
+        outbound = Outbound(
+            sender or HttpsSender(no_redirect_opener()),
+            sleep=time.sleep,
+            private=PrivateHost(Private.INSTANCE, settings.value_of(INSTANCE_ADDRESS)),
+        )
         application = _application(settings, commit, outbound, PlacedFile(credential_file))
     except SettingsRefusedError as refusal:
         LOG.error(
@@ -92,15 +93,12 @@ def main(
 def _application(
     settings: Settings, commit: str, outbound: Outbound, credential: PlacedFile
 ) -> FastAPI:
-    host, path = host_and_path(settings.value_of(INSTANCE_ADDRESS))
-    if path not in ("", "/"):
-        raise SettingsRefusedError((f"{INSTANCE_ADDRESS.name}: {NOT_A_HOST_ALONE}",))
     return change_manager_application(
         commit,
         sign_in_parts=sign_in_parts(settings, outbound),
         pending=PendingSignIns(time.monotonic),
         sessions=Sessions(time.time),
-        caller=Caller(host, outbound, credential),
+        caller=Caller(settings.value_of(INSTANCE_ADDRESS), outbound, credential),
         wardens=WardensSignIn(
             wardens_sign_in_parts(settings, outbound),
             PendingSignIns(time.monotonic),

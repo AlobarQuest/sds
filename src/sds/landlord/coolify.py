@@ -27,8 +27,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   (`_limited`), since Coolify's own have no rate limit: each address may send `REQUESTS_A_MINUTE`,
   with a burst of `REQUESTS_AT_ONCE`, and past that Coolify's Traefik proxy answers 429. They stand
   in place of Coolify's, so they serve the domains over HTTPS and redirect plain HTTP too, and a
-  change of its domains needs them written again. An application's host
-  entries go in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
+  change of its domains needs them written again. An application built from a repository gets its
+  host entries in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
   Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
   of their own. These endpoints are
   Coolify's documented API, not yet run against the dev Coolify. Coolify's POST isn't safe to send
@@ -178,7 +178,6 @@ class Coolify:
         image: str,
         port: int,
         domains: Sequence[str],
-        hosts: Sequence[HostEntry],
     ) -> str:
         name, digest = image.split("@")
         pulled = {
@@ -189,8 +188,7 @@ class Coolify:
         }
         path = f"{APPLICATIONS}/dockerimage"
         served = _served(domains) | _limited(domains, port)
-        body = _placed(new) | pulled | served | _run_options(hosts)
-        return self._create(path, body, 201)
+        return self._create(path, _placed(new) | pulled | served, 201)
 
     def restart(self, app: str) -> None:
         given = object_from(self._send("POST", f"{APPLICATIONS}/{app}/restart", None, 200)) or {}

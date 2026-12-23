@@ -44,6 +44,7 @@ from sds.instance.outside_settings import (
     CHANGE_MANAGER_HOST,
     CLIENT_NAME,
     LANDLORD_HOST,
+    the_landlords_host,
 )
 from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
 from sds.instance.run_settings import READ_TIMEOUT
@@ -84,7 +85,9 @@ EXIT_CODES: Final = {
 def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) -> Onboarding:
     """The member record, the landlord's creates, and the readers, as the instance builds them.
     Building them reaches nothing; the first read or ask connects."""
-    outbound = Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep)
+    outbound = Outbound(
+        HttpsSender(no_redirect_opener()), sleep=time.sleep, private=the_landlords_host(settings)
+    )
     outside = outside_parts(
         settings,
         token_file=BITWARDEN_TOKEN_FILE,

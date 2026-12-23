@@ -7,7 +7,7 @@ allows that and nothing else.
 import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, permit_for
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 
 
 def test_rule_25_each_ask_is_one_post_to_the_one_path_on_its_host(ask, landlord):
@@ -17,7 +17,7 @@ def test_rule_25_each_ask_is_one_post_to_the_one_path_on_its_host(ask, landlord)
         ("POST", HOST, GITHUB_TOKEN_PATH),
         ("POST", HOST, GITHUB_TOKEN_PATH),
     ]
-    assert all(sent.url == f"https://{HOST}{GITHUB_TOKEN_PATH}" for sent in landlord.sent)
+    assert all(sent.url == f"{THE_LANDLORD.origin}{GITHUB_TOKEN_PATH}" for sent in landlord.sent)
 
 
 def test_rule_25_the_permit_given_the_guard_allows_the_one_path(ask, landlord_outbound):

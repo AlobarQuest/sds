@@ -66,6 +66,7 @@ from sds.instance.outside_settings import (
     RECORD_PASSWORD_SECRET,
     RECORD_PORT,
     RECORD_ROLE,
+    the_landlords_host,
 )
 from sds.instance.run_settings import PASS_EVERY
 from sds.instance.runner import Runner
@@ -118,7 +119,7 @@ DEPENDENCY, LOCKED, LATEST = "left-pad", "1.3.0", "1.3.1"
 OWNER, NAME = "made-up-owner", "a-web"
 REPOSITORY, APP, APP_UUID, INSTALLATION = "a-web", "a-web-app", "appuuida1", 101
 APP_HOST = "app.example.test"
-LANDLORD = "landlord.example.test"
+LANDLORD = "landlord-a1"
 COOLIFY = "coolify.example.test"
 REGISTRY = "registry.npmjs.org"
 ALERTS = "alerts.example.test"
@@ -393,9 +394,7 @@ def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
             "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
             "SDS_LANDLORD_PROBE_PORT": "443",
             "SDS_LANDLORD_PROBE_IMAGE": "registry.example.test/probe@sha256:" + "cd" * 32,
-            "SDS_LANDLORD_CLIENT_NAMES": json.dumps(
-                {"landlord": "landlord.example.test", "clients": {}}
-            ),
+            "SDS_LANDLORD_CLIENT_NAMES": "{}",
         }
     )
     docker = FakeDocker(folder / "docker")
@@ -460,7 +459,7 @@ def started_instance(stack, folder, router, settings, sdk, credential):
         settings,
         token_file=token_file,
         sdk=lambda api, identity: sdk,
-        outbound=Outbound(router, sleep=time.sleep),
+        outbound=Outbound(router, sleep=time.sleep, private=the_landlords_host(settings)),
         stop_file=stop_file,
         landlord_credential_file=folder / "landlord-credential",
     )

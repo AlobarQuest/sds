@@ -10,7 +10,7 @@ import pytest
 from sds.change_manager.caller import Acceptance, Choice
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
-from tests.change_manager.conftest import INSTANCE, WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK
 
 STORED = {wire.TAKEN: Taken.STORED.value}
 
@@ -34,7 +34,7 @@ def test_the_acceptance_goes_to_the_answers_path_with_both_secrets(
 ):
     caller.accept(token, work, 1, Acceptance.ACCEPT)
     [(method, url, headers, _body)] = instance.sent
-    assert (method, url) == ("POST", f"https://{INSTANCE}{wire.ANSWERS}")
+    assert (method, url) == ("POST", f"{INSTANCE_URL}{wire.ANSWERS}")
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert headers[wire.CREDENTIAL_HEADER] == credential_text
     assert headers["Content-Type"] == "application/json"

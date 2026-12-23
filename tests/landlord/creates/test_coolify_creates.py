@@ -31,8 +31,8 @@ PLACED = {
     "limits_memory": "256m",
 }
 HOSTS = (
-    HostEntry("landlord.example.test", IPv4Address("10.240.250.2")),
-    HostEntry("change-manager.example.test", IPv4Address("10.240.250.2")),
+    HostEntry("web-a.example.test", IPv4Address("10.240.250.2")),
+    HostEntry("api-a.example.test", IPv4Address("10.240.250.2")),
 )
 DOMAINS = ("web-a.example.test", "www.web-a.example.test")
 # Each domain served over HTTPS by Coolify's proxy, plain HTTP redirected, and none other.
@@ -43,8 +43,8 @@ SERVED = {
     "force_domain_override": False,
 }
 RUN_OPTIONS = {
-    "custom_docker_run_options": "--add-host landlord.example.test:10.240.250.2"
-    " --add-host change-manager.example.test:10.240.250.2"
+    "custom_docker_run_options": "--add-host web-a.example.test:10.240.250.2"
+    " --add-host api-a.example.test:10.240.250.2"
 }
 
 
@@ -89,9 +89,7 @@ def test_a_database_is_created_as_postgres_from_the_image_and_started():
 
 def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
     sender = FakeSender(json_reply(201, {"uuid": "madecm1"}))
-    assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS, HOSTS) == (
-        "madecm1"
-    )
+    assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS) == "madecm1"
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/applications/dockerimage")
     name, digest = CHANGE_MANAGER_IMAGE.split("@")
@@ -109,7 +107,6 @@ def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
             "instant_deploy": True,
         }
         | SERVED
-        | RUN_OPTIONS
     )
 
 

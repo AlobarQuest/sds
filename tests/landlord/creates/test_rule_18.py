@@ -40,15 +40,38 @@ def test_rule_18_each_kind_is_created_only_on_the_network_its_kind_goes_on(creat
         # Another client's app's domain, and its own Change Manager's, asked for an app.
         (ASKS["app"][0], app_body(domains=["web-b.example.test"])),
         (ASKS["app"][0], app_body(domains=["web-a.example.test", "change-manager-a.example.test"])),
-        # Its own app's domain, and the landlord's, asked for its Change Manager.
+        # Its own app's domain asked for its Change Manager.
         (ASKS["change manager"][0], change_manager_body(domains=["web-a.example.test"])),
-        (ASKS["change manager"][0], change_manager_body(domains=["landlord.example.test"])),
         (ASKS["app"][0], app_body(domains=["made-up.example.test"])),
     ],
 )
 def test_rule_18_a_domain_not_the_clients_own_for_the_kind_is_refused(creating, path, body):
     status, reply = creating.ask(path, body)
     assert (status, json.loads(reply)) == (403, REFUSAL)
+    assert creating.hosting.created == []
+
+
+@pytest.mark.parametrize("kind", ["app", "change manager"])
+@pytest.mark.parametrize(
+    "domain",
+    ["instance-a.example.test", "instance-b.example.test", "landlord.example.test"],
+)
+def test_rule_18_a_domain_that_belongs_to_an_instance_or_the_landlord_is_refused(
+    creating, kind, domain
+):
+    path, body = ASKS[kind]
+    own = {"app": "web-a.example.test", "change manager": "change-manager-a.example.test"}[kind]
+    for domains in ([domain], [own, domain]):
+        status, reply = creating.ask(path, body(domains=domains))
+        assert (status, json.loads(reply)) == (403, REFUSAL)
+    assert creating.hosting.created == []
+
+
+@pytest.mark.parametrize("kind", ["app", "change manager"])
+@pytest.mark.parametrize("name", ["client-a-instance", "landlord-a1"])
+def test_rule_18_a_private_hosts_container_name_is_never_a_domain(creating, kind, name):
+    path, body = ASKS[kind]
+    assert creating.ask(path, body(domains=[name]))[0] == 400
     assert creating.hosting.created == []
 
 

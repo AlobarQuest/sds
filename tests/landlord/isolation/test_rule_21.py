@@ -1,6 +1,7 @@
 """Rule 21, the reaper's part: work never waits silently on one client's launch. A pass goes on past
 a container it can't remove, a record it can't read, and a launch or a client whose lock is taken,
-logs each by its name, and the next pass tries it again."""
+logs each by its name, and the next pass tries it again. While one client's container can't be
+removed, or its record is damaged, a second client's ask is answered."""
 
 import pytest
 
@@ -112,3 +113,25 @@ def test_rule_21_the_image_pass_goes_on_past_a_client_whose_lock_is_taken(landlo
     line = logged_for(capfd, images["client-a"])
     assert line["event"] == "its lock is taken, so it's left for the next pass"
     assert reap_left_images(landlord.launches) == [images["client-a"]]
+
+
+def test_rule_21_an_ask_is_answered_while_another_clients_container_cant_be_removed(
+    landlord, docker
+):
+    first = started(landlord, time_limit_s=60)
+    failing_to_remove(docker, first)
+    landlord.launches.now.move(61)
+    assert reap(landlord.launches) == []
+    assert answered_soon(lambda: start_for_b(landlord)) == 200
+    assert first in docker.containers_
+
+
+def test_rule_21_an_ask_is_answered_while_another_clients_record_is_damaged(
+    landlord, docker, tmp_path
+):
+    first = started(landlord)
+    record = tmp_path / "state" / f"{first}.json"
+    record.write_text("made up, not JSON")
+    assert answered_soon(lambda: start_for_b(landlord)) == 200
+    assert len(docker.containers_) == 2
+    assert record.read_text() == "made up, not JSON"

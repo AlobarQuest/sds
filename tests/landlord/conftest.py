@@ -44,17 +44,15 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 BUILT_FROM = "89abcdef0123456789abcdef0123456789abcdef"
 EXPIRES = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
-# The names each client's containers call, by the network their hosts are on, and the proxy's
-# container, all made up.
+# Each client's public names, and the proxy's container, all made up.
 CLIENT_NAMES = ClientNames(
-    landlord="landlord.example.test",
     clients={
         "client-a": ClientHosts(
-            instance=("instance-a.example.test", "change-manager-a.example.test"),
+            change_manager=("change-manager-a.example.test",),
             apps=("web-a.example.test",),
         ),
         "client-b": ClientHosts(
-            instance=("instance-b.example.test", "change-manager-b.example.test"),
+            change_manager=("change-manager-b.example.test",),
             apps=("web-b.example.test",),
         ),
     },

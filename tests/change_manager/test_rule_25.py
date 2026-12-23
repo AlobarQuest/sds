@@ -7,10 +7,10 @@ import secrets
 import pytest
 
 from sds.change_manager.caller import Choice, permit_for
-from sds.identity_and_secrets.outbound import Outbound, Refused
+from sds.identity_and_secrets.outbound import Refused
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
-from tests.change_manager.conftest import INSTANCE, MadeUpInstance
+from tests.change_manager.conftest import INSTANCE, INSTANCE_URL, MadeUpInstance, to_the_instance
 
 
 @pytest.mark.parametrize(
@@ -37,12 +37,12 @@ def test_rule_25_the_permit_allows_its_three_paths(method, path):
         ("GET", INSTANCE, wire.RECORD + "/"),
         ("GET", INSTANCE, "/"),
         ("GET", "other.example.test", wire.RECORD),
-        ("POST", "instance.example.test.other.test", wire.ANSWERS),
+        ("POST", INSTANCE + ".other.test", wire.ANSWERS),
     ],
 )
 def test_rule_25_the_guard_refuses_anything_else_before_sending(method, host, path):
     instance = MadeUpInstance()
-    outbound = Outbound(instance, sleep=lambda seconds: None)
+    outbound = to_the_instance(instance)
     with pytest.raises(Refused):
         outbound.send(
             method,
@@ -65,7 +65,7 @@ def test_rule_25_the_caller_sends_only_where_its_permit_allows(caller, instance,
     caller.wardens_read(token)
     sent = [(method, url) for method, url, _headers, _body in instance.sent]
     assert sent == [
-        ("GET", f"https://{INSTANCE}{wire.RECORD}"),
-        ("POST", f"https://{INSTANCE}{wire.ANSWERS}"),
-        ("GET", f"https://{INSTANCE}{wire.WARDENS_RECORD}"),
+        ("GET", f"{INSTANCE_URL}{wire.RECORD}"),
+        ("POST", f"{INSTANCE_URL}{wire.ANSWERS}"),
+        ("GET", f"{INSTANCE_URL}{wire.WARDENS_RECORD}"),
     ]

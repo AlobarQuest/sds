@@ -34,11 +34,9 @@ database_image = "{POSTGRES_IMAGE}"
 """
 
 
-# The proxy's address on each client's two networks, as the fake Docker gives it.
+# The proxy's address on each client's apps network, as the fake Docker gives it.
 APPS_PROXY = IPv4Address("10.240.250.2")
-INSTANCE_PROXY = IPv4Address("10.240.251.2")
 B_APPS_PROXY = IPv4Address("10.240.252.2")
-B_INSTANCE_PROXY = IPv4Address("10.240.253.2")
 HOSTED_LIST = LIST + hosting_table("client-a", "a") + hosting_table("client-b", "b")
 
 
@@ -119,9 +117,8 @@ class CreatingHosting(FakeHosting):
         image: str,
         port: int,
         domains: Sequence[str],
-        hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create("image-app", new, image, port, tuple(domains), tuple(hosts))
+        return self._create("image-app", new, image, port, tuple(domains))
 
 
 @pytest.fixture
@@ -132,9 +129,7 @@ def creating(tmp_path):
         assert isinstance(docker, FakeDocker)
         addresses = docker.addresses_
         addresses[("client-a-apps", PROXY)] = APPS_PROXY
-        addresses[("client-a-instance", PROXY)] = INSTANCE_PROXY
         addresses[("client-b-apps", PROXY)] = B_APPS_PROXY
-        addresses[("client-b-instance", PROXY)] = B_INSTANCE_PROXY
         yield running
 
 

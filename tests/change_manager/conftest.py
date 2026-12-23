@@ -63,6 +63,7 @@ from sds.identity_and_secrets.login_settings import (
 )
 from sds.identity_and_secrets.login_tokens import LoginTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.identity_and_secrets.private_hosts import Private, PrivateHost
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
 from sds.instance.web.record_reply import reply_of
@@ -99,8 +100,15 @@ from tests.record.reading.conftest import PORTFOLIO
 
 __all__ = ["Failing", "login_service"]
 
-INSTANCE = "instance.example.test"
+INSTANCE = "client-a-instance"
+THE_INSTANCE = PrivateHost(Private.INSTANCE, INSTANCE)
+INSTANCE_URL = f"http://{INSTANCE}:8000"
 WORK = "work-made-up-1"
+
+
+def to_the_instance(sender):
+    """The outbound guard as Change Manager's entry point builds it, over `sender`."""
+    return Outbound(sender, sleep=lambda seconds: None, private=THE_INSTANCE)
 
 
 @dataclass
@@ -172,7 +180,7 @@ def instance():
 
 @pytest.fixture
 def caller(instance, placed):
-    return Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), placed)
+    return Caller(INSTANCE, to_the_instance(instance), placed)
 
 
 def shown_work(work=WORK, version=VERSION):
@@ -210,11 +218,11 @@ class ToTheApplication:
     """Stands where the HTTPS sender stands, and hands each request to the web application."""
 
     def __init__(self, application):
-        self.client = TestClient(application, base_url=f"https://{INSTANCE}")
+        self.client = TestClient(application, base_url=INSTANCE_URL)
 
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
-        assert url.startswith(f"https://{INSTANCE}/")
-        path = url.removeprefix(f"https://{INSTANCE}")
+        assert url.startswith(f"{INSTANCE_URL}/")
+        path = url.removeprefix(INSTANCE_URL)
         response = self.client.request(
             method, path, headers=dict(headers), content=body, follow_redirects=False
         )
@@ -293,7 +301,7 @@ def real_caller(record, onboardings, token, credential_text, placed):
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
     )
-    outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
+    outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, placed)
 
 
@@ -332,7 +340,7 @@ def real_caller_checking_logins(record, onboardings, credential_text, login_serv
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
     )
-    outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
+    outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))
 
 
@@ -355,7 +363,7 @@ def good_setting_lines():
         CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
         LOGIN_SERVICE_AUTHORIZATION.name: f'"{AUTHORIZATION_ADDRESS}"',
         LOGIN_SERVICE_TOKEN.name: f'"{TOKEN_ADDRESS}"',
-        INSTANCE_ADDRESS.name: f'"https://{INSTANCE}"',
+        INSTANCE_ADDRESS.name: f'"{INSTANCE}"',
     }
 
 
@@ -501,7 +509,7 @@ def inert_change_manager(build):
     )
     caller = Caller(
         INSTANCE,
-        Outbound(never_found, sleep=lambda _seconds: None),
+        to_the_instance(never_found),
         source_of(SecretValue(f"made-up-credential-{secrets.token_hex(16)}")),
     )
     return change_manager_application(

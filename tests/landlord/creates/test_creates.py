@@ -58,7 +58,7 @@ def test_change_manager_is_created_from_the_listed_image_on_the_instance_network
     status, body = creating.ask(ASKS["change manager"][0], change_manager_body())
     assert (status, json.loads(body)) == (200, {"resource": "a-change-manager"})
     [created] = creating.hosting.created
-    assert (created.kind, created.new.destination, created.given[:-1]) == (
+    assert (created.kind, created.new.destination, created.given) == (
         "image-app",
         "destinationa2",
         (CHANGE_MANAGER_IMAGE, 8000, ("change-manager-a.example.test",)),
