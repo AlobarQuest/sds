@@ -1,20 +1,32 @@
 """The reads onboarding's readiness checks take: a file at the repository's root at a commit, and a
 branch's protection whole; and GitHub's status, held in a read's couldn't check."""
 
+import json
+
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
-from sds.modules.github.branch_rule import NO_RULE, BranchRule, Protection, RequiredCheck
+from sds.modules.github.branch_rule import NO_RULE, BranchRule, Protection
+from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.reader import CONTENTS
 
 DOCKERFILE = "Dockerfile"
 NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
 BRANCH = "/branches/main"
+NO_REVIEW = {"required_approving_review_count": 0}
 
 
 def a_file(path=DOCKERFILE, **changed):
     return {"type": "file", "name": path, "path": path, "sha": "d" * 40, "size": 12} | changed
+
+
+def on_protection(github, made, protection, *rules):
+    """`main` is protected by `protection`, and `rules` are its rulesets' active rules."""
+    github.on(f"{made.REPO}{BRANCH}", {"name": "main", "protected": True})
+    github.on(f"{made.REPO}{BRANCH}/protection", protection)
+    listed = Reply(200, json.dumps(list(rules)).encode())
+    github.on(f"{made.REPO}/rules{BRANCH}", listed, per_page=100)
 
 
 def on_file(github, made, *replies, path=DOCKERFILE):
@@ -64,13 +76,9 @@ def test_an_unprotected_branch_has_no_rule_and_requires_no_check(reader, github,
 
 
 def test_a_protected_branch_gives_its_rule_and_its_required_checks(reader, github, made):
-    github.on(f"{made.REPO}{BRANCH}", {"name": "main", "protected": True})
-    github.on(
-        f"{made.REPO}{BRANCH}/protection",
-        {
-            "required_status_checks": made.protection("tests", "lint"),
-            "required_pull_request_reviews": {"required_approving_review_count": 0},
-        },
+    checks = made.protection("tests", "lint")
+    on_protection(
+        github, made, {"required_status_checks": checks, "required_pull_request_reviews": NO_REVIEW}
     )
     answer = reader.protection("main")
     assert answer.value == Protection(
@@ -80,10 +88,90 @@ def test_a_protected_branch_gives_its_rule_and_its_required_checks(reader, githu
 
 
 def test_a_protection_without_status_checks_requires_none(reader, github, made):
-    github.on(f"{made.REPO}{BRANCH}", {"name": "main", "protected": True})
-    github.on(f"{made.REPO}{BRANCH}/protection", {"required_pull_request_reviews": {}})
+    on_protection(github, made, {"required_pull_request_reviews": NO_REVIEW})
     answer = reader.protection("main")
     assert answer.value == Protection(BranchRule(pull_request=True, behind_refused=False), ())
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        {"required_approving_review_count": 1},
+        NO_REVIEW | {"require_code_owner_reviews": True},
+        NO_REVIEW | {"require_last_push_approval": True},
+    ],
+)
+def test_a_protection_that_needs_a_persons_approval_requires_a_review(
+    reader, github, made, reviews
+):
+    on_protection(github, made, {"required_pull_request_reviews": reviews})
+    assert reader.protection("main").value.review is True
+
+
+def test_a_protection_that_doesnt_say_how_many_approvals_is_couldnt_check(reader, github, made):
+    on_protection(github, made, {"required_pull_request_reviews": {}})
+    assert reader.protection("main").answer is Read.COULDNT_CHECK
+
+
+def test_a_rulesets_review_and_checks_are_read(reader, github, made):
+    check = {"context": "scan"}
+    named = {"context": "build", "integration_id": made.APP_ID}
+    rules = [
+        {"type": "deletion"},
+        {"type": "pull_request", "parameters": {"required_approving_review_count": 1}},
+        {
+            "type": "required_status_checks",
+            "parameters": {"required_status_checks": [check, named]},
+        },
+    ]
+    on_protection(github, made, {}, *rules)
+    found = reader.protection("main").value
+    assert found.review is True
+    assert found.required == ()
+    assert found.by_ruleset == (RequiredCheck("build", made.APP_ID), RequiredCheck("scan", None))
+
+
+@pytest.mark.parametrize(
+    ("protection", "rule", "refused"),
+    [
+        ({}, {"type": "pull_request", "parameters": NO_REVIEW}, True),
+        (
+            {"required_pull_request_reviews": NO_REVIEW},
+            {"type": "pull_request", "parameters": NO_REVIEW},
+            False,
+        ),
+        ({"required_pull_request_reviews": NO_REVIEW}, {"type": "merge_queue"}, True),
+        ({}, {"type": "deletion"}, False),
+    ],
+    ids=["a pull request it alone requires", "one both require", "a merge queue", "another rule"],
+)
+def test_a_ruleset_that_refuses_the_way_sds_merges_is_read(
+    reader, github, made, protection, rule, refused
+):
+    on_protection(github, made, protection, rule)
+    assert reader.protection("main").value.merge_refused is refused
+
+
+def test_a_ruleset_that_needs_no_approval_requires_no_review(reader, github, made):
+    on_protection(github, made, {}, {"type": "pull_request", "parameters": NO_REVIEW})
+    assert reader.protection("main").value.review is False
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        [{"type": "pull_request"}],
+        [{"type": "required_status_checks", "parameters": {"required_status_checks": [{}]}}],
+        [{"type": "deletion"}] * 100,
+        ["made-up-text"],
+    ],
+    ids=["no parameters", "a check with no name", "a whole page", "not a rule"],
+)
+def test_rulesets_of_another_shape_are_couldnt_check(reader, github, made, rules):
+    on_protection(github, made, {}, *rules)
+    answer = reader.protection("main")
+    assert answer.answer is Read.COULDNT_CHECK
+    assert "made-up-text" not in answer.reason
 
 
 def test_a_protection_github_wont_show_is_couldnt_check_with_its_status(reader, github, made):

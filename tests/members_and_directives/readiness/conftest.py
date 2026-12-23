@@ -13,7 +13,9 @@ from sds.checks.result import Answer, Result
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.members_and_directives.readiness_checks import Readers
 from sds.modules.github.answers import GitHubAnswer, Read
-from sds.modules.github.branch_rule import BranchRule, Protection, RequiredCheck
+from sds.modules.github.branch_rule import BranchRule, Protection
+from sds.modules.github.branch_ruleset import RequiredCheck
+from sds.modules.github.pushed_checks import Ran
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.https_redirect.reader import REDIRECT_CHECK
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
@@ -25,6 +27,7 @@ HEAD = "a" * 40
 APP = "app-resource-1"
 DATABASE = "database-resource-1"
 STRICT = BranchRule(pull_request=True, behind_refused=True)
+MANIFEST = '{"dependencies": {"left-pad": "^1.0.0"}, "devDependencies": {"is-odd": "1.0.0"}}'
 CHECKED = Protection(STRICT, (RequiredCheck("tests", None),))
 
 NO_DEPLOY = f"""\
@@ -33,6 +36,7 @@ owner = "example-owner"
 repository = "example-app"
 resource = "repository-resource-1"
 npm = true
+checks_hold_production_secrets = false
 databases = ["{DATABASE}"]
 """
 DEPLOYS = f"""\
@@ -66,12 +70,15 @@ def couldnt(asked, status=None, reason="GitHub answered 403"):
 @dataclass
 class FakeRepository:
     """GitHub's reads for the member's repository. `files` maps a root file to its answer; a file
-    it doesn't name is there."""
+    it doesn't name is there. `manifest` is npm's manifest, and `locked` the versions its lock file
+    locks, each name asked for at `1.0.0` when it's None."""
 
     branch: GitHubAnswer[str] = field(default_factory=lambda: answer("branch", "main"))
     head: GitHubAnswer[str] = field(default_factory=lambda: answer("head", HEAD))
     protected: GitHubAnswer[Protection] = field(default_factory=lambda: answer("rule", CHECKED))
     files: dict[str, GitHubAnswer[str]] = field(default_factory=dict)
+    manifest: GitHubAnswer[str] = field(default_factory=lambda: answer("manifest", MANIFEST))
+    locked: GitHubAnswer[dict[str, str]] | None = None
     asked: list[tuple[str, ...]] = field(default_factory=list)
 
     def default_branch(self):
@@ -85,6 +92,16 @@ class FakeRepository:
     def file_at(self, commit, path):
         self.asked.append(("file_at", commit, path))
         return self.files.get(path, answer(path, path))
+
+    def manifest_text(self, commit):
+        self.asked.append(("manifest_text", commit))
+        return self.manifest
+
+    def locked_versions(self, commit, names):
+        self.asked.append(("locked_versions", commit, *names))
+        if self.locked is not None:
+            return self.locked
+        return answer("the lock file", dict.fromkeys(names, "1.0.0"))
 
     def protection(self, branch):
         self.asked.append(("protection", branch))
@@ -116,6 +133,24 @@ class FakeApp:
         return self.https
 
 
+@dataclass
+class FakePush:
+    """Whether the required checks ran on a branch SDS pushed. Each push records what it was
+    given."""
+
+    found: Ran = field(default_factory=lambda: Ran(Answer.PASSED))
+    asked: list[tuple[str, tuple[RequiredCheck, ...]]] = field(default_factory=list)
+
+    def ran(self, commit, required):
+        self.asked.append((commit, required))
+        return self.found
+
+
+@pytest.fixture
+def push():
+    return FakePush()
+
+
 @pytest.fixture
 def repository():
     return FakeRepository()
@@ -127,10 +162,11 @@ def app():
 
 
 @pytest.fixture
-def readers(repository, app):
+def readers(repository, app, push):
     return Readers(
         repository=repository,
         running_commit=app.read_running_commit,
         health=app.read_health,
         https=app.read_https,
+        pushed_checks=push.ran,
     )

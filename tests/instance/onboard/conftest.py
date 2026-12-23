@@ -16,7 +16,7 @@ from tests.members_and_directives.onboarding.conftest import (
     PERSON,
     FakeLandlord,
 )
-from tests.members_and_directives.readiness.conftest import FakeApp, FakeRepository
+from tests.members_and_directives.readiness.conftest import FakeApp, FakePush, FakeRepository
 from tests.record.conftest import InMemoryMemberRecord
 
 __all__ = ["values"]
@@ -56,7 +56,11 @@ def onboarding(tmp_path, settings_file, record, landlord, capsys):
         path.write_text(footprint)
         app = FakeApp()
         readers = Readers(
-            FakeRepository(), app.read_running_commit, app.read_health, app.read_https
+            FakeRepository(),
+            app.read_running_commit,
+            app.read_health,
+            app.read_https,
+            FakePush().ran,
         )
 
         def parts_of(settings, clock):

@@ -1,10 +1,11 @@
 """Intake's npm reporter, for house rule 7: a known vulnerability in a member's dependency, from the
 registry's advisory data, starts a security patch's work through the "something happened" door."""
 
-from sds.intake.answers import Taken
+from sds.intake.answers import Refusal, Taken
 from sds.intake.kinds_of_fact import NPM_KNOWN_VULNERABILITY
 from sds.members_and_directives.kinds_of_change import SECURITY_PATCH
 from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
+from sds.modules.toolchain import npm
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.stop import Switch
 from sds.propose.dependency import NO_NEW_VERSION
@@ -40,6 +41,28 @@ def test_with_no_published_fix_it_still_starts_work_whose_fix_is_none(
     assert works.entries(answer.answer.work)[0].kind == SECURITY_PATCH.name
     [_, fact] = member_record.entries(NAMED)
     assert dict(fact.values)["fixed"] == NO_NEW_VERSION
+
+
+def test_a_fix_make_cant_move_to_is_refused_once_and_starts_nothing(
+    reporter, dependencies, registry, works
+):
+    """The vulnerability's refusal stands for the newer release's, which would be the same alert."""
+    registry.versions["left-pad"] = "1.4.0"
+    registry.vulnerabilities["left-pad"] = FIXED
+    dependencies.refused["left-pad"] = npm.Refusal.NOT_A_KEPT_FORM
+    [answer] = reporter.report(NOW)
+    assert answer.answer.refusal is Refusal.CANT_UPDATE
+    assert "vulnerability" in answer.answer.reason
+    assert works.kept == []
+
+
+def test_a_vulnerability_with_no_fix_is_reported_though_make_cant_update_it(
+    reporter, dependencies, registry, works
+):
+    registry.vulnerabilities["left-pad"] = Vulnerability.of(("7",), "*", None)
+    dependencies.refused["left-pad"] = npm.Refusal.NOT_A_KEPT_FORM
+    [answer] = reporter.report(NOW)
+    assert works.entries(answer.answer.work)[0].kind == SECURITY_PATCH.name
 
 
 def test_a_newer_release_and_a_vulnerability_start_one_work_each(reporter, registry, works):

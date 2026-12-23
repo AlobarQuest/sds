@@ -80,7 +80,14 @@ of its own, outside the reserved range.
 printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/wardens-stop'
 ```
 
-Then onboard each member with `sds-onboard`.
+Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
+whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
+member's workflows and from its repository's and organization's secrets. A test-only secret, and one
+that only a deploy from the default branch uses, are a no. On a no, the first run pushes one branch
+named `sds/<fingerprint>/onboarding` to the member's repository, waits up to 30 minutes for its
+checks, and deletes it. Its log names the branch before each. If a run is stopped partway, or its log
+says the branch is left, delete that branch by hand, or run the command again while the default branch
+is still at the same commit and no onboarding is proposed.
 
 ## Running it
 

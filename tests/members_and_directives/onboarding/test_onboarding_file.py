@@ -4,7 +4,11 @@ doesn't deploy. A refusal never repeats a value."""
 import pytest
 
 from sds.members_and_directives.footprint import Migrations
-from sds.members_and_directives.onboarding_file import OnboardingFileError, onboarding_from
+from sds.members_and_directives.onboarding_file import (
+    OnboardingFileError,
+    checks_hold_secrets_from,
+    onboarding_from,
+)
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import AppAt, HowOnboarded
@@ -59,6 +63,11 @@ def test_the_files_migrations_are_the_entrys():
     assert read(FOOTPRINT).migrations is None
 
 
+@pytest.mark.parametrize(("said", "holds"), [("false", False), ("true", True)])
+def test_the_wardens_answer_about_the_checks_secrets_is_read(said, holds):
+    assert checks_hold_secrets_from(NO_DEPLOY.replace("false", said)) is holds
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -70,6 +79,8 @@ def test_the_files_migrations_are_the_entrys():
         NO_DEPLOY.replace('member = "app-a"\n', ""),
         NO_DEPLOY.replace('"example-owner"', "7"),
         NO_DEPLOY.replace("npm = true", 'npm = "made-up-text"'),
+        NO_DEPLOY.replace("checks_hold_production_secrets = false\n", ""),
+        NO_DEPLOY.replace("secrets = false", 'secrets = "made-up-text"'),
         NO_DEPLOY.replace('["test", "build"]', '"made-up-text"'),
         NO_DEPLOY + 'databases = "made-up-text"\n',
         NO_DEPLOY + 'databases = ["made up text"]\n',

@@ -27,47 +27,52 @@ repository, for that name, then that branch's ref, for its commit. A name that h
 couldn't check before it's given out or put in a path.
 
 npm's manifest is read from the repository's root, whole, as its UTF-8 text, from GitHub's
-contents reply in base64. A 404 for it is not there only once GitHub shows the commit exists, as
-for an empty list of check runs; any other reply is couldn't check. The text is the answer's value,
-never in its question or reason.
+contents reply, or, when it's over 1 MB, from its git blob, up to a cap (`whole_file`). A 404 for it
+is not there only once GitHub shows the commit exists, as for an empty list of check runs; any other
+reply is couldn't check. The text is the answer's value, never in its question or reason.
 
-A dependency's locked version is read from npm's lock file at the repository's root, whole, from
-GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check, and so is an
-entry that names another dependency, as an npm alias's does. Many dependencies' versions are read
-from one read of it.
+A dependency's locked version is read from npm's lock file at the repository's root, whole, as the
+manifest is. An entry that names another dependency, as an npm alias's does, is couldn't check. Many
+dependencies' versions are read from one read of it. A file that was read and can't be used as it is
+is a couldn't check that says so (`answers.Unusable`).
 
 Whether a file is at the repository's root at a commit is read from GitHub's contents reply for
 it, by its type and path alone; its content isn't read. A 404 is not there only once GitHub shows
-the commit exists. A branch's protection is read whole, for its rule and the checks it requires.
+the commit exists. A branch's protection is read whole, for its rule, the checks it requires, and
+whether it requires a review, with what the repository's rulesets add to it (`branch_ruleset`).
+
+The check runs a pushed branch got are read from the commit's check suites, since a commit can hold
+another branch's runs too: only a suite GitHub names that branch for counts, and its runs are read
+by the suite. The runs of another app than GitHub Actions in a suite that doesn't count are given
+apart, since such an app can report once for a commit, whatever branches are at it.
 
 A read's couldn't check holds GitHub's HTTP status where GitHub answered with one the read
 doesn't take, never GitHub's body.
 """
 
-import base64
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 from urllib.parse import quote
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
-from sds.modules.github._call_json import json_object
-from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
+from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read, Unusable
 from sds.modules.github.branch_rule import (
     NO_RULE,
     BranchRule,
     Listed,
     Protection,
-    RequiredCheck,
     is_protected,
     listed,
     protection_of,
     required_checks_of,
     rule_of,
 )
+from sds.modules.github.branch_ruleset import RequiredCheck, Ruleset, ruleset_of
 from sds.modules.github.default_branch import (
     HEAD_ASKED,
     HOLDS_THE_TOKEN,
@@ -85,6 +90,7 @@ from sds.modules.github.repository import (
     permit_for,
     permit_for_the_repository,
 )
+from sds.modules.github.whole_file import FILE, file_text
 
 PAGE_SIZE: Final = 100
 BRANCH_ASKED: Final = "the default branch's name"
@@ -111,17 +117,13 @@ FIRST_PAGE: Final = (("page", "1"), ("per_page", "1"))
 HUNK: Final = "@@"
 HUNK_HEADER: Final = re.compile(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 LINE_STARTS: Final = frozenset({"+", "-", " ", "\\"})
-# GitHub's REST reference (https://docs.github.com/en/rest/repos/contents#get-repository-content):
-# a file of 1 MB or less comes base64-encoded in `content`. For a larger one the reference gives
-# the default media type no shape, so any reply but a whole file in base64 is couldn't check.
 CONTENTS: Final = "contents"
 # npm's lock file at a repository's root, the key that maps each install path to what it locks, and
 # the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
 LOCK_FILE: Final = "package-lock.json"
 # A file's name at a repository's root, for the file read: no slash, and no dot first, so it's
-# never `.` or `..` or a dotfile. GitHub's contents `type` for a file.
+# never `.` or `..` or a dotfile.
 ROOT_FILE: Final = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
-FILE: Final = frozenset({"file"})
 # npm's manifest at a repository's root.
 MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
@@ -139,6 +141,11 @@ NAME_LIMIT: Final = 214
 # directory. GitHub's REST reference lists the same five for a tree's `mode`
 # (https://docs.github.com/en/rest/git/trees#create-a-tree).
 TREE_MODES: Final = frozenset({"100644", "100755", "120000", "160000", "040000"})
+# GitHub's own app for its Actions, by the name in its address. Another app's suite can stay queued
+# for good with no run, since GitHub makes one for each app that asks for them.
+ACTIONS: Final = "github-actions"
+# GitHub's status for a check run or a check suite that ended.
+COMPLETED: Final = "completed"
 
 
 @dataclass(frozen=True)
@@ -171,6 +178,19 @@ class CheckRun:
     status: str
     conclusion: str | None
     apps: frozenset[int | None]
+
+
+@dataclass(frozen=True)
+class BranchRuns:
+    """The check runs a commit has for one branch, each as it stands, and whether GitHub Actions is
+    `starting` more: a suite of its for the branch isn't completed and has no run yet. `suites`
+    names each suite the commit has for the branch. `elsewhere` holds the runs of an app other than
+    GitHub Actions in the suites that didn't count."""
+
+    runs: tuple[CheckRun, ...]
+    starting: bool
+    suites: frozenset[int] = frozenset()
+    elsewhere: tuple[CheckRun, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -233,6 +253,54 @@ class GitHubReader:
                 raise CouldntCheck(f"the {len(found)} check runs named {name} disagree")
             apps = frozenset().union(*(run.apps for run in found))
             return GitHubAnswer(asked, Read.THE_ANSWER, replace(found[0], apps=apps))
+
+        return self._answer(asked, read)
+
+    def runs_on_branch(
+        self,
+        commit: str,
+        branch: str,
+        *,
+        page_limit: int,
+        besides: frozenset[int] = frozenset(),
+    ) -> GitHubAnswer[BranchRuns]:
+        """The check runs `commit` has for the branch `branch`, each suite's latest, `besides` the
+        suites it names, which don't count. Never not there: none is the answer, with no run."""
+        a_commit(commit)
+        a_branch(branch)
+        a_count(page_limit, "a page limit")
+        asked = f"the check runs of {branch} at {commit}"
+
+        def read() -> GitHubAnswer[BranchRuns]:
+            path = f"commits/{commit}/check-suites"
+            runs: list[CheckRun] = []
+            elsewhere: list[CheckRun] = []
+            suites: set[int] = set()
+            starting = False
+            for suite in self._pages(path, (), "check_suites", page_limit):
+                if replies.commit(suite, "head_sha") != commit:
+                    raise CouldntCheck("GitHub listed a check suite at another commit")
+                number = replies.whole_number(suite, "id")
+                for_the_branch = replies.field(suite, "head_branch") == branch
+                if for_the_branch:
+                    suites.add(number)
+                counts = for_the_branch and number not in besides
+                if not counts and _is_actions(suite):
+                    continue
+                own = self._pages(
+                    f"check-suites/{number}/check-runs",
+                    (("filter", "latest"),),
+                    "check_runs",
+                    page_limit,
+                )
+                found = [_check_run(run, commit, replies.text(run, "name")) for run in own]
+                if counts:
+                    runs += found
+                    starting = starting or (not own and _is_starting(suite))
+                else:
+                    elsewhere += found
+            read_whole = BranchRuns(tuple(runs), starting, frozenset(suites), tuple(elsewhere))
+            return GitHubAnswer(asked, Read.THE_ANSWER, read_whole)
 
         return self._answer(asked, read)
 
@@ -337,19 +405,23 @@ class GitHubReader:
     def locked_versions(self, commit: str, names: Iterable[str]) -> GitHubAnswer[dict[str, str]]:
         """The version npm's lock file at the repository's root locks for each direct dependency
         `names` names, at `commit`, from one read of the lock file, as `locked_version` reads each.
-        A name the lock file has no entry for is couldn't check: the versions are read whole."""
+        A name the lock file has no entry for is couldn't check: the versions are read whole.
+        Not there: GitHub answers 404 for the lock file, at a commit it shows exists."""
         a_commit(commit)
         asked_names = sorted({a_dependency_name(name) for name in _names_asked(names)})
 
         asked = f"the versions locked for the direct dependencies at {commit}"
 
         def read() -> GitHubAnswer[dict[str, str]]:
-            entries = self._lock_at(commit)
+            contents = self._root_file(commit, LOCK_FILE)
+            if contents is None:
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            entries = self._lock_entries(contents)
             versions = {}
             for name in asked_names:
                 version = _locked_in(entries, name)
                 if version is None:
-                    raise CouldntCheck("the lock file has no entry for a direct dependency")
+                    raise Unusable("the lock file has no entry for a direct dependency")
                 versions[name] = version
             return GitHubAnswer(asked, Read.THE_ANSWER, versions)
 
@@ -366,12 +438,10 @@ class GitHubReader:
         asked = f"npm's manifest at {commit}"
 
         def read() -> GitHubAnswer[str]:
-            path = f"{self._repository.path}/{CONTENTS}/{MANIFEST}"
-            sent = self._send(path, (("ref", commit),), self._permit)
-            if sent.status == replies.NOT_FOUND:
-                self._prove_commit(commit)
+            contents = self._root_file(commit, MANIFEST)
+            if contents is None:
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            text = _file_text(replies.object_from(sent), MANIFEST, "the manifest")
+            text = file_text(contents, MANIFEST, "the manifest", self._blob)
             return GitHubAnswer(asked, Read.THE_ANSWER, text)
 
         return self._answer(asked, read)
@@ -412,16 +482,19 @@ class GitHubReader:
         return self._answer(asked, read)
 
     def protection(self, branch: str) -> GitHubAnswer[Protection]:
-        """`branch`'s rule and the status checks it requires, both read from its protection whole.
-        An unprotected branch has no rule and requires no check. Never not there: a protected
-        branch whose protection can't be read is couldn't check."""
+        """`branch`'s rule, the status checks it requires, and whether it requires a review, read
+        from its protection whole and from the rulesets on it. An unprotected branch has no rule
+        and requires no check. Never not there: a protected branch whose protection or rulesets
+        can't be read is couldn't check."""
         a_branch(branch)
         asked = f"the protection of {branch}"
 
         def read() -> GitHubAnswer[Protection]:
             protection = self._protection(branch)
-            found = Protection(NO_RULE, ()) if protection is None else protection_of(protection)
-            return GitHubAnswer(asked, Read.THE_ANSWER, found)
+            if protection is None:
+                return GitHubAnswer(asked, Read.THE_ANSWER, Protection(NO_RULE, ()))
+            added = self._ruleset(branch)
+            return GitHubAnswer(asked, Read.THE_ANSWER, protection_of(protection, added))
 
         return self._answer(asked, read)
 
@@ -437,13 +510,9 @@ class GitHubReader:
         asked = f"{path} at {commit}"
 
         def read() -> GitHubAnswer[str]:
-            sent = self._send(
-                f"{self._repository.path}/{CONTENTS}/{path}", (("ref", commit),), self._permit
-            )
-            if sent.status == replies.NOT_FOUND:
-                self._prove_commit(commit)
+            body = self._root_file(commit, path)
+            if body is None:
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            body = replies.object_from(sent)
             replies.one_of(body, "type", FILE)
             if replies.text(body, "path") != path:
                 raise CouldntCheck("GitHub answered for another file")
@@ -557,7 +626,13 @@ class GitHubReader:
         except CouldntCheck as gap:
             # Not swallowed: a read that can't tell gives couldn't check, the third answer.
             reason = scrub(str(gap), [self._token])
-            return GitHubAnswer(asked, Read.COULDNT_CHECK, reason=reason, status=gap.status)
+            return GitHubAnswer(
+                asked,
+                Read.COULDNT_CHECK,
+                reason=reason,
+                status=gap.status,
+                unusable=isinstance(gap, Unusable),
+            )
 
     def _compared_files(self, base: str, candidate: str) -> list[object]:
         """The files listed on the first page of GitHub's comparison of `base...candidate`.
@@ -588,7 +663,35 @@ class GitHubReader:
 
     def _lock_at(self, commit: str) -> dict[str, object]:
         """What the lock file at the repository's root locks at `commit`, by install path."""
-        return _lock_entries(self._get(f"{CONTENTS}/{LOCK_FILE}", (("ref", commit),)))
+        return self._lock_entries(self._get(f"{CONTENTS}/{LOCK_FILE}", (("ref", commit),)))
+
+    def _lock_entries(self, contents: dict[str, object]) -> dict[str, object]:
+        """What the lock file in GitHub's contents reply locks, by install path."""
+        return _entries_in(file_text(contents, LOCK_FILE, "the lock file", self._blob))
+
+    def _root_file(self, commit: str, path: str) -> dict[str, object] | None:
+        """GitHub's contents reply for the file `path` names at the repository's root, or None when
+        GitHub answers 404 for it at a commit it shows exists."""
+        sent = self._send(
+            f"{self._repository.path}/{CONTENTS}/{path}", (("ref", commit),), self._permit
+        )
+        if sent.status == replies.NOT_FOUND:
+            self._prove_commit(commit)
+            return None
+        return replies.object_from(sent)
+
+    def _blob(self, sha: str) -> dict[str, object]:
+        """GitHub's reply for the git blob `sha`."""
+        return self._get(f"git/blobs/{sha}", ())
+
+    def _ruleset(self, branch: str) -> Ruleset:
+        """What the rulesets active on `branch` add, from the first page of their rules."""
+        path = f"{self._repository.path}/rules/branches/{quote(branch, safe='')}"
+        sent = self._send(path, (("per_page", str(PAGE_SIZE)),), self._permit)
+        rules = replies.list_from(sent)
+        if len(rules) >= PAGE_SIZE:
+            raise CouldntCheck("GitHub lists a page of rules, and may leave some out")
+        return ruleset_of(rules)
 
     def _get(self, path: str, query: Sequence[tuple[str, str]]) -> dict[str, object]:
         """The JSON object at `path` under the repository, on the reader's permit."""
@@ -712,53 +815,39 @@ def _locked_in(entries: dict[str, object], name: str) -> str | None:
         return None
     entry = entries[key]
     if not isinstance(entry, dict):
-        raise CouldntCheck("the lock file's entry for the dependency isn't an object")
+        raise Unusable("the lock file's entry for the dependency isn't an object")
     if entry.get("name", name) != name:
         # npm writes an alias's real name here: its version is the other dependency's.
-        raise CouldntCheck("the lock file's entry for the dependency names another, as an alias")
+        raise Unusable("the lock file's entry for the dependency names another, as an alias")
     version = entry.get("version")
     if not isinstance(version, str) or not version.strip():
-        raise CouldntCheck("the lock file's entry for the dependency has no version text")
+        raise Unusable("the lock file's entry for the dependency has no version text")
     return version
 
 
-def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
-    """What the lock file in GitHub's contents reply locks, by install path, if it's read whole."""
-    text = _file_text(contents, LOCK_FILE, "the lock file")
-    lock = json_object(text, "the lock file")
+def _is_actions(suite: object) -> bool:
+    """Whether a check suite is GitHub Actions' own."""
+    app = replies.field(suite, "app")
+    return app is not None and replies.text(app, "slug") == ACTIONS
+
+
+def _is_starting(suite: object) -> bool:
+    """Whether a check suite is GitHub Actions' own and isn't completed."""
+    return _is_actions(suite) and replies.field(suite, "status") != COMPLETED
+
+
+def _entries_in(text: str) -> dict[str, object]:
+    """What the lock file whose text is `text` locks, by install path."""
+    lock = object_from(text)
+    if lock is None:
+        raise Unusable("the lock file isn't one JSON object with each key named once")
     version = lock.get("lockfileVersion")
     if type(version) is not int or version not in LOCK_FILE_VERSIONS:
-        raise CouldntCheck("the lock file's version isn't 2 or 3")
+        raise Unusable("the lock file's version isn't 2 or 3")
     entries = lock.get(ENTRIES_KEY)
     if type(entries) is not dict:
-        raise CouldntCheck("the lock file's entries aren't an object")
+        raise Unusable("the lock file's entries aren't an object")
     return entries
-
-
-def _file_text(contents: dict[str, object], path: str, what: str) -> str:
-    """The UTF-8 text of the file at `path` in GitHub's contents reply, if it's sent whole in
-    base64. Reasons name `what` was read, never its content."""
-    replies.one_of(contents, "type", frozenset({"file"}))
-    if replies.text(contents, "path") != path:
-        raise CouldntCheck(f"GitHub answered for something other than {what}")
-    if replies.text(contents, "encoding") != "base64":
-        raise CouldntCheck(f"GitHub didn't send {what} whole, in base64")
-    encoded = replies.field(contents, "content")
-    if not isinstance(encoded, str):
-        raise CouldntCheck("GitHub's content isn't text")
-    try:
-        raw = base64.b64decode(encoded.replace("\n", ""), validate=True)
-    except ValueError:
-        # Not swallowed: content that isn't base64, or isn't ASCII, is couldn't check, with this
-        # reason. `binascii.Error` is a `ValueError`.
-        raise CouldntCheck("GitHub's content isn't base64") from None
-    if len(raw) != replies.whole_number(contents, "size"):
-        raise CouldntCheck(f"{what} GitHub sent isn't the size GitHub gives for it")
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        # Not swallowed: a file that isn't UTF-8 is couldn't check, with this reason.
-        raise CouldntCheck(f"{what} isn't UTF-8 text") from None
 
 
 def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> bool:

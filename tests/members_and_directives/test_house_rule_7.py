@@ -33,6 +33,7 @@ from sds.members_and_directives.version_limits import VersionLimit
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.npm_registry.advisories import NO_ADVISORY, Vulnerability
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.modules.toolchain.npm import Locked
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome, Proposed, StageLine, Stopped
@@ -67,7 +68,7 @@ class OneDependency:
         return (MemberName.of(MEMBER),)
 
     def locked_versions(self, member):
-        return {"lodash": "4.17.20"}
+        return {"lodash": Locked("4.17.20")}
 
 
 class Registry:

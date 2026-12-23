@@ -63,6 +63,14 @@ def revert_branch(work: WorkName, round: int) -> str:
     return _named_by_the_work(work, "revert", round)
 
 
+def onboarding_branch(repository: Repository, commit: str) -> str:
+    """The branch onboarding pushes at `commit` to see which checks run on SDS's branches, and
+    deletes: `sds/<a fingerprint, cut short>/onboarding`. It's named by the repository and the
+    commit, so a second run at the same commit finds the first one's branch."""
+    named = fingerprint_of(f"{repository.path} {a_commit(commit)}").sha256[:WORK_DIGITS]
+    return a_branch(f"sds/{named}/onboarding")
+
+
 def _named_by_the_work(work: WorkName, what: str, round: int) -> str:
     check_text(work, "a work's name")
     a_count(round, "a round")

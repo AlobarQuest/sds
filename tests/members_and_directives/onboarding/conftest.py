@@ -8,14 +8,18 @@ import pytest
 
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.members_and_directives.onboard import Onboarding, onboard
-from sds.members_and_directives.onboarding_file import creates_from, onboarding_from
+from sds.members_and_directives.onboarding_file import (
+    checks_hold_secrets_from,
+    creates_from,
+    onboarding_from,
+)
 from sds.members_and_directives.readiness_checks import Readers
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
 from sds.record.onboarding_approval import latest_proposed
 from sds.record.onboarding_entries import OnboardingAnswered
-from tests.members_and_directives.readiness.conftest import FakeApp, FakeRepository
+from tests.members_and_directives.readiness.conftest import FakeApp, FakePush, FakeRepository
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 18, 9, tzinfo=UTC)
@@ -33,6 +37,7 @@ owner = "example-owner"
 repository = "example-app"
 resource = "repository-resource-1"
 npm = true
+checks_hold_production_secrets = false
 commands = ["test", "build"]
 
 [deploys]
@@ -54,6 +59,10 @@ FOOTPRINT = (
     ENTRY.replace("npm = true\n", f'npm = true\ndatabases = ["{DATABASE}"]\n') + "\n" + CREATES
 )
 """The member's file: onboarding creates its app and its database."""
+HOLDS_SECRETS = FOOTPRINT.replace(
+    "checks_hold_production_secrets = false", "checks_hold_production_secrets = true"
+)
+"""The same file, whose checks hold a production secret."""
 
 
 @dataclass
@@ -95,9 +104,14 @@ def repository():
 
 
 @pytest.fixture
-def readers(repository):
+def push():
+    return FakePush()
+
+
+@pytest.fixture
+def readers(repository, push):
     app = FakeApp()
-    return Readers(repository, app.read_running_commit, app.read_health, app.read_https)
+    return Readers(repository, app.read_running_commit, app.read_health, app.read_https, push.ran)
 
 
 @pytest.fixture
@@ -110,7 +124,7 @@ def run(record, landlord, readers):
         footprint = onboarding_from(text, CLIENT, by, NOW)
         creates = creates_from(text, footprint, CHANGE_MANAGER, CHANGE_MANAGER_HOST)
         parts = Onboarding(adds_to, landlord_given, lambda onboarded: readers_given)
-        return onboard(footprint, creates, parts)
+        return onboard(footprint, creates, checks_hold_secrets_from(text), parts)
 
     return run_with
 
