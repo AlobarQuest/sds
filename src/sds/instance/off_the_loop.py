@@ -242,9 +242,11 @@ class StationOffTheLoop:
     """`station`, each call to it run by `background`. The same call is the same work, stage, round,
     name, and ask; what else a station is told, such as the cost left, isn't what makes it one.
 
-    The record holds one reply to a call, so the same call asked again after its reply was given
-    means the reply couldn't be added, such as when the record didn't answer. The last reply given
-    for each work is kept for that, and given again, so nothing is asked or paid for twice."""
+    A reply it gives is kept until `dealt_with` says the record holds it, or a stop that refuses it.
+    The same call asked again before that means the entry couldn't be added, such as when the record
+    didn't answer: the reply is given again, so nothing is asked or paid for twice. After it, the
+    same call is a retry, and the station is asked again. Each work has one reply kept at most, the
+    last given."""
 
     def __init__(self, station: Station, background: Background) -> None:
         self._station = station
@@ -274,6 +276,11 @@ class StationOffTheLoop:
         if reply is not None:
             self._given[asked.work] = (_key(asked), reply)
         return reply
+
+    def dealt_with(self, asked: Asked) -> None:
+        """The record has dealt with the reply to `asked`, so it's kept no longer."""
+        if self._given_before(asked) is not None:
+            del self._given[asked.work]
 
     def under_way(self, asked: Asked) -> bool:
         return self._background.under_way(_key(asked))

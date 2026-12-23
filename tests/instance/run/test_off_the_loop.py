@@ -376,6 +376,33 @@ def test_a_reply_given_and_not_kept_is_given_again_and_the_station_isnt_asked_tw
     assert held.waiting == []
 
 
+def test_a_reply_the_record_dealt_with_isnt_given_again_and_the_same_call_asks_anew(
+    off, station, held
+):
+    off.call(asked())
+    held.finish()
+    assert off.call(asked()) is not None
+
+    off.dealt_with(asked())
+
+    assert off.finished(asked()) is None
+    assert off.call(asked()) is None
+    held.finish()
+    assert off.call(asked()) is not None
+    assert len(station.asked) == 2
+
+
+def test_dealing_with_another_call_leaves_a_works_reply_kept(off, held):
+    off.call(asked())
+    held.finish()
+    reply = off.call(asked())
+    assert reply is not None
+
+    off.dealt_with(asked(database="db-2"))
+
+    assert off.call(asked()) is reply
+
+
 def alert(key):
     return replace(ALERT, key=key)
 
