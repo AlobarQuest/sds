@@ -7,6 +7,8 @@ the code here. Pending work is in `PROJECT.md`.
 ## Commands
 
 - `uv sync --frozen` creates `.venv`.
+- `SDS_TEST_DATABASE` must hold the address of a PostgreSQL 16 test database, or the tests check
+  answers couldn't check. `README.md` says how to make one.
 - `make check` runs every check, and must end with `all checks: passed`. `README.md` describes its
   answers and exit codes.
 - `make fix` applies Ruff's fixes and formatting.
@@ -43,6 +45,10 @@ the code here. Pending work is in `PROJECT.md`.
   step that fixes it; never skip it or mark it. Add an entry only for a test that needs a later area
   or a later step, and take it off in the change that makes it pass. `README.md` says how a listed
   test is judged.
+- Every rule and house rule has a test, or an entry on `src/sds/checks/rules_without_tests.toml`
+  that says what brings it. `README.md` says when an entry comes off.
+- Nothing turns lint, format, or types off: no suppression comment, and no configuration file for
+  Ruff or Pyright but the root `pyproject.toml`. The suppressions check fails on either.
 - Compare a result's `answer` with `is`. Reading a result as true or false raises an error.
 - The `Makefile` and the workflow are owned here. Don't replace them with code-standards' templates,
   which have steps that skip.

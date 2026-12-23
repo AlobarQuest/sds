@@ -1,0 +1,19 @@
+# The rules that have no test yet, or whose tests are still owed in part, each with what brings them.
+# README.md says when an entry is added and when it's taken off. A house rule's entry is a
+# [[house_rule]].
+
+[[rule]]
+number = 3
+brought_by = "the two-client tests"
+
+[[rule]]
+number = 14
+brought_by = "the two-client tests"
+
+[[rule]]
+number = 15
+brought_by = "the two-client tests"
+
+[[rule]]
+number = 17
+brought_by = "the held onboarding step"

@@ -10,6 +10,8 @@ from sds.checks.tool import run_tool
 SECONDS = 120
 PYTHON_FILES = "Python files"
 SUFFIXES = (".py", ".pyi")
+# The one configuration of Ruff and Pyright. Naming it keeps either from finding another.
+CONFIGURATION = Path("pyproject.toml")
 
 
 def check_lint(root: Path) -> Found:
@@ -25,7 +27,7 @@ def _ruff(root: Path, *command: str) -> Found:
     files = sorted(str(path) for path in _python_files(root))
     if not files:
         return Found(0, PYTHON_FILES)
-    options = ("--no-force-exclude", "--output-format=json")
+    options = ("--config", str(CONFIGURATION), "--no-force-exclude", "--output-format=json")
     output = run_tool(root, "ruff", *command, *options, "--", *files, seconds=SECONDS)
     try:
         problems = tuple(_ruff_problem(root, finding) for finding in json.loads(output.stdout))
@@ -44,7 +46,7 @@ def _ruff_problem(root: Path, finding: dict) -> str:
 def check_types(root: Path) -> Found:
     # Without --pythonpath, Pyright resolves imports against the first Python on PATH.
     interpreter = str(root / ".venv" / "bin" / "python")
-    arguments = ("--outputjson", "--pythonpath", interpreter)
+    arguments = ("--project", str(CONFIGURATION), "--outputjson", "--pythonpath", interpreter)
     output = run_tool(root, "pyright", *arguments, seconds=SECONDS)
     try:
         report = json.loads(output.stdout)

@@ -466,9 +466,17 @@ class DockerApi:
 
 
 @pytest.fixture
-def docker_api():
+def socket_path():
+    """A path for a Unix socket, with nothing there. The system limits its length, and macOS's own
+    temporary folder, which `tmp_path` is in, uses most of it, so it's in `/tmp`."""
     folder = tempfile.mkdtemp(dir="/tmp")
-    api = DockerApi(f"{folder}/docker.sock")
+    yield f"{folder}/docker.sock"
+    shutil.rmtree(folder)
+
+
+@pytest.fixture
+def docker_api(socket_path):
+    api = DockerApi(socket_path)
     server = _UnixServer(api.path, type("Answering", (_DockerApi,), {"api": api}))
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
@@ -477,4 +485,3 @@ def docker_api():
     finally:
         server.shutdown()
         server.server_close()
-        shutil.rmtree(folder)
