@@ -18,6 +18,7 @@ from kit_derived import (
 
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS, read_change_managers_settings
 from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.checks.base_images import PYTHON, read_base_images
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import fingerprint_of
@@ -27,7 +28,10 @@ from sds.instance.wiring import wire
 from sds.landlord.settings import READERS, settings_from
 from tests.landlord.server_kit.conftest import EXAMPLE
 
-TABLE = Path(__file__).parents[3] / "docs" / "operations" / "dev-coolify-secrets-and-settings.md"
+ROOT = Path(__file__).parents[3]
+# The table names the base images' one home for this digest, and doesn't copy it.
+PYTHON_DIGEST = read_base_images(ROOT)[PYTHON].digest
+TABLE = ROOT / "docs" / "operations" / "dev-coolify-secrets-and-settings.md"
 # A settings row: | `name` | `value` | ...
 ROW = re.compile(r"\| `(?P<name>[A-Za-z_]+)` \| `(?P<value>[^`]+)` \|")
 
@@ -48,7 +52,8 @@ def _table():
     for line in TABLE.read_text().splitlines():
         if found := ROW.match(line):
             assert found["name"] not in rows, f"{found['name']} is in the table twice"
-            rows[found["name"]] = tomllib.loads(f"value = {found['value']}")["value"]
+            value = found["value"].replace("<digest>", PYTHON_DIGEST)
+            rows[found["name"]] = tomllib.loads(f"value = {value}")["value"]
     return rows
 
 

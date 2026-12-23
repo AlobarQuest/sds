@@ -1,0 +1,33 @@
+# Owned by this repository. Checks the locked dependencies against known vulnerabilities, on each
+# pull request and weekly. Failed and couldn't check both fail the job, and a weekly run that fails
+# is the alert: GitHub sends it to the repository's owner. Its answer is the job's last line.
+name: Advisories
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+# A newer commit on the same pull request cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  advisories:
+    name: known vulnerabilities
+    # The same runner as `check.yml`: the repository variable CI_RUNNER, or GitHub's runner.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.10.9"
+      - run: uv sync --frozen
+      - run: .venv/bin/python -I -m sds.checks.advisories_check

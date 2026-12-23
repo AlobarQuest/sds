@@ -162,3 +162,54 @@ def test_a_uses_the_check_cant_read_fails(check, line):
 
     assert checked.answer is Answer.FAILED, checked
     assert ".github/workflows/images.yml line 2 has a uses: the check can't read" in checked.reason
+
+
+HOME = "images/base/Dockerfile"
+HOMES_LINE = f"FROM docker.io/library/python:3.12.1-slim@{DIGEST} AS python\n"
+TAKES_IT = "ARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE} AS build\n"
+
+
+def test_a_from_that_takes_an_image_of_the_one_home_passes(check):
+    checked = check({HOME: HOMES_LINE, "images/two/Dockerfile": TAKES_IT})
+
+    assert checked.answer is Answer.PASSED, checked
+    assert checked.examined == "9 images and actions"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ARG PYTHON_IMAGE=python:3.12-slim\nFROM ${PYTHON_IMAGE}\n",
+        f"ARG PYTHON_IMAGE=python@{DIGEST}\nFROM ${{PYTHON_IMAGE}}\n",
+        "ARG PYTHON_IMAGE\nARG PYTHON_IMAGE=python\nFROM ${PYTHON_IMAGE}\n",
+        "FROM ${PYTHON_IMAGE}\n",
+        "ARG OTHER_IMAGE\nFROM ${OTHER_IMAGE}\n",
+        "ARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE}:latest\n",
+        "ARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE:-python}\n",
+    ],
+)
+def test_a_from_of_an_argument_the_home_doesnt_settle_fails(check, text):
+    checked = check({HOME: HOMES_LINE, "images/two/Dockerfile": text})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert "images/two/Dockerfile line" in checked.reason
+
+
+def test_an_argument_with_no_home_fails(check):
+    checked = check({"images/two/Dockerfile": TAKES_IT})
+
+    assert checked.answer is Answer.FAILED, checked
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FROM docker.io/library/python:3.12.1-slim AS python",
+        f"FROM docker.io/library/python@{DIGEST} AS python",
+    ],
+)
+def test_a_home_whose_image_lacks_its_digest_or_tag_fails_naming_the_line(check, line):
+    checked = check({HOME: f"# a comment\n{line}\n"})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert f"{HOME} line 2 isn't one image" in checked.reason

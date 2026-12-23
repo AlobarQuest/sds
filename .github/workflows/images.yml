@@ -47,7 +47,13 @@ jobs:
           persist-credentials: false
       - &build
         name: Build
-        run: docker build --pull --build-arg "COMMIT=$COMMIT" --file "$DOCKERFILE" --tag "$IMAGE" .
+        run: |
+          # The image a stage of the base images' one home names. One it doesn't name is refused here.
+          base() { sed -nE "s/^FROM (\S+) AS $1\$/\1/p" images/base/Dockerfile | grep .; }
+          python="$(base python)"
+          uv="$(base uv)"
+          docker build --pull --build-arg "COMMIT=$COMMIT" --build-arg "PYTHON_IMAGE=$python" \
+            --build-arg "UV_IMAGE=$uv" --file "$DOCKERFILE" --tag "$IMAGE" .
       - &clean
         name: Clean up
         if: always()

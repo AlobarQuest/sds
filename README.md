@@ -155,6 +155,7 @@ The image pins check fails when an image that a Dockerfile under `images/` pulls
 `COPY --from=`, isn't pinned by a sha256 digest, or when an action that a workflow under
 `.github/workflows/` uses isn't pinned by its full commit id. A finding names the file and the
 line. It gives couldn't check when there's no Dockerfile or no workflow, or a file can't be read.
+A Dockerfile may take an image of `images/base/Dockerfile` as a build argument with no default.
 
 - `src/sds/checks/image_pins_check.py` says what it reads.
 
@@ -173,8 +174,8 @@ inventory, and when an entry in the inventory isn't used. It notes where a name 
 
 ## Images
 
-Three images are built from the repository's root, each with the full commit id as its one build
-argument, `COMMIT`. Each runs as a user that alone can read `/run/sds`, where its secret files are
+Three images are built from the repository's root, each with the full commit id, `COMMIT`, and the
+base images as its build arguments. Each runs as a user that alone can read `/run/sds`, where its secret files are
 placed.
 
 - `images/instance/Dockerfile` builds the instance's. It runs `sds-instance` on
@@ -183,11 +184,27 @@ placed.
   same two paths.
 - `images/landlord/Dockerfile` builds the landlord's. It runs `python -m sds.landlord`, with its
   settings and the commit id in its environment, and keeps its state in `/var/lib/sds-landlord`.
+- `images/base/Dockerfile` builds nothing. It's the one home of the Python and uv images the three
+  are built from, each with its tag and digest; the server kit's probe runs its Python.
 
 The `Images` workflow builds all three for a pull request, and for a push to `main` also pushes them
 to GHCR, tagged by the commit id, with each digest in the job's summary.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
+
+## Updates and known vulnerabilities
+
+`.github/dependabot.yml` has Dependabot open update pull requests weekly, for the Python
+dependencies, the base images in `images/base/Dockerfile`, and the workflows' actions. None is
+merged automatically. It doesn't cover the Claude Code CLI in the instance's Dockerfile, the image
+Make's launches start from, the tests' PostgreSQL image, or the uv version that the workflows
+install: those are moved by hand.
+
+The `Advisories` workflow checks the locked dependencies against known vulnerabilities, as osv.dev
+lists them, on each pull request and weekly. It isn't part of `make check`, because it needs the
+network. It answers passed (exit 0), failed (1), naming the dependency, the advisory, and the fixed
+version, or couldn't check (3), and only passed is green. To run it here:
+`.venv/bin/python -m sds.checks.advisories_check`.
 
 ## Recorded failures
 

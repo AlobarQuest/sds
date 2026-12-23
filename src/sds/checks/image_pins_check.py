@@ -3,7 +3,10 @@
 
 Each `images/<name>/Dockerfile` is read. An image a `FROM` or a `COPY --from=` pulls must name a
 sha256 digest, `@sha256:` and 64 lowercase hex characters; a `FROM` or `--from` that names a stage
-the file has already named, a stage's number, or `scratch`, pulls nothing. A line that ends in a
+the file has already named, a stage's number, or `scratch`, pulls nothing. A `FROM` may instead be
+a build argument whole, `${PYTHON_IMAGE}`, when `images/base/Dockerfile` gives that image and no
+`ARG` in the file has a default, which would be a second copy. That file, the images' one home, may
+hold nothing but its images' lines (`sds.checks.base_images`). A line that ends in a
 backslash goes on to the next, and a comment line is dropped, as Docker drops it. Each
 `.github/workflows/*.yml` or `*.yaml` is read a line at a time, and a line that names `uses` in a
 form other than `uses: <action>`, such as a flow mapping, fails, so none is skipped.
@@ -19,6 +22,7 @@ import re
 from pathlib import Path
 from typing import Final
 
+from sds.checks.base_images import BASE_IMAGES, base_images
 from sds.checks.run_check import CouldntCheckError, Found
 
 THINGS = "images and actions"
@@ -32,6 +36,8 @@ PINNED_IMAGE: Final = re.compile(rf"[^@\s]+{DIGEST}")
 PINNED_ACTION: Final = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 FROM: Final = re.compile(r"FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?", re.I)
 COPY_FROM: Final = re.compile(r"(?:COPY|ADD)\s.*?--from=(?P<image>\S+)", re.I)
+ARG: Final = re.compile(r"ARG\s+(?P<given>.+)", re.I)
+GIVEN: Final = re.compile(r"\$\{(?P<argument>[A-Z_]+)\}")
 USES: Final = re.compile(
     r"\s*(?:-\s+)?uses:\s*(?P<quote>['\"]?)(?P<uses>[^'\"\s#]+)(?P=quote)\s*(?:#.*)?"
 )
@@ -51,8 +57,15 @@ def check_image_pins(root: Path) -> Found:
     if not workflows:
         raise CouldntCheckError(f"{WORKFLOWS_DIRECTORY} holds no workflow")
     count, problems = 0, []
+    home = root / BASE_IMAGES
+    base: frozenset[str] = frozenset()
+    if home in dockerfiles:
+        dockerfiles.remove(home)
+        images, problems = base_images(_lines(root, home))
+        base = frozenset(image.argument for image in images.values())
+        count = len(images) + len(problems)
     for path in dockerfiles:
-        examined, found = _dockerfile(_lines(root, path), path.relative_to(root))
+        examined, found = _dockerfile(_lines(root, path), path.relative_to(root), base)
         count, problems = count + examined, problems + found
     for path in workflows:
         examined, found = _workflow(_lines(root, path), path.relative_to(root))
@@ -88,15 +101,31 @@ def _instructions(lines: list[str]) -> list[tuple[int, str]]:
     return joined
 
 
-def _dockerfile(lines: list[str], name: Path) -> tuple[int, list[str]]:
+def _arguments(instructions: list[tuple[int, str]]) -> frozenset[str]:
+    """The names the file's `ARG`s take with no default: none when any has one."""
+    given = [
+        name
+        for _, instruction in instructions
+        if (found := ARG.match(instruction.strip()))
+        for name in found["given"].split()
+    ]
+    return frozenset() if any("=" in name for name in given) else frozenset(given)
+
+
+def _dockerfile(lines: list[str], name: Path, base: frozenset[str]) -> tuple[int, list[str]]:
     stages = {SCRATCH}
     count, problems = 0, []
-    for number, instruction in _instructions(lines):
+    instructions = _instructions(lines)
+    taken = base & _arguments(instructions)
+    for number, instruction in instructions:
         pulled = FROM.match(instruction.strip()) or COPY_FROM.match(instruction.strip())
         if pulled is None:
             continue
         image = pulled["image"]
-        if image.lower() not in stages and not image.isdigit():
+        argument = GIVEN.fullmatch(image)
+        if argument is not None and argument["argument"] in taken and pulled.re is FROM:
+            count += 1
+        elif image.lower() not in stages and not image.isdigit():
             count += 1
             if PINNED_IMAGE.fullmatch(image) is None:
                 problems.append(f"{name} line {number} pulls an image not pinned by digest")

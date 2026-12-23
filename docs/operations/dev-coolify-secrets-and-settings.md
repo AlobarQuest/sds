@@ -64,7 +64,7 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_LAUNCH_RANGE` | `"10.240.0.0/16"` | The reserved client range (D-161); the kit checks it's free, and cuts each client's networks from it |
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
-| `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
+| `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@<digest>"` | The probe's image, the Python base the SDS images pin (rule 33). The kit reads it from `images/base/Dockerfile`, which gives the digest |
 | `SDS_LANDLORD_CLIENT_NAMES` | `'{"testclient": {"change_manager": ["change-manager.example.test"], "apps": ["member.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (rule 19). The instance and the landlord have no public name, so neither is here |
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
