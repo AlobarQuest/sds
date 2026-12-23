@@ -13,7 +13,7 @@ from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.client_list import good_clients
 from sds.landlord.clients import ListError
 from sds.landlord.create_asks import SETTLE
-from sds.landlord.created import APP, DATABASE, created_record
+from sds.landlord.created import APP, DATABASE, created_record, read_records
 from sds.landlord.vendors import NewResource
 from tests.landlord.conftest import COMMIT, log_lines
 from tests.landlord.creates.conftest import (
@@ -168,7 +168,7 @@ def test_rule_18_an_unfinished_create_never_takes_a_resource_of_its_name_from_an
     hosting.created.append(Created("app", elsewhere, (), "someoneelses1"))
     creating.launches.now.move(SETTLE.total_seconds() + 1)
     assert creating.ask(ASKS["app"][0], app_body())[0] == 200
-    record = creating.launches.journal.read_created()["a-new-app"]
+    record = read_records(creating.launches.journal).whole["a-new-app"]
     assert record["uuid"] != "someoneelses1"
     assert [each.new.project for each in hosting.created] == ["projectb", "projecta"]
 
@@ -244,7 +244,7 @@ def test_rule_18_a_created_record_that_would_name_another_clients_app_isnt_writt
     # The record is refused, and the list isn't called bad for it.
     [line] = log_lines(capfd.readouterr())
     assert line["reason"].startswith("a create can't be recorded: clients.client-b.apps.b-web-app")
-    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert read_records(creating.launches.journal).whole["a-new-app"]["uuid"] is None
     deploy = {"resource": "a-new-app", "commit": COMMIT}
     assert creating.ask(DEPLOY_PATH, deploy)[0] == 403
     # The other client isn't held up by it.
@@ -257,4 +257,4 @@ def test_rule_18_an_unfinished_create_is_never_finished_with_another_clients_app
     creating.launches.journal.write_created("a-new-app", unfinished)
     creating.hosting.app_named = lambda *given: "appuuidb1"
     assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
-    assert creating.launches.journal.read_created()["a-new-app"] == unfinished
+    assert read_records(creating.launches.journal).whole["a-new-app"] == unfinished

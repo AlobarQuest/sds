@@ -9,6 +9,7 @@ import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.create_asks import SETTLE
+from sds.landlord.created import read_records
 from sds.landlord.journal import Journal
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import ASKS, app_body
@@ -59,7 +60,8 @@ def test_rule_21_a_create_asked_again_after_coolifys_reply_was_lost_finishes_it(
     status, reply = creating.ask(path, body())
     assert (status, json.loads(reply)) == (200, {"resource": body()["resource"]})
     [made] = creating.hosting.created
-    assert creating.launches.journal.read_created()[body()["resource"]]["uuid"] == made.uuid
+    [recorded] = read_records(creating.launches.journal).whole.values()
+    assert recorded["uuid"] == made.uuid
 
 
 def test_rule_21_a_finished_create_reaches_the_resource_coolify_held(creating):
@@ -91,7 +93,7 @@ def test_rule_21_an_unfinished_create_coolify_cant_be_asked_about_stays_held(cre
     creating.launches.now.move(SETTLE.total_seconds() + 1)
     creating.hosting.failing_lookups = True
     assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
-    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert read_records(creating.launches.journal).whole["a-new-app"]["uuid"] is None
     assert creating.hosting.created == []
 
 
@@ -101,5 +103,5 @@ def test_rule_21_an_unfinished_create_asked_again_before_it_settles_creates_noth
     creating.hosting.failing_creates = False
     creating.launches.now.move(SETTLE.total_seconds() - 1)
     assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
-    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert read_records(creating.launches.journal).whole["a-new-app"]["uuid"] is None
     assert creating.hosting.created == []

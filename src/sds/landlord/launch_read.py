@@ -15,10 +15,11 @@ is `120000`, its content its target. A read past the contract's caps, or a path 
 doesn't take, couldn't check.
 
 The launch wrote the copy, so what reading it can cost is bounded too, by the landlord's own caps
-(`ReadCaps`): on every entry the tar gives, the ones left out among them, each counted by the size
-it declares before any of its content is read, and on the time both reads and the ignore patterns
-take together. The `.gitignore` files kept are at most `MOST_IGNORE_BYTES` together. Past any of
-them, the read couldn't check.
+(`ReadCaps`): on every entry the tar gives, the ones left out among them, each counted by its path's
+name, its link's target, and the size it declares before any of its content is read, and on the time
+both reads and the ignore patterns take together. The changed files' paths count against the cap on
+what's read out, `MOST_READ_BYTES`, as their content does. The `.gitignore` files kept are at most
+`MOST_IGNORE_BYTES` together. Past any of them, the read couldn't check.
 """
 
 import base64
@@ -87,13 +88,14 @@ class _Budget:
 
     def members(self, tar: _Tar) -> Iterator[tarfile.TarInfo]:
         """Each entry of one read of the copy, given before any of its content is read, and only
-        while the entries so far, and the bytes they declare, are within the caps."""
+        while the entries so far, and the bytes they declare and are named by, are within the
+        caps."""
         entries = size = 0
         while (member := tar.next()) is not None:
             # The tar keeps every entry it gave, which would hold the whole copy's in memory.
             tar.members.clear()
             entries += 1
-            size += member.size
+            size += member.size + len(_bytes(member.name)) + len(_bytes(member.linkname))
             if entries > self._caps.most_entries:
                 raise VendorFailed(
                     f"the launch's copy holds more than {self._caps.most_entries} entries"
@@ -179,8 +181,8 @@ def _fault(paths: list[str], sizes: list[int]) -> str | None:
         return f"the launch changed more than {MOST_FILES} files"
     if any(size > MOST_FILE_BYTES for size in sizes):
         return f"a changed file holds more than {MOST_FILE_BYTES} bytes"
-    if sum(sizes) > MOST_READ_BYTES:
-        return f"the changed files hold more than {MOST_READ_BYTES} bytes"
+    if sum(sizes) + sum(len(_bytes(path)) for path in paths) > MOST_READ_BYTES:
+        return f"the changed files and their paths hold more than {MOST_READ_BYTES} bytes"
     if not all(is_a_writers_path(path) for path in paths):
         return "the launch changed a path the round writer doesn't take"
     return None
@@ -291,4 +293,9 @@ def _read(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bytes:
 
 
 def _target(member: tarfile.TarInfo) -> bytes:
-    return member.linkname.encode("utf-8", "surrogateescape")
+    return _bytes(member.linkname)
+
+
+def _bytes(name: str) -> bytes:
+    """A path's name as the launch's copy holds it."""
+    return name.encode("utf-8", "surrogateescape")

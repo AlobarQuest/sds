@@ -134,7 +134,8 @@ List what exists first, for each client:
    its uuid.
 3. **In the journal**, if there is one,
    `docker exec <landlord> sh -c 'head -n 99 /var/lib/sds-landlord/created/*.json'` prints each
-   resource the landlord knows of, by its name, with its uuid.
+   resource the landlord knows of, with its uuid. Each file is named `<client>.<resource>.json`, or
+   `<resource>.json` when an earlier version wrote it.
 
 A resource in the first two lists and not in the third is one the landlord has forgotten. Don't delete
 it, and don't ask for it again: tell the Warden which they are. Putting the landlord's own state back

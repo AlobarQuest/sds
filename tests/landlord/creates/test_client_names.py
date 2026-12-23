@@ -7,6 +7,7 @@ address. A database calls no name through the proxy, and gets no entry."""
 
 import pytest
 
+from sds.landlord.created import read_records
 from sds.landlord.vendors import HostEntry
 from tests.landlord.creates.conftest import (
     APPS_PROXY,
@@ -62,7 +63,7 @@ def test_a_subnet_it_cant_read_is_couldnt_check_and_creates_nothing(creating, ki
     path, body = ASKS[kind]
     assert creating.ask(path, body())[0] == 503
     assert creating.hosting.created == []
-    assert creating.launches.journal.read_created() == {}
+    assert read_records(creating.launches.journal).whole == {}
 
 
 def test_a_name_added_to_the_list_is_served_at_the_next_ask_with_no_restart(creating):

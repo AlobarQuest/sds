@@ -8,6 +8,7 @@ import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.create_asks import SETTLE
+from sds.landlord.created import read_records
 from sds.landlord.vendors import HostEntry, NewResource
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import (
@@ -86,7 +87,7 @@ def test_a_name_not_created_is_still_refused_for_a_later_ask(creating):
 def test_the_journal_records_each_create(creating, kind):
     path, body = ASKS[kind]
     creating.ask(path, body())
-    [recorded] = (creating.launches.journal.read_created()).values()
+    [recorded] = read_records(creating.launches.journal).whole.values()
     assert recorded["client"] == "client-a"
     assert recorded["uuid"] == creating.hosting.created[0].uuid
     assert (recorded["cpu_millicores"], recorded["memory_mib"]) == (
@@ -123,7 +124,7 @@ def test_a_create_coolify_refuses_outright_frees_its_name_and_share(creating, ki
     path, body = ASKS[kind]
     creating.hosting.refusing_creates = True
     assert creating.ask(path, body(memory_mib=8192)) == (503, b"")
-    assert creating.launches.journal.read_created() == {}
+    assert read_records(creating.launches.journal).whole == {}
     creating.hosting.refusing_creates = False
     assert creating.ask(path, body(memory_mib=8192))[0] == 200
     assert len(creating.hosting.created) == 1
