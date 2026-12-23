@@ -2,9 +2,7 @@
 
 `onboard` reads the member's record and does the next step, so running it again is always safe:
 
-1. With onboarding's entry on the record, it adds nothing: already onboarded, or, for another
-   footprint, refused.
-2. With no onboarding proposed for this file, it asks the landlord for the client's Change Manager,
+1. With no onboarding proposed for this file, it asks the landlord for the client's Change Manager,
    which must be there before the client can approve; asked again, the landlord answers the same
    name. It then runs the readiness checks and proposes the footprint, what's missing, and each
    feature's answer, as the Warden's `OnboardingProposed`, and stops: the client approves it in
@@ -13,18 +11,31 @@
    this file when it holds the file's footprint; lists, as onboarding creates it, just what the
    file's `[creates]` creates; and says those checks hold a production secret just when the file
    does.
-3. With it proposed and unanswered, it stops, and asks and adds nothing.
-4. With it refused, it stops. A new proposal is a run with a changed file.
-5. With it approved, it asks the landlord to create each database, then the app, the file names,
+2. With it proposed and unanswered, it stops, and asks and adds nothing.
+3. With it refused, it stops. A new proposal is a run with a changed file.
+4. With it approved, it asks the landlord to create each database, then the app, the file names,
    and adds onboarding's entry with the features on. A create refused or couldn't check stops it
    with the reason in fixed words, and nothing is recorded as onboarded. Running it again asks
    every create again, which is safe: the landlord answers a name it already created for the
    client with that resource, and creates nothing second (B7).
 
-The features on are those the approved proposal passed, and Backups, whose only unread items are
-the databases onboarding creates, once each of their creates is answered created: the create's
-caller checks that reply names exactly the database asked (HQ's call: no other landlord ask).
-Deploy for an app onboarding creates stays off: nothing is at its addresses yet.
+Run for a member that's onboarded, it corrects the onboarding by the same steps:
+
+- It runs the readiness checks, and proposes what the file gives when its footprint or its
+  readiness isn't the one in force. With neither changed, it proposes nothing. With the footprint
+  unchanged, and a feature that was checked before and can't be now, it's couldn't check.
+- Until the client approves the new one, and after they refuse it, the last approved one stays in
+  force. Readiness that was refused is proposed again only once it changes.
+- Once approved, it creates only what onboarding didn't create for the member before, and then adds
+  the fact that puts the correction in force (`sds.record.onboarding_in_force`).
+- It removes nothing. `Outcome.left` names what the footprint in force names and the file's doesn't.
+- Change Manager is there already, so it isn't asked for.
+
+The features on are `features_once_created`'s: those the approved proposal passed, and Backups,
+whose only missing items are the databases onboarding creates, once each of their creates is
+answered created: the create's caller checks that reply names exactly the database asked (HQ's call:
+no other landlord ask). Deploy for an app onboarding creates stays off, since nothing is at its
+addresses yet. Once the app answers there, a run proposes Deploy on.
 
 A record that can't be read or added to, and a landlord's ask or a reader that raises, is couldn't
 check, named by the error's type alone, which repeats no row, address, or ask.
@@ -41,13 +52,8 @@ from sds.identity_and_secrets.landlord_create_change_manager import ChangeManage
 from sds.identity_and_secrets.landlord_create_database import DatabaseAsk
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.members_and_directives.onboarding_file import Creates
-from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
-from sds.members_and_directives.readiness_checks import (
-    APP_ITEM,
-    Readers,
-    database_item,
-    readiness_of,
-)
+from sds.members_and_directives.readiness import AddedBy, database_item
+from sds.members_and_directives.readiness_checks import Readers, readiness_of
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
 from sds.modules.github.repository_token import NO_TOKEN
 from sds.orchestrator.entries import Answer, ConflictError
@@ -57,6 +63,13 @@ from sds.record.member_parts import Onboarded
 from sds.record.member_record import MemberRecord
 from sds.record.onboarding_approval import answer_to, latest_proposed
 from sds.record.onboarding_entries import OnboardingProposed
+from sds.record.onboarding_in_force import (
+    InForce,
+    came_in_force,
+    correction_in_force,
+    created_by,
+    features_once_created,
+)
 
 ANOTHER: Final = "another onboarding is on the record for the member"
 PROPOSED_BEFORE: Final = (
@@ -70,7 +83,7 @@ class Step(Enum):
     """Where a run stopped."""
 
     ONBOARDED = "onboarding's entry is on the record"
-    ALREADY_ONBOARDED = "onboarding's entry is already on the record"
+    ALREADY_ONBOARDED = "nothing changed: the onboarding the client approved stays in force"
     PROPOSED = "the onboarding is proposed: the client approves it in Change Manager"
     AWAITING = "the client hasn't answered the onboarding proposed last"
     REFUSED_BY_THE_CLIENT = "the client refused the onboarding proposed last"
@@ -80,10 +93,12 @@ class Step(Enum):
 
 @dataclass(frozen=True)
 class Outcome:
-    """The step a run stopped at, and, for refused and couldn't check, why, in fixed words."""
+    """The step a run stopped at; for refused and couldn't check, why, in fixed words; and what left
+    the footprint in force, by the landlord's names, which still exists."""
 
     step: Step
     reason: str = ""
+    left: tuple[str, ...] = ()
 
 
 class Creator(Protocol):
@@ -111,88 +126,137 @@ def onboard(
     `checks_hold_secrets`. What it adds is by `footprint`'s actor, at its time."""
     try:
         entries = parts.record.entries(footprint.member)
+        came = came_in_force(entries)
     except Exception as error:
         # Not swallowed: couldn't check, named by the error's type; its text can hold a row's.
         return _couldnt(f"the member's record couldn't be read: {type(error).__name__}")
-    kept = next((entry for entry in entries if type(entry) is Onboarded), None)
-    if kept is not None:
-        if kept.footprint() == footprint.footprint():
-            return Outcome(Step.ALREADY_ONBOARDED)
-        return Outcome(Step.REFUSED, ANOTHER)
-    proposed = latest_proposed(entries)
-    asked = proposed is not None and _for_the_file(
-        proposed, footprint, creates, checks_hold_secrets
+    made = (created_by(each.proposed) for each in came if each.proposed is not None)
+    created = frozenset().union(*made)
+    run = _Run(
+        footprint=footprint,
+        creates=creates.without(created),
+        created=created,
+        checks_hold_secrets=checks_hold_secrets,
+        entries=entries,
+        force=came[-1] if came else None,
+        parts=parts,
     )
-    if proposed is not None and asked:
-        answered = answer_to(entries, proposed)
-        if answered is None:
-            return Outcome(Step.AWAITING)
-        if answered.answer is not Answer.APPROVE:
-            return Outcome(Step.REFUSED_BY_THE_CLIENT)
     try:
-        if proposed is None or not asked:
-            return _propose(footprint, creates, checks_hold_secrets, entries, parts)
-        return _create_and_record(footprint, creates, proposed, parts)
+        outcome = _next_step(run)
     except Exception as error:
         # Not swallowed: couldn't check, named by the error's type alone; a landlord's or a
         # reader's error text can hold an address or what was sent.
-        return _couldnt(f"onboarding stopped: {type(error).__name__}")
+        outcome = _couldnt(f"onboarding stopped: {type(error).__name__}")
+    return replace(outcome, left=_left(run))
 
 
-def features_on(proposed: OnboardingProposed, creates: Creates) -> tuple[ReadyFor, ...]:
-    """The features on once `creates` is created: those `proposed` passed, and Backups when it
-    couldn't be checked only because onboarding creates every one of the member's databases."""
-    answers = dict(proposed.readiness)
-    on = {feature for feature, answer in answers.items() if answer is CheckAnswer.PASSED}
-    if answers.get(ReadyFor.BACKUPS) is CheckAnswer.COULDNT_CHECK and set(proposed.databases) <= {
-        each.resource for each in creates.databases
-    }:
-        on.add(ReadyFor.BACKUPS)
-    return tuple(feature for feature in ReadyFor if feature in on)
+@dataclass(frozen=True, kw_only=True)
+class _Run:
+    """One run: what the file gives, less in `creates` what onboarding `created` for the member
+    before; the member's entries; and its onboarding in force, or None."""
+
+    footprint: Onboarded
+    creates: Creates
+    created: frozenset[str]
+    checks_hold_secrets: bool
+    entries: Sequence[MemberEntry]
+    force: InForce | None
+    parts: Onboarding
+
+    @property
+    def changes_the_footprint(self) -> bool:
+        """Whether the file's footprint isn't the one in force."""
+        force = self.force
+        return force is None or force.onboarded.footprint() != self.footprint.footprint()
 
 
-def _for_the_file(
-    proposed: OnboardingProposed, footprint: Onboarded, creates: Creates, checks_hold_secrets: bool
-) -> bool:
+def _next_step(run: _Run) -> Outcome:
+    proposed = latest_proposed(run.entries)
+    came_already = run.force is not None and run.force.proposed == proposed
+    if proposed is not None and not came_already and _for_the_file(proposed, run):
+        answered = answer_to(run.entries, proposed)
+        if answered is None:
+            return Outcome(Step.AWAITING)
+        if answered.answer is Answer.APPROVE:
+            return _create_and_record(proposed, run)
+        if run.changes_the_footprint:
+            return Outcome(Step.REFUSED_BY_THE_CLIENT)
+    return _propose(run)
+
+
+def _for_the_file(proposed: OnboardingProposed, run: _Run) -> bool:
     """Whether `proposed` holds the file's footprint, lists, as onboarding creates it, just what
-    the file creates, and says the checks hold a production secret just when the file does."""
+    this run creates, and says the checks hold a production secret just when the file does."""
     said = any(item.what == SECRETS_ITEM for _, item in proposed.missing)
-    if said is not checks_hold_secrets:
-        return False
-    created = {item for _, item in proposed.missing if item.added_by is AddedBy.ONBOARDING}
-    return proposed.footprint() == footprint.footprint() and created == _created_items(creates)
+    return (
+        said is run.checks_hold_secrets
+        and proposed.footprint() == run.footprint.footprint()
+        and created_by(proposed) == run.creates.names
+    )
 
 
-def _created_items(creates: Creates) -> set[Missing]:
-    app = set() if creates.app is None else {Missing(APP_ITEM, AddedBy.ONBOARDING)}
-    names = (each.resource for each in creates.databases)
-    return app | {Missing(database_item(name), AddedBy.ONBOARDING) for name in names}
-
-
-def _propose(
-    footprint: Onboarded,
-    creates: Creates,
-    checks_hold_secrets: bool,
-    entries: Sequence[MemberEntry],
-    parts: Onboarding,
-) -> Outcome:
-    asked = parts.landlord.create_change_manager(creates.change_manager)
-    if asked.answer is not Create.CREATED:
-        return _not_created("the client's Change Manager", asked)
+def _propose(run: _Run) -> Outcome:
+    footprint, creates, parts = run.footprint, run.creates, run.parts
+    if run.force is None or run.force.proposed is None:
+        asked = parts.landlord.create_change_manager(creates.change_manager)
+        if asked.answer is not Create.CREATED:
+            return _not_created("the client's Change Manager", asked)
     readers = parts.readers(footprint)
     if readers is None:
         return _couldnt(NO_TOKEN)
-    readiness = readiness_of(footprint, creates.names, checks_hold_secrets, readers)
+    readiness = readiness_of(
+        footprint, creates.names, run.checks_hold_secrets, readers, run.created
+    )
     proposal = OnboardingProposed.of(footprint, readiness)
-    if any(type(each) is OnboardingProposed and each.name == proposal.name for each in entries):
-        return Outcome(Step.REFUSED, PROPOSED_BEFORE)
+    if not run.changes_the_footprint and run.force is not None:
+        stops = _nothing_to_propose(run.force, proposal)
+        if stops is not None:
+            return stops
+    if any(type(each) is OnboardingProposed and each.name == proposal.name for each in run.entries):
+        return _proposed_before(proposal, run.entries)
     return _add(parts.record, proposal, PROPOSED_BY_ANOTHER) or Outcome(Step.PROPOSED)
 
 
-def _create_and_record(
-    footprint: Onboarded, creates: Creates, proposed: OnboardingProposed, parts: Onboarding
-) -> Outcome:
-    landlord = parts.landlord
+def _nothing_to_propose(force: InForce, proposal: OnboardingProposed) -> Outcome | None:
+    """Why `proposal`, whose footprint is the one in force, isn't proposed: its readiness is the one
+    in force too, or a feature that was checked can't be now, which says nothing of whether it
+    changed. None when its readiness changed, or the one in force has none on the record."""
+    if force.proposed is None:
+        return None
+    on = force.onboarded.features
+    before = {
+        feature: CheckAnswer.PASSED if feature in on else answer
+        for feature, answer in force.proposed.readiness
+    }
+    lacked = tuple(
+        each for each in force.proposed.missing if each[1].added_by is not AddedBy.ONBOARDING
+    )
+    now = dict(proposal.readiness)
+    waits = {feature for feature, item in proposal.missing if item.added_by is AddedBy.ONBOARDING}
+    unsure = [
+        feature.value
+        for feature, answer in now.items()
+        if answer is CheckAnswer.COULDNT_CHECK
+        and before.get(feature) is not CheckAnswer.COULDNT_CHECK
+        and feature not in waits
+    ]
+    if unsure:
+        return _couldnt(f"nothing is proposed: {', '.join(unsure)} can't be checked now")
+    unchanged = (before, lacked) == (now, proposal.missing)
+    return Outcome(Step.ALREADY_ONBOARDED) if unchanged else None
+
+
+def _proposed_before(proposal: OnboardingProposed, entries: Sequence[MemberEntry]) -> Outcome:
+    latest = latest_proposed(entries)
+    if latest is not None and latest.name == proposal.name:
+        answered = answer_to(entries, latest)
+        if answered is not None and answered.answer is Answer.REFUSE:
+            return Outcome(Step.REFUSED_BY_THE_CLIENT)
+    return Outcome(Step.REFUSED, PROPOSED_BEFORE)
+
+
+def _create_and_record(proposed: OnboardingProposed, run: _Run) -> Outcome:
+    creates, landlord, footprint = run.creates, run.parts.landlord, run.footprint
     for ask in creates.databases:
         asked = landlord.create_database(ask)
         if asked.answer is not Create.CREATED:
@@ -201,8 +265,23 @@ def _create_and_record(
         asked = landlord.create_app(creates.app)
         if asked.answer is not Create.CREATED:
             return _not_created(f"the app {creates.app.resource}", asked)
-    entry = replace(footprint, features=features_on(proposed, creates))
-    return _add(parts.record, entry, ANOTHER) or Outcome(Step.ONBOARDED)
+    if run.force is None:
+        entry = replace(footprint, features=features_once_created(proposed))
+    else:
+        entry = correction_in_force(proposed, footprint.by, footprint.at)
+    return _add(run.parts.record, entry, ANOTHER) or Outcome(Step.ONBOARDED)
+
+
+def _left(run: _Run) -> tuple[str, ...]:
+    """What the footprint in force names that the file's doesn't, of what exists outside the record:
+    the member's repository, app, and databases."""
+    if run.force is None:
+        return ()
+    was, now = run.force.onboarded, run.footprint
+    left = [] if was.resource == now.resource else [f"the repository {was.resource}"]
+    if was.deploys is not None and (now.deploys is None or now.deploys.app != was.deploys.app):
+        left.append(f"the app {was.deploys.app}")
+    return (*left, *(database_item(name) for name in was.databases if name not in now.databases))
 
 
 def _add(record: MemberRecord, entry: MemberEntry, conflict: str) -> Outcome | None:

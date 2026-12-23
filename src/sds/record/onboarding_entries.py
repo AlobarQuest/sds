@@ -7,7 +7,9 @@ content `sds.members_and_directives.onboarding_proposal` states. Its fingerprint
 and its name is the fingerprint, so the same proposal sent again by the same Warden adds nothing,
 whenever it's sent, and a new proposal is a new entry. A proposal already kept is never proposed
 last again: the one proposed last is the last one added. The Warden runs onboarding, so it's the
-Warden's. Each feature's readiness is there once, and what's missing names only those features.
+Warden's. Each feature's readiness is there once, and what's missing names only those features. What
+it creates, what couldn't be read, and the onboarding it replaces are read and not written yet: `of`
+leaves them out (`sds.record.last_release.READ_AHEAD`).
 
 `OnboardingAnswered` is the client's answer to one proposal: approve or refuse, with a reason if
 they give one. Only a person at the client gives it (rules 7 and 31). Its name is the fingerprint
@@ -22,11 +24,15 @@ from sds.identity_and_secrets.values import Fingerprint
 from sds.members_and_directives.onboarding_proposal import (
     FeatureAnswer,
     FeatureMissing,
+    FeatureUnread,
+    ToCreate,
     content_of,
+    creates_content,
     fingerprint_of_content,
     proposed_of,
+    unread_content,
 )
-from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor
+from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor, Unread
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberEntry
@@ -36,12 +42,16 @@ from sds.record.member_parts import FOOTPRINT_FIELDS, FootprintEntry, Onboarded
 @dataclass(frozen=True, kw_only=True)
 class OnboardingProposed(FootprintEntry):
     """`missing` is each missing item with its feature, and `readiness` each feature's answer, in
-    the order the readiness checks give them."""
+    the order the readiness checks give them. `creates`, `unread`, and `replaces` are None for a
+    proposal that doesn't say."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
     missing: tuple[FeatureMissing, ...] = ()
     readiness: tuple[FeatureAnswer, ...] = ()
+    creates: ToCreate | None = None
+    unread: tuple[FeatureUnread, ...] | None = None
+    replaces: Fingerprint | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -54,6 +64,25 @@ class OnboardingProposed(FootprintEntry):
             raise ValueError("an onboarding proposed gives each feature's readiness once")
         if not {feature for feature, _ in self.missing} <= set(features):
             raise ValueError("what's missing names only features whose readiness is given")
+        self._check_creates()
+        if self.unread is not None:
+            if not _pairs(self.unread, Unread):
+                raise ValueError("an onboarding proposed holds what's unread, with its feature")
+            if not {feature for feature, _ in self.unread} <= set(features):
+                raise ValueError("what's unread names only features whose readiness is given")
+        if self.replaces is not None and type(self.replaces) is not Fingerprint:
+            raise ValueError("an onboarding proposed names the one it replaces by its fingerprint")
+
+    def _check_creates(self) -> None:
+        if self.creates is None:
+            return
+        if type(self.creates) is not ToCreate:
+            raise ValueError("an onboarding proposed holds what it creates, or nothing")
+        if self.creates.app is not None and self.deploys is None:
+            raise ValueError("an onboarding proposed creates an app only for one that deploys")
+        names = [each.name for each in self.creates.databases]
+        if len(set(names)) != len(names) or not set(names) <= set(self.databases):
+            raise ValueError("an onboarding proposed creates the footprint's databases, each once")
 
     @classmethod
     def of(cls, onboarded: Onboarded, readiness: Readiness) -> Self:
@@ -72,7 +101,14 @@ class OnboardingProposed(FootprintEntry):
 
     def content(self) -> dict[str, object]:
         """The stored content, as the record keeps it and the fingerprint covers it."""
-        return content_of(self.footprint(), self.missing, self.readiness)
+        content = content_of(self.footprint(), self.missing, self.readiness)
+        if self.creates is not None:
+            content["creates"] = creates_content(self.creates)
+        if self.unread is not None:
+            content["unread"] = [unread_content(each) for each in self.unread]
+        if self.replaces is not None:
+            content["replaces"] = self.replaces.sha256
+        return content
 
     @property
     def fingerprint(self) -> Fingerprint:

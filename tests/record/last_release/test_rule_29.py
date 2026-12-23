@@ -7,18 +7,23 @@ import re
 import pytest
 
 from sds.checks.result import Answer
+from sds.members_and_directives.onboarding_proposal import PARTS
 from sds.record.errors import UnreadableEntryError
 from sds.record.last_release import (
     LIST,
+    MEMBER,
     READ_AHEAD,
     LastRelease,
     check_the_last_release,
+    entry_ahead,
     read,
     samples,
     the_last_release,
     the_list,
     written,
 )
+from sds.record.onboarding_entries import OnboardingProposed
+from sds.record.samples import READINESS, onboarded, onboarding_with_what_isnt_written_yet
 
 LAST = LastRelease("c3" * 20, "0002_member_entries", {"Held": frozenset({"commit"})})
 
@@ -82,6 +87,14 @@ def test_rule_29_what_this_code_reads_ahead_is_read_and_isnt_written_yet():
     assert all(reads[kind] - writes[kind] for kind, _body in READ_AHEAD)
 
 
+def test_rule_29_an_onboarding_proposed_reads_its_next_parts_and_leaves_them_unwritten():
+    ahead = onboarding_with_what_isnt_written_yet(MEMBER)
+    assert entry_ahead("OnboardingProposed", ahead.content()) == ahead
+    proposed = OnboardingProposed.of(onboarded(MEMBER), READINESS)
+    assert (proposed.creates, proposed.unread, proposed.replaces) == (None, None, None)
+    assert proposed.content().keys() == set(PARTS)
+
+
 def filled_parts(value):
     """The place of each part of a dataclass, and of each inside it, and whether it's filled."""
     for field in dataclasses.fields(value):
@@ -93,9 +106,10 @@ def filled_parts(value):
 
 
 def test_rule_29_every_part_of_every_kind_is_filled_in_a_sample():
-    """What's written is read off the samples, so a part none fills would go unchecked."""
+    """What's written is read off the samples, so a part none fills would go unchecked. A part
+    that's read and not written yet is filled in `READ_AHEAD`, and in no sample."""
     filled = {}
-    for entry in samples():
+    for entry in (*samples(), *(entry_ahead(kind, body) for kind, body in READ_AHEAD)):
         for place, is_filled in filled_parts(entry):
             filled[place] = filled.get(place, False) or is_filled
     assert [place for place, is_filled in filled.items() if not is_filled] == []

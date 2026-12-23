@@ -219,8 +219,9 @@ and proposes the onboarding; the test client approves it in Change Manager; the 
 onboarding's entry. The first run also pushes one branch to the member's repository, waits up to 30
 minutes for its checks, and deletes it, logging its name before each. It pushes nothing while the
 Warden's stop holds, and Update is then couldn't check, so do S14 first when Update is to be on. The
-checks run once for a proposal: they run again only when the file changes what it says of the
-footprint, what onboarding creates, or the checks' secrets. A comment doesn't count. The member's app exists already
+checks run once for a proposal: until the member is onboarded, they run again only when the file
+changes what it says of the footprint, what onboarding creates, or the checks' secrets. A comment
+doesn't count. Once it's onboarded, [each run checks again](onboarding.md#correcting-an-onboarding). The member's app exists already
 (S9), so the file creates nothing but Change Manager, and its Deploy readiness is couldn't check:
 taking the app over is the Warden's decision (D-174). Nothing reads the features on yet, so Release
 still deploys it in S15.
@@ -237,7 +238,7 @@ orb -m local-dev-ops-vm sudo docker exec devtest-instance /app/.venv/bin/sds-onb
   asks and adds nothing.
 - The test client opens `approve_at`, signed in at Alobar ID, and approves.
 - The next run exits 0, `"onboarding's entry is on the record"`; a run after it,
-  `"onboarding's entry is already on the record"`, adding nothing. Exit 2 is refused (the file,
+  `"nothing changed: the onboarding the client approved stays in force"`, adding nothing. Exit 2 is refused (the file,
   the settings, the landlord, the record, or the client) and 3 couldn't check, each with its
   `reason`.
 - Check: `select kind, name, by_kind, by_name from record.member_entries` on the record gives

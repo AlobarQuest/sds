@@ -8,7 +8,8 @@ It reads the instance's settings and the footprint file (`onboarding_file`), and
 of the member's onboarding (`sds.members_and_directives.onboard`) as the Warden named `--by`
 (rule 11). The first run asks the landlord for the client's Change Manager, runs the readiness
 checks, proposes the onboarding, and stops; the Warden runs it again once the client has answered in
-Change Manager. A second run does no harm (rule 21).
+Change Manager. A second run does no harm (rule 21). Run for a member that's onboarded, it proposes
+what changed, by the same steps.
 
 To see which checks run on the branches SDS pushes, the first run pushes one branch to the member's
 repository at its default branch's head, waits for its checks, up to 30 minutes, and deletes it
@@ -24,9 +25,10 @@ on its command line or in a log line.
 Each run ends in one JSON log line on stdout, which names the step and the file's answer about the
 checks' secrets, and never repeats the file's text, a setting's value, or a row. Proposed or
 awaiting the client's answer, it gives the address of the member's onboarding page in Change
-Manager. It exits 0 when onboarding's entry is on the record, 4 when the client's answer is awaited,
-2 when onboarding is refused (the file, the settings, the landlord, the record, or the client), and
-3 when it couldn't check.
+Manager. When the file's footprint lacks something the one in force names, it names that: nothing is
+removed. It exits 0 when the onboarding is on the record, or nothing changed, 4 when the client's
+answer is awaited, 2 when onboarding is refused (the file, the settings, the landlord, the record,
+or the client), and 3 when it couldn't check.
 """
 
 import argparse
@@ -214,6 +216,8 @@ def main(
 def _log(outcome: Outcome, said: dict[str, object], member: str, change_manager_host: str) -> None:
     if outcome.reason:
         said["reason"] = outcome.reason
+    if outcome.left:
+        said["left_the_footprint"] = list(outcome.left)
     if outcome.step in (Step.PROPOSED, Step.AWAITING):
         link = onboarding_link(member)
         if link is not None:

@@ -6,14 +6,16 @@ from datetime import UTC, datetime
 
 import pytest
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
-from sds.members_and_directives.onboard import Onboarding, onboard
+from sds.members_and_directives.onboard import Onboarding, Step, onboard
 from sds.members_and_directives.onboarding_file import (
     checks_hold_secrets_from,
     creates_from,
     onboarding_from,
 )
 from sds.members_and_directives.readiness_checks import Readers
+from sds.modules.health.answers import HealthAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
@@ -63,6 +65,18 @@ HOLDS_SECRETS = FOOTPRINT.replace(
     "checks_hold_production_secrets = false", "checks_hold_production_secrets = true"
 )
 """The same file, whose checks hold a production secret."""
+ANOTHER_DATABASE = "database-resource-2"
+WITH_ANOTHER_DATABASE = FOOTPRINT.replace(
+    f'databases = ["{DATABASE}"]', f'databases = ["{DATABASE}", "{ANOTHER_DATABASE}"]'
+).replace(
+    "memory_mib = 256 } }",
+    f"memory_mib = 256 }}, {ANOTHER_DATABASE} = {{ cpu_millicores = 250, memory_mib = 256 }} }}",
+)
+"""The member's file with a database added, which onboarding creates."""
+MOVED = FOOTPRINT.replace('health_host = "app.example.test"', 'health_host = "new.example.test"')
+"""The member's file with a new health address."""
+NO_CREATES = FOOTPRINT.replace(CREATES, CREATES.split("app = ")[0])
+"""The member's file, which creates nothing but Change Manager."""
 
 
 @dataclass
@@ -109,8 +123,13 @@ def push():
 
 
 @pytest.fixture
-def readers(repository, push):
-    app = FakeApp()
+def app():
+    """Nothing answers at the app's health address yet: onboarding creates the app."""
+    return FakeApp(health=HealthAnswer(CheckAnswer.COULDNT_CHECK, reason="no answer"))
+
+
+@pytest.fixture
+def readers(repository, push, app):
     return Readers(repository, app.read_running_commit, app.read_health, app.read_https, push.ran)
 
 
@@ -127,6 +146,15 @@ def run(record, landlord, readers):
         return onboard(footprint, creates, checks_hold_secrets_from(text), parts)
 
     return run_with
+
+
+@pytest.fixture
+def onboarded(run, record, landlord):
+    """`MEMBER` is onboarded from its file. The landlord's asks from then on are kept."""
+    run()
+    answer(record)
+    assert run().step is Step.ONBOARDED
+    landlord.asked.clear()
 
 
 def answer(record, given=Answer.APPROVE):
