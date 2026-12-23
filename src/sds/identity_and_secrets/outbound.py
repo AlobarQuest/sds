@@ -6,8 +6,9 @@ and the path it's asked about is the one that is sent: dot segments resolved fir
 a server could resolve to something else refused. A credential goes only into the Authorization
 header, and a second secret only into the header its caller names; a body that holds either value
 is refused before anything is sent. A redirect is never followed, since following it would send
-the headers somewhere else: it raises `Redirected`, a `NoAnswer` that holds its status. An error
-names only the exception's type, never its text, which can hold what was sent.
+the headers somewhere else: it raises `Redirected`, a `NoAnswer` that holds its status and, as a
+secret, the address it named. An error names only the exception's type, never its text, which can
+hold what was sent.
 
 Every request goes over https, except one to the private host the guard is built with, if any: the
 instance or the landlord, by its container's exact name, over plain HTTP at the port the code fixes
@@ -24,7 +25,7 @@ that needs only the status caps it at 0. The sender is injected: `https_sender` 
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final, Protocol
 from urllib.parse import unquote, urlencode
 
@@ -53,8 +54,12 @@ type Permit = Callable[[str, str, str], bool]
 
 @dataclass(frozen=True)
 class Reply:
+    """A redirect's `location` is the address it names, which can hold a secret, so it's left out
+    of the repr."""
+
     status: int
     body: bytes
+    location: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -93,11 +98,16 @@ class NoAnswer(Exception):
 
 class Redirected(NoAnswer):
     """The reply was a redirect, which is never followed. `status` is its status, so a caller that
-    counts any reply but 200 as an answer can match on this type and read the status."""
+    counts any reply but 200 as an answer can match on this type and read the status. `location`
+    is the address it named, if any, kept as a secret since it can hold one: a caller whose vendor
+    answers with a redirect judges it, and sends a request of its own, with its own permit."""
 
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, location: str | None = None) -> None:
         super().__init__(f"the reply was a redirect ({status}), which is never followed")
         self.status = status
+        # An empty or padded address is none: a redirect that names nothing is still a redirect.
+        named = location if location and location == location.strip() else None
+        self.location = None if named is None else SecretValue(named)
 
 
 def address(host: object, path: object) -> tuple[str, str]:
@@ -238,7 +248,7 @@ def _checked(reply: object) -> Reply:
     if reply.status not in STATUSES:
         raise NoAnswer(f"the reply's status {reply.status} isn't an HTTP status")
     if reply.status in REDIRECTS:
-        raise Redirected(reply.status)
+        raise Redirected(reply.status, reply.location)
     return reply
 
 

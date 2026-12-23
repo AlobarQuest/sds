@@ -20,13 +20,17 @@ from sds.checks.secret_files_check import check_secret_files_ignored
 from sds.checks.secret_names_check import check_secret_names
 from sds.checks.secrets_check import check_secrets
 from sds.checks.static_checks import check_format, check_lint, check_types
+from sds.checks.suppressions_check import check_suppressions
+from sds.checks.tested_rules_check import check_rule_tests
 from sds.checks.words_check import check_words
 
 CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("lint", check_lint),
     ("format", check_format),
     ("types", check_types),
+    ("suppressions", check_suppressions),
     ("tests", check_tests),
+    ("rule tests", check_rule_tests),
     ("areas", check_areas),
     ("words", check_words),
     ("secrets", check_secrets),

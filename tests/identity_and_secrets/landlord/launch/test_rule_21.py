@@ -3,12 +3,14 @@
 Asking again to start the same work, round, and number answers the same launch while it stands, and
 ended once it's removed, so a retry never starts a second launch. Asking again to remove a launch
 answers already gone. Each ask sends its own POST, and the caller reads the placed credential once
-for each ask and keeps it between none.
+for each ask and keeps it between none. A start alone waits longer than the caller's own timeout.
 """
 
-from sds.identity_and_secrets.landlord_launch import Remove, Start
+from sds.identity_and_secrets.landlord import LandlordCaller
+from sds.identity_and_secrets.landlord_launch import START_TIMEOUT, Remove, Start
 from sds.identity_and_secrets.values import SecretValue
-from tests.identity_and_secrets.landlord.launch.conftest import EXPIRY, LAUNCH
+from tests.identity_and_secrets.landlord.conftest import HOST, NOW, TIMEOUT, to_the_landlord
+from tests.identity_and_secrets.landlord.launch.conftest import EXPIRY, LAUNCH, START
 
 
 def test_rule_21_starting_twice_answers_the_same_launch_both_times(start, landlord):
@@ -60,3 +62,17 @@ def test_rule_21_an_ask_after_one_that_got_no_answer_is_sent_again(start, remove
 def test_rule_21_the_caller_holds_no_credential_after_either_ask(caller, started, remove):
     remove()
     assert not any(isinstance(each, SecretValue) for each in vars(caller).values())
+
+
+def test_rule_21_a_start_waits_for_its_own_time_limit_and_a_remove_for_the_callers(placed):
+    waited = []
+
+    def sender(method, url, headers, body, timeout, largest_body=None):
+        waited.append(timeout)
+        raise TimeoutError("timed out")
+
+    caller = LandlordCaller(HOST, placed, to_the_landlord(sender), timeout=TIMEOUT)
+    caller.start_launch(**START, now=NOW)
+    caller.remove_launch(LAUNCH)
+    assert waited == [START_TIMEOUT, TIMEOUT]
+    assert START_TIMEOUT > TIMEOUT

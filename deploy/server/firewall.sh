@@ -1,5 +1,5 @@
 #!/bin/bash
-# D-161's one standing firewall rule on the dev server: refuse new connections from the reserved
+# D-161's one standing firewall rule on a server: refuse new connections from the reserved
 # client range to the server's own addresses, on every port and every protocol. Run as root on the
 # server:
 #
@@ -8,8 +8,8 @@
 # It checks for the rule first and changes nothing when the rule is in place. Otherwise it puts the
 # rule first in INPUT, where traffic to the server's own addresses goes, and checks again. Traffic
 # between containers, such as to the proxy at its address on their own network, goes through
-# FORWARD, so the rule doesn't touch it. The rule isn't kept across a reboot: run this again after
-# one, and the landlord's probe refuses every new launch network until it is (fails closed).
+# FORWARD, so the rule doesn't touch it. The rule isn't kept across a reboot, so the kit's boot
+# service, `sds-firewall.service`, runs this at each one.
 #
 # Each line it prints is one JSON object. Exit 0 is passed (the rule is in place), 1 failed, and 3
 # couldn't check, as `make check` gives them.

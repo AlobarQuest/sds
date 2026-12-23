@@ -153,7 +153,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         return refused(resource)
     if not _names_its_own(landlord.client_names, name, client, create.kind, ask):
         return refused(resource)
-    if is_over_share(landlord.launches, name, client.share, ask.cpu_millicores, ask.memory_mib):
+    if is_over_share(landlord.launches, name, client, ask.cpu_millicores, ask.memory_mib):
         return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.OVER_SHARE.value}, resource)
     new = NewResource(
         name=resource,

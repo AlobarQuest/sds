@@ -1,0 +1,243 @@
+"""The server's side of the kit: the reserved range, the firewall rule that a boot service keeps,
+the client's three networks, and who is on them (D-155, D-161, rules 19 and 26).
+
+- The apps' network and the instance's have the shared proxy on them. The third is the client's
+  own landlord network, with no way out: the landlord joins every client's, and an instance joins
+  its own client's alone, so no network holds two clients' instances.
+- A network in place in another subnet, or with a way out it shouldn't have, is failed and left as
+  it is, for a person to decide about: an address outside the reserved range escapes the firewall.
+"""
+
+from ipaddress import IPv4Network, ip_network
+from pathlib import Path
+from typing import Final
+
+from kit_derived import Names
+from kit_run import Kit, StopRun, couldnt_check, failed
+from kit_server import Network, Server
+from kit_settings import INSTANCE, LANDLORD, KitSettings
+
+from sds.checks.json_object import object_from
+from sds.checks.result import Answer, Result
+from sds.landlord.launches import LABEL as LAUNCH
+from sds.landlord.vendors import VendorFailed
+
+HERE: Final = Path(__file__).parent
+CLIENT_LABEL: Final = "sds.client"
+PURPOSE_LABEL: Final = "sds.network"
+# What Docker names a network's bridge on the server, before the start of the network's id.
+BRIDGE: Final = "br-"
+ID_SHOWN: Final = 12
+ROUTE_KINDS: Final = frozenset({"unreachable", "blackhole", "prohibit", "throw"})
+SCRIPT: Final = "firewall.sh"
+SCRIPTS_FOLDER: Final = "usr/local/lib/sds"
+BOOT_SERVICE: Final = "sds-firewall.service"
+SERVICES_FOLDER: Final = "etc/systemd/system"
+# systemd's name for a service file's first section.
+FIRST_SECTION: Final = "[Unit]"
+FIREWALL_ANSWERS: Final = {0: Answer.PASSED, 1: Answer.FAILED}
+
+
+def range_check(server: Server, reserved: IPv4Network) -> Result:
+    """Whether nothing but SDS uses the reserved range: no other Docker network's subnet and no
+    route of the server's overlaps it. SDS's own networks are known by the labels it gives them."""
+    check = "reserved range"
+    try:
+        networks = server.every_network()
+        ours = [each for each in networks if {PURPOSE_LABEL, LAUNCH} & set(each.labels)]
+        others = [each for each in networks if each not in ours]
+        taken = [
+            f"the Docker network {each.name}"
+            for each in others
+            if any(ip_network(subnet, strict=False).overlaps(reserved) for subnet in _ipv4(each))
+        ]
+        listed = server.run(["ip", "-4", "route", "show", "table", "all"])
+        if listed.code != 0:
+            return Result(check, Answer.COULDNT_CHECK, "the server's routes couldn't be read")
+        bridges = {f"{BRIDGE}{each.id[:ID_SHOWN]}" for each in ours}
+        taken += _routes_in(listed.output, reserved, bridges)
+    except (VendorFailed, ValueError) as error:
+        # Not swallowed: what can't be read is couldn't check, and the run stops on it.
+        return Result(check, Answer.COULDNT_CHECK, f"it couldn't be read: {_named(error)}")
+    if taken:
+        return Result(check, Answer.FAILED, f"it's taken by {', '.join(sorted(set(taken)))}")
+    return Result(check, Answer.PASSED)
+
+
+def _named(error: Exception) -> str:
+    return str(error) if isinstance(error, VendorFailed) else type(error).__name__
+
+
+def _ipv4(network: Network) -> list[str]:
+    return [subnet for subnet in network.subnets if ":" not in subnet]
+
+
+def _routes_in(listed: str, reserved: IPv4Network, bridges: set[str]) -> list[str]:
+    """Each route `ip` lists that overlaps `reserved`, but one through a bridge of SDS's own."""
+    found = []
+    for line in listed.splitlines():
+        words = line.split()
+        if words and (words[0] in ROUTE_KINDS or words[0] in {"local", "broadcast", "multicast"}):
+            words = words[1:]
+        # A route by several ways lists each on a `nexthop` line, under the line with its range.
+        if not words or words[0] in {"default", "nexthop"}:
+            continue
+        device = words[words.index("dev") + 1] if "dev" in words[:-1] else ""
+        if ip_network(words[0], strict=False).overlaps(reserved) and device not in bridges:
+            found.append(f"a route through {device or 'no device'}")
+    return found
+
+
+def check_the_range(kit: Kit) -> bool:
+    _go_on(range_check(kit.server, kit.settings.server["reserved_range"]))
+    return False
+
+
+def _go_on(result: Result) -> None:
+    if result.answer is not Answer.PASSED:
+        raise StopRun(result.answer, result.reason)
+
+
+def boot_service(reserved: str) -> str:
+    """The firewall's boot service, which puts the rule in place at every boot (D-161). Tried again
+    until it works. Docker starts all the same: other work on the server runs on it, and the
+    landlord's probe refuses every launch while the rule isn't in place."""
+    return f"""{FIRST_SECTION}
+Description=Refuse the reserved client range at this server's own addresses
+Wants=network-pre.target
+After=network-pre.target ufw.service netfilter-persistent.service
+Before=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10
+ExecStart=/bin/bash /{SCRIPTS_FOLDER}/{SCRIPT} {reserved}
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def check_the_standing_networks(kit: Kit) -> bool:
+    """Every network of SDS's on the server is inside the reserved range, checked before the
+    firewall's boot service is given the range: one outside it would lose its rule."""
+    reserved = kit.settings.server["reserved_range"]
+    for each in kit.server.every_network():
+        ours = {PURPOSE_LABEL, LAUNCH} & set(each.labels)
+        if ours and not all(ip_network(s).subnet_of(reserved) for s in _ipv4(each)):
+            raise failed(f"{each.name} is outside the reserved range; it's left as it is")
+    return False
+
+
+def firewall(kit: Kit) -> bool:
+    """The rule, and the boot service that puts it back after a restart of the server."""
+    reserved = str(kit.settings.server["reserved_range"])
+    script = kit.root / SCRIPTS_FOLDER / SCRIPT
+    changed = write_if_other(script, (HERE / SCRIPT).read_text())
+    if write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(reserved)):
+        changed = True
+        _systemctl(kit, "daemon-reload")
+    if kit.server.run(["systemctl", "is-enabled", "--quiet", BOOT_SERVICE]).code != 0:
+        changed = True
+        _systemctl(kit, "enable", BOOT_SERVICE)
+    ran = kit.server.run(["bash", str(script), reserved])
+    said = object_from((ran.output.splitlines() or [""])[-1]) or {}
+    answer = FIREWALL_ANSWERS.get(ran.code, Answer.COULDNT_CHECK)
+    if answer is not Answer.PASSED:
+        raise StopRun(answer, str(said.get("reason") or "the firewall rule gave no answer"))
+    return changed or said.get("changed") is not False
+
+
+def _systemctl(kit: Kit, *arguments: str) -> None:
+    if kit.server.run(["systemctl", *arguments]).code != 0:
+        raise failed(f"systemctl {arguments[0]} failed")
+
+
+def write_if_other(path: Path, text: str) -> bool:
+    """Writes `text` at `path` unless it's there already; whether it did."""
+    try:
+        if path.is_file() and path.read_text() == text:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o644)
+    except (OSError, UnicodeDecodeError) as error:
+        raise failed(f"{path} couldn't be written: {type(error).__name__}") from None
+    return True
+
+
+def networks(kit: Kit) -> bool:
+    server, names = kit.settings.server, kit.names
+    wanted = (
+        (names.apps_network, "apps", server["apps_subnet"]),
+        (names.instance_network, "instance", server["instance_subnet"]),
+        (names.landlord_network, "landlord", server["landlord_subnet"]),
+    )
+    standing = {each.name: each for each in kit.server.every_network()}
+    changed = False
+    for name, purpose, subnet in wanted:
+        internal = purpose == "landlord"
+        found = standing.get(name)
+        if found is None:
+            labels = {CLIENT_LABEL: names.client, PURPOSE_LABEL: purpose}
+            kit.server.make_network(name, str(subnet), labels, internal=internal)
+            changed = True
+        elif found.subnets != (str(subnet),) or found.internal is not internal:
+            raise failed(f"{name} is in place in another shape; it's left as it is")
+        if not internal and join(kit.server, server["proxy"], name):
+            changed = True
+    return changed
+
+
+def join(server: Server, container: str, network: str) -> bool:
+    """Puts the container on the network unless it's on it; whether it did."""
+    if container in server.members(network):
+        return False
+    server.connect(container, network)
+    return True
+
+
+def standing_landlord(server: Server, settings: KitSettings) -> str:
+    """The one landlord's container on the server, by its name and its pinned image."""
+    found = [
+        name
+        for name in server.named("landlord-")
+        if (each := server.details(name)) and each.image == settings.images[LANDLORD]
+    ]
+    if len(found) != 1:
+        raise couldnt_check(f"{len(found)} landlords run the pinned image, not one")
+    return found[0]
+
+
+def members_check(server: Server, settings: KitSettings, landlord: str) -> Result:
+    """Whether the client's landlord network holds the landlord and that client's instance and
+    nothing else, and the instance is on its own two networks alone. Until both have joined, it's
+    couldn't check."""
+    check, names = "networks' members", Names(settings.name)
+    wanted = {landlord: settings.images[LANDLORD], names.instance: settings.images[INSTANCE]}
+    try:
+        on = server.members(names.landlord_network)
+        if on - set(wanted):
+            return Result(check, Answer.FAILED, f"{names.landlord_network} holds another container")
+        if set(wanted) - on:
+            missing = ", ".join(sorted(set(wanted) - on))
+            reason = f"{missing} hasn't joined {names.landlord_network}"
+            return Result(check, Answer.COULDNT_CHECK, reason)
+        found = {name: server.details(name) for name in wanted}
+    except VendorFailed as error:
+        # Not swallowed: what can't be read is couldn't check, with the reason.
+        return Result(check, Answer.COULDNT_CHECK, str(error))
+    if any(each is None or each.image != wanted[name] for name, each in found.items()):
+        return Result(check, Answer.FAILED, "one of the two doesn't run its pinned image")
+    instance = found[names.instance]
+    if instance and instance.networks != {names.instance_network, names.landlord_network}:
+        return Result(check, Answer.FAILED, f"{names.instance} is on another network too")
+    return Result(check, Answer.PASSED)
+
+
+def check_the_members(kit: Kit) -> bool:
+    _go_on(members_check(kit.server, kit.settings, kit.landlord))
+    return False

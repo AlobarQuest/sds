@@ -30,3 +30,25 @@ def test_a_client_with_no_share_listed_starts_no_launch(landlord, docker):
     landlord.paths["clients"].write_text(text.split("[clients.client-a.share]")[0])
     assert landlord.ask(START_PATH, start_body()) == (503, b"")
     assert docker.containers_ == {}
+
+
+STANDING = """
+[clients.client-a.standing.landlord]
+cpu_millicores = 500
+memory_mib = 256
+
+[clients.client-a.standing.client-a-record]
+cpu_millicores = 1000
+memory_mib = 6144
+"""
+
+
+def test_sdss_own_containers_count_against_the_share_of_the_client_they_stand_for(landlord):
+    path = landlord.paths["clients"]
+    path.write_text(path.read_text() + STANDING)
+    # The share is 4000 millicores and 8192 MiB, and SDS's own containers take 1500 and 6400.
+    assert landlord.ask(START_PATH, start_body(cpu_millicores=2501, memory_mib=1024))[0] == 503
+    assert landlord.ask(START_PATH, start_body(cpu_millicores=1000, memory_mib=1793))[0] == 503
+    other = start_body(repository="b-web", cpu_millicores=4000)
+    assert landlord.ask(START_PATH, other, client="client-b")[0] == 200
+    assert landlord.ask(START_PATH, start_body(cpu_millicores=2500, memory_mib=1792))[0] == 200

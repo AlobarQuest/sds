@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sds.checks.pytest_check import check_tests
+from sds.checks.pytest_check import TEST_DATABASE, check_tests
 from sds.checks.recorded_failures import LIST
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
@@ -21,6 +21,8 @@ def answer(tmp_path, monkeypatch):
     (tmp_path / "tests").mkdir()
     (tmp_path / LIST).parent.mkdir(parents=True)
     (tmp_path / LIST).write_text("")
+    # These trees use no database. The check asks only that one is named.
+    monkeypatch.setenv(TEST_DATABASE, "postgresql://localhost/sds_test")
 
     def run(text, options="", name="test_one.py", listed=""):
         (tmp_path / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +39,17 @@ def test_passing_tests_are_counted(answer):
     assert result.answer is Answer.PASSED
     assert result.examined == "1 tests collected, 1 passed: tests/test_one.py 1"
     assert result.notes == ("recorded failures: 0 failed",)
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_no_test_database_is_couldnt_check_and_named(answer, monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv(TEST_DATABASE)
+    else:
+        monkeypatch.setenv(TEST_DATABASE, value)
+    result = answer("def test_bad():\n    assert False\n")
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "SDS_TEST_DATABASE isn't set" in result.reason
 
 
 @pytest.mark.parametrize(

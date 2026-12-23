@@ -39,7 +39,7 @@ def test_rule_30_a_create_reply_not_of_coolifys_contract_fails(reply):
 
 def test_rule_30_a_database_reply_is_checked_as_an_apps_is():
     with pytest.raises(VendorFailed):
-        coolify(FakeSender(json_reply(200, {}))).create_database(NEW, POSTGRES_IMAGE)
+        coolify(FakeSender(json_reply(201, {}))).create_database(NEW, POSTGRES_IMAGE)
 
 
 def test_rule_30_a_vendor_that_fails_is_couldnt_check_never_created(creating):

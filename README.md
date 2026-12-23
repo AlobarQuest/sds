@@ -1,8 +1,8 @@
 # sds
 
 SDS: everything an instance runs. The Python code is `sds`, with one area for each of the model's
-seven stages, its modules, its six foundations, and Change Manager. The landlord has its own
-repository.
+seven stages, its modules, its six foundations, Change Manager, and the landlord. No other area may
+import the landlord's, because its code never ships in an instance.
 
 The model is the `MODEL-FOR-AGENTS.md` file in the sds-hq repository (`plan/MODEL-FOR-AGENTS.md`).
 It's the authority on what each area is for, and on every rule and word used here.
@@ -13,19 +13,35 @@ It's the authority on what each area is for, and on every rule and word used her
   statement: its name, what it takes in, and what it gives out.
 - `tests/<area>/` holds the area's tests, and is part of the area.
 - `src/sds/checks/areas.py` is the one home for the list of areas.
+- `tests/end_to_end/` holds the tests that start every part together, and `tests/fakes/` the fakes
+  they share with an area's tests.
 - `images/<name>/Dockerfile` builds an image (below), and `deploy/<kit>/` holds a deploy kit's
-  scripts and examples, such as `deploy/dev/` for the dev Coolify run
-  (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
+  scripts and examples: `deploy/server/` puts SDS on a server (`docs/operations/server-run.md`), and
+  `deploy/dev/` checks the dev Coolify run (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
   and its tests sit in an area's tests.
 
 ## Commands
 
-You need uv and Python 3.12 or later.
+You need uv, Python 3.12 or later, git, make, and a PostgreSQL 16 server, the version CI runs, that
+the tests can reach. `SDS_TEST_DATABASE` holds its address:
+
+```sh
+docker run --detach --name sds-test --publish 127.0.0.1:5432:5432 \
+  --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=sds_test postgres:16
+export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
+```
+
+- The database is named `sds_test`, or starts with `sds_test_`. The tests refuse any other.
+- The address names a host and a user that can create roles and databases. Each run makes its own,
+  and drops them when it ends.
+- The server lets the roles that the tests make sign in without a password, as `trust` does. Use one
+  that's only for tests, and that only this machine can reach.
+- When the variable is missing, the tests check answers couldn't check, and runs no test.
 
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, pins, image pins, and exception text, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, exception text, and secret names, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -54,6 +70,19 @@ answer doesn't depend on real pyright may put a stand-in that passes every file 
 The tests line says how many tests were collected and how many passed. After it, `make check`
 prints `recorded failures: n failed` on its own line, and then one indented line for each recorded
 failure, naming the test and what fixes it. The line is left out when the list can't be read.
+
+The lint, format, and types checks run Ruff and Pyright with the root `pyproject.toml` named as
+their configuration. The suppressions check fails on anything that turns them off elsewhere: a
+comment that either tool takes as an instruction, such as Ruff's `noqa` or a type checker's
+`ignore`, in any Python file; a `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, or second
+`pyproject.toml` anywhere; and a configuration file that the root one names to extend. A finding
+names the file, and a comment's line. It gives couldn't check when a Python file or the root
+`pyproject.toml` can't be read.
+
+- `src/sds/checks/suppressions_check.py` says what it reads.
+
+The rule tests check fails when a rule of the model, 1 to 37, or a house rule has neither a test
+nor an entry on the list of rules with no test yet (below).
 
 The words check examines each file's text, whatever its kind, and each file and directory name. It
 fails on a word in the model's "Don't use these words" table: the whole word, in any case, with its
@@ -129,15 +158,34 @@ line. It gives couldn't check when there's no Dockerfile or no workflow, or a fi
 
 - `src/sds/checks/image_pins_check.py` says what it reads.
 
+The exception text check fails on code that reads meaning out of an exception's text, by comparing
+it, matching its start or end, or running a pattern over it. A line that has to is excused only by a
+dated, approved comment on it or alone above it. It gives couldn't check when a file can't be read
+as Python.
+
+- `src/sds/checks/exception_text_check.py` says what it follows, and the comment's form.
+
+The secret names check fails when the code asks the secret store for a name that isn't in the secret
+inventory, and when an entry in the inventory isn't used. It notes where a name can't be followed.
+
+- `src/sds/checks/secret_names_check.py` says what it follows.
+- `src/sds/identity_and_secrets/inventory.py` is the inventory.
+
 ## Images
 
-`images/instance/Dockerfile` and `images/change_manager/Dockerfile` build the instance's and Change
-Manager's images from the repository's root, with the full commit id as the one build argument,
-`COMMIT`, written to `/opt/sds/commit`. Each runs its console script, `sds-instance` or
-`sds-change-manager`, on `/etc/sds/settings.toml`, as a user that alone can read `/run/sds`, where
-the landlord places its secret files. The `Images` workflow builds both for a pull request, and for
-a push to `main` also pushes both to GHCR, tagged by the commit id, with each digest in the job's
-summary.
+Three images are built from the repository's root, each with the full commit id as its one build
+argument, `COMMIT`. Each runs as a user that alone can read `/run/sds`, where its secret files are
+placed.
+
+- `images/instance/Dockerfile` builds the instance's. It runs `sds-instance` on
+  `/etc/sds/settings.toml`, and holds the commit id in `/opt/sds/commit`.
+- `images/change_manager/Dockerfile` builds Change Manager's. It runs `sds-change-manager`, with the
+  same two paths.
+- `images/landlord/Dockerfile` builds the landlord's. It runs `python -m sds.landlord`, with its
+  settings and the commit id in its environment, and keeps its state in `/var/lib/sds-landlord`.
+
+The `Images` workflow builds all three for a pull request, and for a push to `main` also pushes them
+to GHCR, tagged by the commit id, with each digest in the job's summary.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 
@@ -178,3 +226,24 @@ setting, and an environment variable can't add to the list or change how it's re
 
 An area's pull request adds an entry only for a rule's test that needs a later area or a later
 step. The pull request that makes the test pass takes the entry off.
+
+## Rules with no test yet
+
+`src/sds/checks/rules_without_tests.toml` is the one list of rules whose tests are still owed. Each
+entry has the rule's number and what brings its tests:
+
+```toml
+[[rule]]
+number = 3
+brought_by = "the two-client tests"
+```
+
+A house rule's entry is a `[[house_rule]]`. After the rule tests line, `make check` prints how many
+rules are listed, and one indented line for each.
+
+A rule's test is found by its name, as above; a house rule's is named
+`tests/<area>/<any sub-directories>/test_house_rule_<n>.py::test_house_rule_<n>_<what it proves>`.
+Rule 8 needs no test of its own while every house rule has one, because their tests hold it. A
+listed rule may have some tests already: take its entry off in the change that brings the last of
+what it names. The check gives couldn't check when the list is missing or can't be read as written,
+when a rule's test file isn't Python, or when `tests/` holds no Python file.

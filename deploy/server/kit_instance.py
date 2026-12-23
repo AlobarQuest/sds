@@ -1,0 +1,230 @@
+"""The client's instance and its Change Manager. Coolify makes a new container at each deploy, with
+none of the files placed in the last and on its destination's network alone; so after every deploy
+this step places them again and joins the instance to the client's landlord network.
+
+A new container's Warden's stop holds: the instance acts on nothing until a person clears it (rule
+35). Change Manager is the landlord's to create, on the instance's own ask, as onboarding asks it.
+"""
+
+import hashlib
+from pathlib import Path
+from typing import Final
+
+from kit_derived import (
+    ENVIRONMENT,
+    HASHES_FILE,
+    STATE,
+    change_managers_host,
+    change_managers_settings,
+    instances_settings,
+)
+from kit_landlord import SECRET_MODE, place
+from kit_networks import HERE, join, write_if_other
+from kit_record import SETTINGS_FILE, SETTINGS_FOLDER, new_resource
+from kit_run import (
+    PYTHON,
+    Kit,
+    check_runs_as_given,
+    couldnt_check,
+    failed,
+)
+from kit_settings import CHANGE_MANAGER, INSTANCE
+
+from sds.change_manager.places import CREDENTIAL_FILE
+from sds.change_manager.run import PORT as CHANGE_MANAGERS_PORT
+from sds.checks.json_object import object_from
+from sds.identity_and_secrets.private_hosts import Private
+from sds.instance.places import (
+    BITWARDEN_TOKEN_FILE,
+    LANDLORD_CREDENTIAL_FILE,
+    PLACED,
+    WARDENS_STOP_FILE,
+)
+from sds.landlord.client_names import host_entries
+from sds.landlord.place_secret import PREVIEW
+from sds.landlord.vendors import VendorFailed
+
+STOPPED: Final = "stop\n"
+SETTINGS_MODE: Final = 0o444
+ROOT: Final = (0, 0)
+ASK: Final = "ask_change_manager.py"
+ASK_REFUSED: Final = 2
+
+
+def instance(kit: Kit) -> bool:
+    """The instance's container, deployed with the host entries it needs now."""
+    names, settings, coolify = kit.names, kit.settings, kit.coolify
+    hosts = host_entries(
+        kit.server,
+        settings.server["proxy"],
+        (change_managers_host(settings), *settings.client["app_hosts"]),
+        names.instance_network,
+    )
+    wanted = {f"{each.name}:{each.address}" for each in hosts}
+
+    def on_these_hosts() -> bool | None:
+        # Running or not: a new one can't start until its files are placed.
+        found = kit.server.details(names.instance)
+        # Docker gives an entry with a colon or an equals sign, by its version.
+        held = set() if found is None else {each.replace("=", ":", 1) for each in found.hosts}
+        return True if found is not None and held == wanted else None
+
+    app = coolify.app_named(kit.project, ENVIRONMENT, names.instance)
+    standing = kit.server.details(names.instance)
+    if standing is not None:
+        check_runs_as_given(standing, settings.images[INSTANCE], settings.limits[INSTANCE])
+    changed = False
+    if app is None:
+        app = coolify.create_private_app(
+            new_resource(kit, names.instance, INSTANCE),
+            settings.images[INSTANCE],
+            Private.INSTANCE.port,
+            names.instance,
+            hosts,
+        )
+        changed = True
+    elif standing is not None and on_these_hosts() is None:
+        # The proxy has a new address on the client's network.
+        coolify.set_hosts(app, hosts)
+        changed = True
+    if changed or standing is None:
+        coolify.start_app(app)
+        kit.until("the instance's container", on_these_hosts)
+        changed = True
+        # Checked again before any secret is placed in it: Coolify may hold another image.
+        deployed = kit.server.details(names.instance)
+        if deployed is None:
+            raise couldnt_check("the instance's new container is gone")
+        check_runs_as_given(deployed, settings.images[INSTANCE], settings.limits[INSTANCE])
+    return changed
+
+
+def instances_files(kit: Kit) -> bool:
+    """What the instance starts on, its landlord network, and its answer that it's ready."""
+    container = kit.names.instance
+    due = _restart_due(kit, INSTANCE)
+    text = instances_settings(kit.settings, kit.landlord, kit.record)
+    # The stop first, so the instance never runs a pass without it.
+    placed = place(kit, container, WARDENS_STOP_FILE.name, STOPPED)
+    placed = _place_settings(kit, container, text) or placed
+    placed = _credential(kit) or placed
+    token = kit.secrets["instance_token"].reveal()
+    placed = place(kit, container, BITWARDEN_TOKEN_FILE.name, token) or placed
+    placed = _restart(kit, container, INSTANCE, placed or due)
+    kit.until(f"{container}, running", lambda: kit.runs(container))
+    changed = join(kit.server, container, kit.names.landlord_network)
+    for which in ("live", "ready"):
+        kit.answers(container, f"http://127.0.0.1:{Private.INSTANCE.port}/health/{which}")
+    return changed or placed
+
+
+def _place_settings(kit: Kit, container: str, text: str) -> bool:
+    if kit.server.read_file(container, SETTINGS_FILE) == text.encode():
+        return False
+    folder, _, name = SETTINGS_FILE.rpartition("/")
+    kit.server.write_file(container, folder, name, text.encode(), SETTINGS_MODE, ROOT)
+    return True
+
+
+def _restart_mark(kit: Kit, part: str) -> Path:
+    return kit.root / SETTINGS_FOLDER / kit.settings.name / f"{part}.restart-due"
+
+
+def _restart_due(kit: Kit, part: str) -> bool:
+    """Whether a run stopped between placing the part's files and restarting it. Marks this one as
+    begun, so that the next would know."""
+    return not write_if_other(_restart_mark(kit, part), "")
+
+
+def _restart(kit: Kit, container: str, part: str, due: bool) -> bool:
+    """Restarts the container when that's due, or when it isn't running; whether it did. Docker
+    keeps its files and networks; Coolify would make a new one with neither."""
+    restarts = due or kit.runs(container) is None
+    if restarts:
+        kit.server.restart(container)
+    _restart_mark(kit, part).unlink()
+    return restarts
+
+
+def _credential(kit: Kit) -> bool:
+    """The instance's landlord credential, made by the landlord's own command unless the one placed
+    is the one the landlord knows (D-126). It passes from file to file, and is kept nowhere else."""
+    server, client, landlord = kit.server, kit.settings.name, kit.landlord
+    path = f"{PLACED}/{LANDLORD_CREDENTIAL_FILE.name}"
+    made = f"{STATE}/{client}-credential"
+    remove = ("rm", "-f", "--", made)
+    if server.read_file(landlord, made) is not None:
+        # One left by a run that stopped here: the command never writes over a file.
+        kit.execute(landlord, remove, "removing a credential left over")
+    held = server.read_file(kit.names.instance, path)
+    hashes = object_from(server.read_file(landlord, HASHES_FILE) or b"{}")
+    if hashes is None:
+        raise couldnt_check("the landlord's hashes can't be read")
+    if held is not None and hashlib.sha256(held).hexdigest() == hashes.get(client):
+        return False
+    issue = (PYTHON, "-m", "sds.landlord.issue_credential")
+    given = ("--hashes", HASHES_FILE, "--client", client, "--to", made)
+    kit.execute(landlord, (*issue, *given), "making the landlord credential")
+    credential = server.read_file(landlord, made)
+    if credential is None:
+        raise VendorFailed("the landlord credential isn't where it was made")
+    owner = server.owner(kit.names.instance, str(PLACED))
+    server.write_file(
+        kit.names.instance,
+        str(PLACED),
+        LANDLORD_CREDENTIAL_FILE.name,
+        credential,
+        SECRET_MODE,
+        owner,
+    )
+    kit.execute(landlord, remove, "removing the landlord credential's first copy")
+    return True
+
+
+def change_manager(kit: Kit) -> bool:
+    """The client's Change Manager, asked of the landlord by the instance (rule 18), on its settings
+    and its credential. Asking again answers the one that's there."""
+    names, coolify, settings = kit.names, kit.coolify, kit.settings
+    before = coolify.app_named(kit.project, ENVIRONMENT, names.change_manager)
+    _ask_for_change_manager(kit)
+    app = coolify.app_named(kit.project, ENVIRONMENT, names.change_manager)
+    if app is None:
+        raise couldnt_check("Coolify doesn't list the Change Manager the landlord created")
+    if before is not None and not _containers_of(kit, app):
+        coolify.start_app(app)
+    [container] = kit.until(
+        "Change Manager's one container", lambda: _one(_containers_of(kit, app))
+    )
+    found = kit.until("Change Manager's container", lambda: kit.server.details(container))
+    check_runs_as_given(found, settings.images[CHANGE_MANAGER], settings.limits[CHANGE_MANAGER])
+    due = _restart_due(kit, CHANGE_MANAGER)
+    placed = _place_settings(kit, container, change_managers_settings(settings))
+    credential = kit.secrets["change_manager_credential"].reveal()
+    placed = place(kit, container, CREDENTIAL_FILE.name, credential) or placed
+    placed = _restart(kit, container, CHANGE_MANAGER, placed or due)
+    kit.answers(container, f"http://127.0.0.1:{CHANGE_MANAGERS_PORT}/health/live")
+    return placed or before is None
+
+
+def _containers_of(kit: Kit, app: str) -> list[str]:
+    return [name for name in kit.server.named(f"{app}-") if PREVIEW not in name]
+
+
+def _one(found: list[str]) -> list[str] | None:
+    return found if len(found) == 1 else None
+
+
+def _ask_for_change_manager(kit: Kit) -> None:
+    limits = kit.settings.limits[CHANGE_MANAGER]
+    command = [
+        *("docker", "exec", "-i", kit.names.instance, PYTHON, "-"),
+        *("--settings", SETTINGS_FILE, "--network", kit.names.instance_network),
+        *("--port", str(CHANGE_MANAGERS_PORT)),
+        *("--cpu-millicores", str(limits.cpu_millicores)),
+        *("--memory-mib", str(limits.memory_mib)),
+    ]
+    ran = kit.server.run(command, (HERE / ASK).read_text())
+    if ran.code != 0:
+        said = object_from((ran.output.splitlines() or [""])[-1]) or {}
+        answer = failed if ran.code == ASK_REFUSED else couldnt_check
+        raise answer(f"the ask for Change Manager: {said.get('reason') or f'it exited {ran.code}'}")

@@ -76,7 +76,7 @@ def test_an_app_is_created_from_the_repository_through_the_github_app():
 
 
 def test_a_database_is_created_as_postgres_from_the_image_and_started():
-    sender = FakeSender(json_reply(200, {"uuid": "madedb1"}))
+    sender = FakeSender(json_reply(201, {"uuid": "madedb1"}))
     assert coolify(sender).create_database(NEW, POSTGRES_IMAGE) == "madedb1"
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/databases/postgresql")
@@ -92,7 +92,7 @@ def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
     assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS) == "madecm1"
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/applications/dockerimage")
-    name, digest = CHANGE_MANAGER_IMAGE.split("@")
+    name, digest = CHANGE_MANAGER_IMAGE.split("@sha256:")
     body = json.loads(sent.body)
     # Its proxy labels are `test_change_manager_labels.py`'s.
     assert body.pop("custom_labels")

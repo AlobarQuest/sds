@@ -1,10 +1,11 @@
 # The dev Coolify run: its secrets and settings
 
-The tables for [the dev Coolify run](dev-coolify-run.md). The test client is `devtest`. Each value
-in the settings tables is the dev run's own, as `deploy/dev/`'s example files give it; a `<...>` or
-a made-up UUID there is filled in from the runbook's steps. A test,
-`tests/landlord/dev_kit/test_settings_examples.py`, reads each example with the code's own reader,
-and checks each settings row below against the example's value, so a name or a value that drifts
+The tables for [the dev Coolify run](dev-coolify-run.md). The test client is `devtest`. The
+settings tables give every setting of each part, with the value the kit gives it from
+`deploy/server/server.example.toml`, whose client is `testclient`: a setting is either in that file or
+worked out by the kit, and the dev server's own settings file says where dev differs. A test,
+`tests/landlord/server_kit/test_settings_examples.py`, reads what the kit gives each part with that
+part's own reader, and checks each settings row below against it, so a name or a value that drifts
 fails `make check`.
 
 ## Secrets
@@ -18,54 +19,53 @@ project, which it only reads).
 
 | Secret | Bitwarden project | What it holds | Who reads it | How it's placed |
 |---|---|---|---|---|
-| `landlord-github-app-key` | `sds-landlord` | The GitHub App's private key, PEM | The landlord, at each GitHub ask | File `/run/sds/github-app-key` in the landlord's container (`SDS_LANDLORD_GITHUB_APP_KEY_FILE`) |
-| `landlord-coolify-token` | `sds-landlord` | A dev Coolify API token with read, write, and deploy | The landlord, at each Coolify ask | File `/run/sds/coolify-token` in the landlord's container (`SDS_LANDLORD_COOLIFY_TOKEN_FILE`) |
-| `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, which the landlord places when it creates the instance (D-104); by hand until B7 |
-| The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container; by hand until B7 |
+| `landlord-github-app-key` | `sds-landlord` | The GitHub App's private key, PEM | The landlord, at each GitHub ask | File `/run/sds/github-app-key` in the landlord's container (`SDS_LANDLORD_GITHUB_APP_KEY_FILE`), by the kit |
+| `landlord-coolify-token` | `sds-landlord` | A dev Coolify API token with read, `read:sensitive`, write, and deploy | The landlord, at each Coolify ask | File `/run/sds/coolify-token` in the landlord's container (`SDS_LANDLORD_COOLIFY_TOKEN_FILE`), by the kit |
+| `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, placed by the kit |
+| The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container, by the kit |
 | `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
-| `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once for each run of it (S11) | Not placed: piped from Bitwarden to the command's standard input |
+| `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once, when the kit runs it | Not placed: given on the command's standard input |
 | `devtest-alert-hub-token` | `sds-devtest-sds` | The instance's alert-hub token | The instance's alert sender, at each send | Not placed: read from Bitwarden by `alert_hub_token_secret` |
 | `devtest-model-key` | `sds-devtest-client` | The client's model key. The dev run's Update work calls no model, and `model_cost = 0` allows no spend | The model station, at each send | Not placed: read from Bitwarden by `model_secret` |
-| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container`; by hand (P1) until B7, then at each rotation. Not placed in the instance's |
+| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container` at each rotation; the kit places the first. Not placed in the instance's |
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
 `clear` to let it act (rule 35). The landlord never places it: its name is one the place ask refuses.
 
 ## The landlord's names for resources
 
-The landlord's list (`deploy/dev/clients.example.toml`, at `SDS_LANDLORD_CLIENTS`) names each
-resource; the member's footprint and the instance use these names, never Coolify's ids (D-126).
+The landlord's list (at `SDS_LANDLORD_CLIENTS`, written by the kit) names each resource; the member's footprint and the instance use these names, never Coolify's ids (D-126).
 
 | Name | What it stands for | Used by |
 |---|---|---|
 | `devtest` | The test client: its key in the list and in the hashes file | The landlord, for who is asking |
 | `devtest-member` | The repository `AlobarQuest/sds-devtest-member`, and the GitHub App's installation on it | The footprint's Make part, `repository` |
 | `devtest-member-app` | The member's Coolify application, by its uuid | The footprint's Release part, `app` |
-| `devtest-change-manager` | Change Manager's Coolify application, by its uuid | The instance's place-one-secret ask for Change Manager's credential |
+| `devtest-change-manager` | Change Manager's Coolify application, which the landlord creates | The instance's place-one-secret ask for Change Manager's credential |
 
 ## The landlord's settings
 
 Environment variables on the landlord's Coolify service (`src/sds/landlord/settings.py`),
-from `deploy/dev/landlord.environment.example.toml`. Backups to R2 are off until their two settings
+given by the kit. Backups to R2 are off until their two settings
 are set; `landlord-backups.md` says how. A member's migrations are off until the three
 `SDS_LANDLORD_MIGRATION_*` settings are set; `landlord-migrations.md` says how.
 
-| Setting | Dev value | What it says |
+| Setting | Example's value | What it says |
 |---|---|---|
-| `SDS_LANDLORD_COMMIT` | `"0000000000000000000000000000000000000000"` | The commit its image was built from: step S8 gives it |
+| `SDS_LANDLORD_COMMIT` | `"0000000000000000000000000000000000000000"` | The commit its image was built from: the image gives it itself, and the kit never does |
 | `SDS_LANDLORD_CLIENTS` | `"/var/lib/sds-landlord/clients.toml"` | Its list of each client's resources, on its state volume |
 | `SDS_LANDLORD_CREDENTIAL_HASHES` | `"/var/lib/sds-landlord/hashes.json"` | Each client's credential hash, on its state volume |
 | `SDS_LANDLORD_GITHUB_APP_ID` | `"1"` | The GitHub App's id: step W1 gives it |
 | `SDS_LANDLORD_GITHUB_APP_KEY_FILE` | `"/run/sds/github-app-key"` | Where the App's key is placed |
-| `SDS_LANDLORD_COOLIFY_HOST` | `"coolify.dev.example.test"` | Dev Coolify's host, reached over https with no port: step S1 checks it |
+| `SDS_LANDLORD_COOLIFY_HOST` | `"coolify.example.test"` | Dev Coolify's host, reached over https with no port: step S1 checks it |
 | `SDS_LANDLORD_COOLIFY_TOKEN_FILE` | `"/run/sds/coolify-token"` | Where Coolify's token is placed |
 | `SDS_LANDLORD_DOCKER_SOCKET` | `"/var/run/docker.sock"` | Docker's socket, mounted into its container |
 | `SDS_LANDLORD_STATE` | `"/var/lib/sds-landlord/launches"` | Its record of each launch, on its state volume |
-| `SDS_LANDLORD_LAUNCH_RANGE` | `"10.240.0.0/16"` | The reserved client range (D-161); `firewall.sh` and `networks.sh` take the same |
+| `SDS_LANDLORD_LAUNCH_RANGE` | `"10.240.0.0/16"` | The reserved client range (D-161); the kit checks it's free, and cuts each client's networks from it |
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
-| `SDS_LANDLORD_CLIENT_NAMES` | `'{"devtest": {"change_manager": ["change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (gap 8, rule 19). The instance and the landlord have no public name, so neither is here |
+| `SDS_LANDLORD_CLIENT_NAMES` | `'{"testclient": {"change_manager": ["change-manager.example.test"], "apps": ["member.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (rule 19). The instance and the landlord have no public name, so neither is here |
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
@@ -81,10 +81,10 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 
 ## The instance's settings
 
-`/etc/sds/settings.toml` in the instance's container, from `deploy/dev/instance.settings.example.toml`.
+`/etc/sds/settings.toml` in the instance's container, placed by the kit.
 Rows marked "both" are Change Manager's too, with the same value.
 
-| Setting | Dev value | What it says |
+| Setting | Example's value | What it says |
 |---|---|---|
 | `proposal_size_limit` | `200` | The most items a proposal's list can name |
 | `propose_draft_tries` | `3` | The most times a model is asked for a draft in one round at Propose, from 1 to 3 |
@@ -95,9 +95,9 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |
-| `change_manager` | `"sds-devtest-change-manager"` | Both. Change Manager's audience at Alobar ID |
-| `login` | `"devtest-person"` | The test client's one login: step W5 gives its subject |
-| `wardens_view` | `"sds-wardens-view"` | The Warden's view's audience at Alobar ID |
+| `change_manager` | `"sds-testclient-change-manager"` | Both. Change Manager's audience at Alobar ID |
+| `login` | `"testclient-person"` | The test client's one login: step W5 gives its subject |
+| `wardens_view` | `"sds-wardens-view"` | Both. The Warden's view's audience at Alobar ID |
 | `wardens_login` | `"warden"` | The Warden's login: step W5 gives its subject |
 | `bitwarden_organization` | `"00000000-0000-4000-8000-000000000001"` | The Warden's organization: step W2 gives it |
 | `bitwarden_sds_project` | `"00000000-0000-4000-8000-000000000002"` | `sds-devtest-sds`: step W2 gives it |
@@ -105,7 +105,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `bitwarden_api_server` | `"https://api.bitwarden.com"` | Bitwarden's API server, for the Warden's organization's region |
 | `bitwarden_identity_server` | `"https://identity.bitwarden.com"` | Bitwarden's identity server, the same region |
 | `bitwarden_time_limit` | `30` | Seconds one call to Bitwarden may take, the default |
-| `make_launch_cpu_millicores` | `1000` | CPU for each launch |
+| `make_launch_cpu_millicores` | `500` | CPU for each launch |
 | `make_launch_memory_mib` | `1024` | Memory for each launch |
 | `make_launch_time_limit` | `1800` | Seconds a launch may last |
 | `make_install_time_limit` | `600` | Seconds the install may run, below the launch's limit |
@@ -117,7 +117,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `release_time_limit` | `3600` | Release's time limit |
 | `watch_and_report_time_limit` | `3600` | Watch and report's time limit, above its wait |
 | `decide_reminder_after` | `43200` | Seconds before the client is reminded, below Decide's limit |
-| `instance_name` | `"devtest-instance"` | The instance the record names as having acted |
+| `instance_name` | `"testclient-instance"` | The instance the record names as having acted |
 | `pass_every` | `30` | Seconds between the runner's passes |
 | `model_attempts` | `1` | Failed rounds and model calls one piece of work may have |
 | `model_cost` | `0` | US cents a model may spend: none, since Update calls no model |
@@ -141,8 +141,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `exposure_raised_again_every_for` | `{}` | Members with their own interval in place of the one above: none |
 | `exposure_tells_the_warden` | `true` | Whether the Warden is told of an exposed credential as well as the client |
 | `exposure_warden_not_told_for` | `[]` | Members whose exposed credentials go to the client alone: none |
-| `client_name` | `"devtest"` | The client, as its secret store knows it |
-| `record_host` | `"devtest-record"` | The record database's host on the instance network: step S10 gives it |
+| `client_name` | `"testclient"` | The client, as its secret store knows it |
+| `record_host` | `"placeholderdatabaseuuid1"` | The record's container on the instance network, by the name Coolify gives it |
 | `record_port` | `5432` | Its port |
 | `record_database` | `"sds_record"` | Its database |
 | `record_role` | `"sds_running"` | The role the running part connects as |
@@ -153,18 +153,18 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `alert_hub_host` | `"alert-hub.example.test"` | alert-hub's host: step W3 gives it |
 | `alert_hub_token_secret` | `"00000000-0000-4000-8000-000000000006"` | `devtest-alert-hub-token`'s ID: step W3 gives it |
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
-| `landlord_host` | `"landlord-placeholderserviceuuid01"` | The landlord's container, by its name on `sds-landlord`, the network it shares with the instances; called over HTTP at port 8080: step S8 gives it |
-| `change_manager_container` | `"devtest-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
-| `change_manager_host` | `"change-manager.dev.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
+| `landlord_host` | `"landlord-placeholderserviceuuid01"` | The landlord's container, by its name on the client's own landlord network, `sds-<client>-landlord`, which it shares with that client's instance alone; called over HTTP at port 8080: Coolify gives it |
+| `change_manager_container` | `"testclient-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
+| `change_manager_host` | `"change-manager.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
 
 ## Change Manager's settings
 
-`/etc/sds/settings.toml` in Change Manager's container, from
-`deploy/dev/change_manager.settings.example.toml`. Its first three are the rows marked "both" above.
+`/etc/sds/settings.toml` in Change Manager's container, placed by the kit. The four rows marked
+"both" above are its too.
 
-| Setting | Dev value | What it says |
+| Setting | Example's value | What it says |
 |---|---|---|
-| `change_manager_address` | `"https://change-manager.dev.example.test/signed-in"` | Its sign-in callback, where Alobar ID sends the person back; its path is none of Change Manager's own: step S12 gives the host |
+| `change_manager_address` | `"https://change-manager.example.test/signed-in"` | Its sign-in callback, where Alobar ID sends the person back; its path is none of Change Manager's own |
 | `login_service_authorization` | `"https://id.example.test/authorize"` | Where Alobar ID signs a person in: step W5 gives it |
 | `login_service_token` | `"https://id.example.test/api/oidc/token"` | Where Alobar ID exchanges the one-use code: step W5 gives it |
-| `instance_address` | `"devtest-instance"` | The instance's container, by its name on `sds-devtest-instance`; called over HTTP at port 8000: step S12 fixes it |
+| `instance_address` | `"testclient-instance"` | The instance's container, by its name on `sds-<client>-instance`; called over HTTP at port 8000: the kit fixes it |

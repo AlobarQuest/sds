@@ -38,6 +38,8 @@ dev = [
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib", "--strict-markers"]
 testpaths = ["tests"]
+# The server kit's files import each other by name, as they do when `kit.py` is run.
+pythonpath = ["deploy/server"]
 
 [tool.ruff]
 line-length = 100
@@ -59,4 +61,5 @@ max-complexity = 10
 
 [tool.pyright]
 typeCheckingMode = "basic"
+extraPaths = ["deploy/server"]
 exclude = ["**/node_modules", "**/__pycache__", "**/.*", "**/alembic", "**/migrations", "**/build", "**/dist"]

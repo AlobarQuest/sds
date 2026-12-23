@@ -1,0 +1,465 @@
+"""A made-up server for the kit (`deploy/server/`): a fake Docker, Coolify, and Bitwarden that keep
+what the kit makes, so a run can be stopped, gone on with, and run again. The real adapter asks the
+fake Coolify, whose replies are Coolify 4.7.13's. Nothing here reaches a server, and every name,
+address, and secret is made up."""
+
+import base64
+import json
+import re
+import tomllib
+from dataclasses import dataclass, field, replace
+from ipaddress import IPv4Address
+from pathlib import Path
+
+import pytest
+from kit import HeldToken, run
+from kit_coolify import KitsCoolify
+from kit_derived import Names, read_settings
+from kit_run import Kit
+from kit_server import Details, Network, Ran, Server
+
+from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.credentials import hash_of, new_credential
+from sds.landlord.vendors import Executed, PathKind, VendorFailed
+
+KIT = Path(__file__).parents[3] / "deploy" / "server"
+EXAMPLE = KIT / "server.example.toml"
+PROXY = "coolify-proxy"
+ROOT_OWNER, SDS_OWNER = (0, 0), (10001, 999)
+# A made-up value for each secret, by the kit's name for it: letters and digits, as a password is.
+SECRETS = {
+    name: f"MadeUp{number:020}"
+    for number, name in enumerate(
+        (
+            "coolify_token",
+            "github_app_key",
+            "instance_token",
+            "record_owner_password",
+            "record_password",
+            "change_manager_credential",
+        )
+    )
+}
+
+
+@dataclass
+class Box:
+    """A made-up container."""
+
+    image: str
+    cpu_millicores: int
+    memory_mib: int
+    networks: set[str]
+    environment: dict[str, str] = field(default_factory=dict)
+    hosts: set[str] = field(default_factory=set)
+    files: dict[str, tuple[bytes, int, tuple[int, int]]] = field(default_factory=dict)
+    folders: set[str] = field(default_factory=set)
+    running: bool = True
+
+
+class FakeServer(Server):
+    """The server and its Docker. `changes` holds one line for each thing done that changes
+    something; `failing` holds each call that raises, and `not_pulled` each image the registry
+    refuses."""
+
+    def __init__(self):
+        super().__init__("/made-up.sock")
+        self.boxes: dict[str, Box] = {PROXY: Box("proxy", 1, 1, {"coolify"})}
+        self.networks_: dict[str, Network] = {}
+        self.add_network("coolify", "10.0.1.0/24")
+        self.changes: list[str] = []
+        self.failing: set[str] = set()
+        self.not_pulled: set[str] = set()
+        self.images: set[str] = set()
+        self.routes = "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
+        self.enabled = False
+        self.rule = False
+        self.roles = False
+        self.migrated = False
+        self.commands: list[tuple[list[str], str | None]] = []
+        self.coolify: FakeCoolify | None = None
+        self.unhealthy: set[str] = set()
+
+    def add_network(self, name, subnet, labels=None, internal=False):
+        identity = f"{len(self.networks_):064x}"[::-1]
+        self.networks_[name] = Network(name, identity, labels or {}, (subnet,), internal)
+
+    def _fail(self, what):
+        if what in self.failing:
+            raise VendorFailed(f"Docker answered 500 to {what}")
+
+    def every_network(self):
+        self._fail("every_network")
+        return list(self.networks_.values())
+
+    def make_network(self, name, subnet, labels, *, internal):
+        assert name not in self.networks_
+        self.add_network(name, subnet, dict(labels), internal)
+        self.changes.append(f"network {name}")
+
+    def members(self, network):
+        self._fail("members")
+        return frozenset(name for name, box in self.boxes.items() if network in box.networks)
+
+    def connect(self, name, network):
+        if name not in self.boxes or network not in self.networks_:
+            raise VendorFailed("Docker answered 404 to POST /networks/connect")
+        self.boxes[name].networks.add(network)
+        self.changes.append(f"connect {name} {network}")
+
+    def named(self, prefix):
+        return sorted(name for name in self.boxes if name.startswith(prefix))
+
+    def details(self, name):
+        box = self.boxes.get(name)
+        if box is None:
+            return None
+        return Details(
+            name,
+            box.image,
+            box.cpu_millicores,
+            box.memory_mib,
+            dict(box.environment),
+            frozenset(box.hosts),
+            frozenset(box.networks),
+            box.running,
+        )
+
+    def address_on(self, name, network):
+        found = self.networks_.get(network)
+        if name not in self.boxes or network not in self.boxes[name].networks or found is None:
+            return None
+        return IPv4Address(found.subnets[0].split("/")[0]) + 2
+
+    def restart(self, name):
+        self._fail("restart")
+        self.boxes[name].running = True
+        self.changes.append(f"restart {name}")
+
+    def kind(self, name, path):
+        box = self.boxes[name]
+        if path in box.folders:
+            return PathKind.FOLDER
+        return PathKind.FILE if path in box.files else None
+
+    def read_file(self, name, path):
+        found = self.boxes[name].files.get(path)
+        return None if found is None else found[0]
+
+    def owner(self, name, folder):
+        return SDS_OWNER if folder in {"/run/sds", "/var/lib/sds-landlord"} else ROOT_OWNER
+
+    def write_file(self, name, folder, file, data, mode, owner):
+        self.boxes[name].files[f"{folder}/{file}"] = (data, mode, owner)
+        self.changes.append(f"write {name} {folder}/{file}")
+
+    def execute(self, name, command, folder, timeout, cap):
+        box = self.boxes[name]
+        match list(command):
+            case ["sh", "-c", ready] if "pg_isready" in ready:
+                code = 0
+            case [_, "-c", _, address]:
+                code = 1 if name in self.unhealthy else 0
+                assert address.startswith("http://127.0.0.1:")
+            case ["mkdir", "-m", "0700", made]:
+                box.folders.add(made)
+                self.changes.append(f"mkdir {name} {made}")
+                code = 0
+            case ["rm", "-f", "--", removed]:
+                box.files.pop(removed, None)
+                code = 0
+            case [_, "-m", "sds.landlord.issue_credential", *given]:
+                code = self._issue(box, dict(zip(given[::2], given[1::2], strict=True)))
+            case other:
+                raise AssertionError(f"a command the fake doesn't know: {other}")
+        return Executed(code, b"", False)
+
+    def _issue(self, box, given):
+        assert given["--to"] not in box.files
+        credential = new_credential().reveal()
+        hashes = json.loads(box.files.get(given["--hashes"], (b"{}",))[0])
+        hashes[given["--client"]] = hash_of(credential)
+        box.files[given["--hashes"]] = (json.dumps(hashes).encode(), 0o600, SDS_OWNER)
+        box.files[given["--to"]] = (credential.encode(), 0o600, SDS_OWNER)
+        self.changes.append("issue credential")
+        return 0
+
+    def run(self, command, given=None):
+        self.commands.append((list(command), given))
+        match command:
+            case ["ip", *_]:
+                return Ran(1 if "ip" in self.failing else 0, self.routes)
+            case ["docker", "image", "inspect", image]:
+                return Ran(0 if image in self.images else 1, "")
+            case ["docker", "pull", "--quiet", image]:
+                if image in self.not_pulled:
+                    return Ran(1, "")
+                self.images.add(image)
+                self.changes.append(f"pull {image}")
+                return Ran(0, "")
+            case ["systemctl", "is-enabled", *_]:
+                return Ran(0 if self.enabled else 1, "")
+            case ["systemctl", what, *_]:
+                self.enabled = self.enabled or what == "enable"
+                self.changes.append(f"systemctl {what}")
+                return Ran(0, "")
+            case ["bash", script, _]:
+                assert Path(script).is_file()
+                return self._firewall()
+            case ["docker", "exec", "-i", _, "sh", "-c", psql]:
+                return self._psql(psql, given or "")
+            case ["docker", "exec", "-i", _, _, "-", *arguments]:
+                return self._ask_change_manager(arguments)
+            case ["docker", "run", *_]:
+                return self._migrate()
+        raise AssertionError(f"a command the fake doesn't know: {command}")
+
+    def _firewall(self):
+        if "firewall" in self.failing:
+            return Ran(1, '{"answer": "failed", "reason": "iptables refused the rule"}\n')
+        changed, self.rule = not self.rule, True
+        if changed:
+            self.changes.append("firewall rule")
+        return Ran(0, json.dumps({"changed": changed, "answer": "passed"}) + "\n")
+
+    def _psql(self, psql, sql):
+        if "has_table_privilege" in sql:
+            return Ran(0, "1\n" if self.migrated else "0\n")
+        if "CREATE" in sql:
+            self.roles = True
+            self.changes.append("roles")
+            return Ran(0, "")
+        return Ran(0, "role\nrole\ndatabase\n" if self.roles else "")
+
+    def _migrate(self):
+        if "migrate" in self.failing:
+            return Ran(3, "")
+        self.migrated = True
+        self.changes.append("migrate")
+        return Ran(0, "")
+
+    def _ask_change_manager(self, arguments):
+        given = dict(zip(arguments[::2], arguments[1::2], strict=True))
+        if "ask" in self.failing:
+            return Ran(2, '{"answer": "refused", "reason": "over_share"}\n')
+        assert self.coolify is not None
+        self.coolify.landlord_creates_change_manager(given)
+        return Ran(0, '{"answer": "created", "reason": ""}\n')
+
+
+class FakeCoolify:
+    """Coolify 4.7.13's API, as the sender the outbound guard sends through. A deploy makes a new
+    container, with none of the last one's files and on its destination's network alone. While
+    `slow`, a deploy is taken and no container shows."""
+
+    def __init__(self, server, client="testclient", host="coolify.example.test"):
+        self.server, self.host = server, host
+        server.coolify = self
+        self.projects: dict[str, str] = {}
+        self.resources: dict[str, dict] = {}
+        self.destinations = {"coolify": "destination0"}
+        self.client, self.slow = client, False
+        self.sent: list[tuple[str, str, dict]] = []
+        self.deploys = 0
+
+    def person_adds_destinations(self):
+        names = Names(self.client)
+        for number, name in enumerate((names.apps_network, names.instance_network), start=1):
+            self.destinations[name] = f"destination{number}"
+
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
+        assert headers["Authorization"] == f"Bearer {SECRETS['coolify_token']}"
+        path, _, query = url.removeprefix(f"https://{self.host}/api/v1").partition("?")
+        given = json.loads(body) if body else {}
+        self.sent.append((method, path, given))
+        if method == "GET" and re.search(r"/(deploy|start|stop|restart)$", path):
+            return Reply(405, b"{}")
+        if method == "GET":
+            return Reply(200, json.dumps(self._read(path)).encode())
+        self.server.changes.append(f"{method} {path}")
+        status, reply = self._changed(method, path, query, given)
+        return Reply(status, json.dumps(reply).encode())
+
+    def _read(self, path):
+        if path == "/projects":
+            return [{"uuid": uuid, "name": name} for name, uuid in self.projects.items()]
+        if path.startswith("/servers/"):
+            return [{"uuid": u, "name": n, "network": n} for n, u in self.destinations.items()]
+        project = path.split("/")[2]
+        listed: dict = {"applications": [], "postgresqls": [], "services": []}
+        for uuid, each in self.resources.items():
+            if each["project_uuid"] == project:
+                listed[each["kind"]].append({"uuid": uuid, "name": each["name"]})
+        return listed
+
+    def _changed(self, method, path, query, given):
+        kinds = {
+            "/services": "services",
+            "/databases/postgresql": "postgresqls",
+            "/applications/dockerimage": "applications",
+        }
+        if path == "/projects":
+            uuid = self.projects[given["name"]] = f"project{len(self.projects) + 1}"
+            return 201, {"uuid": uuid}
+        if path in kinds:
+            return 201, {"uuid": self._make(kinds[path], given)}
+        if path == "/deploy":
+            uuid = query.removeprefix("uuid=")
+            self._deploy(uuid)
+            return 200, {"deployments": [{"resource_uuid": uuid, "deployment_uuid": "made-up"}]}
+        _, _, uuid, *rest = path.split("/")
+        if rest == ["envs", "bulk"]:
+            self.resources[uuid]["env"] = {e["key"]: e["value"] for e in given["data"]}
+            return 201, given["data"]
+        if rest == ["start"]:
+            self._deploy(uuid)
+        elif rest == ["stop"]:
+            assert query == "docker_cleanup=false"
+            del self.server.boxes[f"landlord-{uuid}"]
+        else:
+            assert method == "PATCH"
+            self.resources[uuid] |= given
+        return 200, {"uuid": uuid, "message": "made up"}
+
+    def _make(self, kind, given):
+        if "docker_registry_image_tag" in given:
+            assert re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", given["docker_registry_image_tag"])
+        uuid = f"made{len(self.resources) + 1}"
+        self.resources[uuid] = given | {"kind": kind}
+        if given["instant_deploy"]:
+            self._deploy(uuid)
+        return uuid
+
+    def _deploy(self, uuid):
+        self.deploys += 1
+        if self.slow:
+            return
+        each = self.resources[uuid]
+        if each["kind"] == "services":
+            env = each["env"]
+            compose = base64.b64decode(each["docker_compose_raw"]).decode()
+            assert "SDS_LANDLORD_IMAGE" in compose
+            own = {k: v for k, v in env.items() if f"      {k}:" in compose}
+            cpus, memory = env["SDS_LANDLORD_CPUS"], env["SDS_LANDLORD_MEMORY"]
+            box = Box(env["SDS_LANDLORD_IMAGE"], *_limits(cpus, memory), {uuid}, own)
+            # The state volume outlives the container.
+            each.setdefault("volume", ({}, set()))
+            box.files, box.folders = each["volume"]
+            box.files = {k: v for k, v in box.files.items() if k.startswith("/var/lib")}
+            each["volume"] = (box.files, box.folders)
+            self.server.boxes[f"landlord-{uuid}"] = box
+            return
+        limits = _limits(each["limits_cpus"], each["limits_memory"])
+        network = {uuid: name for name, uuid in self.destinations.items()}[each["destination_uuid"]]
+        if each["kind"] == "postgresqls":
+            self.server.boxes.setdefault(uuid, Box(each["image"], *limits, {network}))
+            return
+        name = each.get("custom_internal_name") or f"{uuid}-20261222T{self.deploys:06}"
+        for old in [n for n in self.server.boxes if n == name or n.startswith(f"{uuid}-")]:
+            del self.server.boxes[old]
+        image = f"{each['docker_registry_image_name']}@sha256:{each['docker_registry_image_tag']}"
+        box = self.server.boxes[name] = Box(image, *limits, {network})
+        box.hosts = set(re.findall(r"--add-host (\S+)", each.get("custom_docker_run_options", "")))
+
+    def landlord_creates_change_manager(self, given):
+        """What the landlord does with the instance's ask, on its own list."""
+        [landlord] = self.server.named("landlord-")
+        files = self.server.boxes[landlord].files
+        listed = tomllib.loads(files["/var/lib/sds-landlord/clients.toml"][0].decode())
+        hosting = listed["clients"][self.client]["hosting"]
+        name = Names(self.client).change_manager
+        if any(each["name"] == name for each in self.resources.values()):
+            return
+        assert given["--network"] == hosting["instance_network"]
+        image, _, digest = hosting["change_manager_image"].partition("@sha256:")
+        self.server.changes.append("landlord creates change manager")
+        self._make(
+            "applications",
+            {
+                "name": name,
+                "project_uuid": hosting["project"],
+                "destination_uuid": hosting["instance_destination"],
+                "docker_registry_image_name": image,
+                "docker_registry_image_tag": digest,
+                "limits_cpus": f"{int(given['--cpu-millicores']) / 1000:g}",
+                "limits_memory": f"{given['--memory-mib']}m",
+                "instant_deploy": True,
+            },
+        )
+
+
+def _limits(cpus, memory):
+    return round(float(cpus) * 1000), int(memory.removesuffix("m"))
+
+
+@dataclass
+class World:
+    """One server and what's on it, across the kit's runs."""
+
+    server: FakeServer
+    coolify: FakeCoolify
+    kit: Kit
+    capsys: pytest.CaptureFixture
+
+    def run(self):
+        """One run of the kit: its exit code, its lines, and what it changed on the server."""
+        self.server.changes.clear()
+        self.capsys.readouterr()
+        code = run(self.fresh())
+        lines = [json.loads(line) for line in self.capsys.readouterr().out.splitlines()]
+        return code, lines, list(self.server.changes)
+
+    def fresh(self):
+        """The kit as a new process has it: nothing kept from the last run."""
+        return replace(self.kit, secrets={}, project="", destinations={}, landlord="", record="")
+
+
+def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):
+    settings = read_settings(settings_path)
+    server = server or FakeServer()
+    coolify = FakeCoolify(server, settings.name)
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    outbound = Outbound(coolify, sleep=sleep)
+    host = settings.coolify["host"]
+    root = tmp_path / "root"
+    (root / "var/run").mkdir(parents=True, exist_ok=True)
+    (root / "var/run/docker.sock").touch()
+    kit = Kit(
+        settings,
+        server,
+        coolify_with=lambda token: KitsCoolify(host, HeldToken(token), outbound),
+        read_secrets=lambda _: {name: SecretValue(value) for name, value in SECRETS.items()},
+        root=root,
+        sleep=sleep,
+        now=lambda: clock[0],
+    )
+    return World(server, coolify, kit, capsys)
+
+
+@pytest.fixture
+def world(tmp_path, capsys):
+    """A server the kit hasn't run on, where a person has done their part in Coolify."""
+    made = world_for(tmp_path, capsys)
+    made.coolify.person_adds_destinations()
+    return made
+
+
+@pytest.fixture
+def changed_settings(tmp_path):
+    """The example's settings file with each text in `changes` replaced."""
+
+    def write(*changes):
+        text = EXAMPLE.read_text()
+        for old, new in changes:
+            assert old in text, old
+            text = text.replace(old, new)
+        path = tmp_path / "server.toml"
+        path.write_text(text)
+        return path
+
+    return write

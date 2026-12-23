@@ -82,12 +82,28 @@ EXIT_CODES: Final = {
 }
 
 
+def instances_outbound(settings: Settings) -> Outbound:
+    """The outbound guard as the instance's own commands use it: the landlord is its one private
+    host."""
+    return Outbound(
+        HttpsSender(no_redirect_opener()), sleep=time.sleep, private=the_landlords_host(settings)
+    )
+
+
+def instances_creates(settings: Settings, outbound: Outbound) -> CreateCaller:
+    """The landlord's creates, asked with the credential placed in the instance's container."""
+    return CreateCaller(
+        settings.value_of(LANDLORD_HOST),
+        PlacedFile(LANDLORD_CREDENTIAL_FILE),
+        outbound,
+        timeout=settings.value_of(READ_TIMEOUT),
+    )
+
+
 def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) -> Onboarding:
     """The member record, the landlord's creates, and the readers, as the instance builds them.
     Building them reaches nothing; the first read or ask connects."""
-    outbound = Outbound(
-        HttpsSender(no_redirect_opener()), sleep=time.sleep, private=the_landlords_host(settings)
-    )
+    outbound = instances_outbound(settings)
     outside = outside_parts(
         settings,
         token_file=BITWARDEN_TOKEN_FILE,
@@ -97,12 +113,7 @@ def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) 
         landlord_credential_file=LANDLORD_CREDENTIAL_FILE,
     )
     timeout = settings.value_of(READ_TIMEOUT)
-    creates = CreateCaller(
-        settings.value_of(LANDLORD_HOST),
-        PlacedFile(LANDLORD_CREDENTIAL_FILE),
-        outbound,
-        timeout=timeout,
-    )
+    creates = instances_creates(settings, outbound)
 
     def readers(footprint: Onboarded) -> Readers | None:
         repository = footprint.github()

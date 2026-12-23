@@ -20,8 +20,9 @@ into it in `landlord_launch_write`.
   another shape is refused, `not_a_name`, as for every ask.
 - `200`: started. Exactly `{"launch", "work", "round", "number", "expires_at"}`: the launch is the
   landlord's name for it (`RESOURCE_NAME`); the work, round, and number are the ones asked; the
-  expiry is ISO 8601 with a zone, after the time asked and no later than the time limit plus
-  `EXPIRY_ALLOWANCE` after it. Asking again for the same work, round, and number answers the same
+  expiry is ISO 8601 with a zone, after the reply and no later than the time limit plus
+  `EXPIRY_ALLOWANCE` after it, since the limit runs from when the launch is made. Asking
+  again for the same work, round, and number answers the same
   launch, started, while it stands (rule 21).
 - `410`: ended. Exactly the work, round, and number asked: that launch was started and has since
   been removed, by a remove or its time limit, and the landlord never starts it again. The caller
@@ -32,6 +33,11 @@ into it in `landlord_launch_write`.
 - `403`, for either: the landlord's one refusal, as for every ask: a repository not on the client's
   list, or a launch the landlord didn't create for this client.
 - Anything else couldn't check, and the landlord's text never reaches a reason.
+
+The landlord answers a start only once it has fetched the commit and pulled the image, which takes
+far longer than any other launch ask. So a start waits for `START_TIMEOUT`, not the caller's own
+timeout. The landlord's area can't be imported here, so its tests hold it above the landlord's
+limits. A start that got no answer in it is asked again, which is safe (rule 21).
 """
 
 import re
@@ -76,6 +82,9 @@ STARTED_KEYS: Final = frozenset({LAUNCH_KEY, *NAME_KEYS, EXPIRES_AT})
 MOST_CPU_MILLICORES: Final = 64_000
 MOST_MEMORY_MIB: Final = 65_536
 LONGEST_TIME_LIMIT_S: Final = 86_400
+# Seconds: the landlord's most for the image's pull (600) and for the commit's copy with every
+# request tried three times (1440), and the rest for its asks of Docker.
+START_TIMEOUT: Final = 2400.0
 # The landlord's clock and the instance's may differ; a minute more allows for that.
 EXPIRY_ALLOWANCE: Final = timedelta(seconds=60)
 _COMPONENT: Final = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
@@ -221,10 +230,11 @@ def is_the_launch(given: Mapping[str, object], asked: StartAsk) -> bool:
 
 
 def expiry_fault(expiry: datetime, now: datetime, asked: StartAsk) -> str | None:
-    """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, or None:
-    it has expired, or it outlives the time limit asked plus the allowance."""
+    """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, a time
+    no earlier than the reply, or None: it has expired, or it outlives the time limit asked plus
+    the allowance."""
     if expiry <= now:
-        return "the launch expires at or before the time asked"
+        return "the launch expired by the time of the reply"
     if expiry - now > timedelta(seconds=asked.time_limit_s) + EXPIRY_ALLOWANCE:
         return "the launch outlives the time limit asked, plus the allowance"
     return None
@@ -250,7 +260,7 @@ def remove_body(launch: str) -> dict[str, str]:
 
 
 def start_answer_from(status: int, body: bytes, asked: StartAsk, now: datetime) -> StartAnswer:
-    """The answer the landlord's reply gives to the start `asked`, asked at `now`."""
+    """The answer the landlord's reply gives to the start `asked`, received at `now`."""
     parsed = object_from(body)
     if status == START_STATUS:
         return _started(parsed, asked, now)

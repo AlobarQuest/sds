@@ -1,14 +1,16 @@
-"""A backup's ask, and a migrations' run's ask, go to the secret store station off the runner's
-loop, at most one in flight for the instance: its first call starts it and gives no reply, a later
-call gives its reply or raises what the station raised, and `finished` gives a done reply without
-sending anything. Every other ask goes to the station as it is."""
+"""A backup's ask, a migrations' run's ask, and a launch's start go to the secret store station off
+the runner's loop, at most one backup or run and one start in flight for the instance: its first
+call starts it and gives no reply, a later call gives its reply or raises what the station raised,
+and `finished` gives a done reply without sending anything. Every other ask goes to the station as
+it is."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
-from sds.identity_and_secrets import backup_call, migrate_call
+from sds.identity_and_secrets import backup_call, launch_call, migrate_call
 from sds.identity_and_secrets.landlord_migrate import MigrationRun
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.off_the_loop import BackupsOffTheLoop
@@ -16,6 +18,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.work_name import work_name
+from tests.identity_and_secrets.landlord.launch.conftest import ASKED
 
 BY = Actor(ActorKind.MODULE, SECRET_STORE)
 STARTED = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
@@ -135,6 +138,22 @@ def test_a_migrations_run_goes_off_the_loop_as_a_backup_does(off, station, held)
     held.finish()
     assert off.call(migrating).data == migrating.call.ask
     assert len(held.waiting) == 0 and len(station.asked) == 1
+
+
+def test_a_launchs_start_goes_off_the_loop_and_a_backup_in_flight_never_holds_it_back(
+    off, station, held
+):
+    starting = asked(ask=launch_call.start_ask(ASKED))
+    another = asked(work="work-2", ask=launch_call.start_ask(replace(ASKED, work="work-2")))
+
+    assert off.call(asked()) is None
+    assert off.call(starting) is None
+    assert off.call(another) is None
+    assert station.asked == [] and len(held.waiting) == 2
+    held.waiting.pop()()
+    assert off.finished(starting).data == starting.call.ask
+    assert off.call(another) is None
+    assert len(held.waiting) == 2
 
 
 def test_any_other_ask_goes_to_the_station_as_it_is(off, station, held):

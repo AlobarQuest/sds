@@ -1,0 +1,241 @@
+"""The server's settings file, read whole and checked before the kit does anything (rule 20): every
+bad or missing setting is named, by its table and its key, and none is named with its value.
+
+The file is TOML, one for each server, kept outside this repository. `server.example.toml` beside
+this file shows its shape and says what each setting is. It holds no secret: `[secrets]` holds
+Bitwarden IDs, and where a person places the kit's own Bitwarden token.
+
+`[instance]`, `[change_manager]`, and `[landlord]` hold those three parts' own settings, by the
+names the parts declare. What the kit works out itself (`kit_derived`), such as a container's name,
+is refused there, so no fact is given twice. Each part's settings are read here with the part's own
+reader, so what a part would refuse at its start is refused before anything is made. The two hosts
+that Coolify names when it makes them stand in as `NOT_YET` for that check.
+
+The limits on SDS's containers for the client, with one of Make's launches, must fit the client's
+share of the server (D-155), or `share` is refused.
+"""
+
+import re
+import tomllib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
+from pathlib import Path
+from typing import Any, Final
+
+from sds.identity_and_secrets.landlord_create_reply import checked_domains
+from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
+from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
+from sds.identity_and_secrets.outbound import HOST
+from sds.identity_and_secrets.uuids import UUID_HEX
+from sds.instance.settings import SettingsRefusedError
+from sds.landlord.clients import SHARE_KEYS, Share
+from sds.landlord.launch_network import SUBNET_PREFIX
+
+# The client's name starts each of its resources' names, the longest `<client>-change-manager`, and
+# a private host's name starts with a letter.
+CLIENT_NAME: Final = re.compile(r"[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?")
+LARGEST_PORT: Final = 65535
+# SDS's containers for one client, each with its own limits.
+LANDLORD: Final = "landlord"
+RECORD: Final = "record"
+INSTANCE: Final = "instance"
+CHANGE_MANAGER: Final = "change_manager"
+PARTS: Final = (LANDLORD, RECORD, INSTANCE, CHANGE_MANAGER)
+SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet")
+LAUNCH_LIMITS: Final = ("make_launch_cpu_millicores", "make_launch_memory_mib")
+
+type Read = Callable[[object], object | None]
+
+
+def _matches(pattern: re.Pattern[str]) -> Read:
+    return lambda given: given if isinstance(given, str) and pattern.fullmatch(given) else None
+
+
+def _network(given: object) -> IPv4Network | None:
+    try:
+        network = ip_network(given) if isinstance(given, str) and "/" in given else None
+    except ValueError:
+        # Not swallowed: a network of another shape is a bad setting, which None says.
+        return None
+    if not isinstance(network, IPv4Network) or not network.is_private:
+        return None
+    return network if network.prefixlen <= SUBNET_PREFIX else None
+
+
+def _address(given: object) -> IPv4Address | None:
+    try:
+        address = ip_address(given) if isinstance(given, str) else None
+    except ValueError:
+        # Not swallowed: an address of another shape is a bad setting, which None says.
+        return None
+    return address if isinstance(address, IPv4Address) else None
+
+
+def _port(given: object) -> int | None:
+    return given if type(given) is int and 1 <= given <= LARGEST_PORT else None
+
+
+def _image(given: object) -> str | None:
+    return given if isinstance(given, str) and is_a_pinned_image(given) else None
+
+
+def _placed_at(given: object) -> Path | None:
+    return Path(given) if isinstance(given, str) and Path(given).is_absolute() else None
+
+
+def _hosts(given: object) -> tuple[str, ...] | None:
+    if given == []:
+        return ()
+    try:
+        return checked_domains(given)
+    except ValueError:
+        # Not swallowed: a list of another shape is a bad setting, which None says.
+        return None
+
+
+def _table(given: object) -> dict[str, Any] | None:
+    return given if isinstance(given, dict) else None
+
+
+_NAME: Final = _matches(RESOURCE_NAME)
+_ID: Final = _matches(UUID_HEX)
+# Each table's settings, and what reads each: None for one of another shape.
+READERS: Final[Mapping[str, Mapping[str, Read]]] = {
+    "client": {
+        "name": _matches(CLIENT_NAME),
+        "app_hosts": _hosts,
+        "repositories": _table,
+        "apps": _table,
+    },
+    "server": {
+        "reserved_range": _network,
+        **dict.fromkeys(SUBNETS, _network),
+        "address": _address,
+        "probe_port": _port,
+        "proxy": _NAME,
+    },
+    "images": {part: _image for part in (*PARTS, "probe")},
+    "coolify": {"host": _matches(HOST), "server": _NAME, "github_app": _NAME},
+    "secrets": {
+        "kit_token_file": _placed_at,
+        "landlord_project": _ID,
+        "coolify_token": _ID,
+        "github_app_key": _ID,
+        "instance_token": _ID,
+        "record_owner_password": _ID,
+    },
+}
+# The tables whose settings a part's own reader reads.
+PARTS_TABLES: Final = (LANDLORD, INSTANCE, CHANGE_MANAGER)
+TABLES: Final = frozenset({*READERS, *PARTS_TABLES, "limits", "share"})
+
+
+@dataclass(frozen=True)
+class KitSettings:
+    """The file's settings, by table. `limits` holds each of `PARTS`' limits."""
+
+    client: Mapping[str, Any]
+    server: Mapping[str, Any]
+    images: Mapping[str, str]
+    coolify: Mapping[str, str]
+    secrets: Mapping[str, Any]
+    limits: Mapping[str, Share]
+    share: Share
+    landlord: Mapping[str, Any]
+    instance: Mapping[str, Any]
+    change_manager: Mapping[str, Any]
+
+    @property
+    def name(self) -> str:
+        return self.client["name"]
+
+
+def read_file(path: Path) -> KitSettings:
+    """The file's settings, each of its own shape and fitting the others, or `SettingsRefusedError`
+    naming each that isn't. `kit_derived.read_settings` also reads each part's own."""
+    try:
+        given = tomllib.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise SettingsRefusedError(
+            (f"the settings file can't be read: {type(error).__name__}",)
+        ) from None
+    problems = [f"{name}: nothing declares it" for name in given if name not in TABLES]
+    tables = {name: _read(name, given.get(name), problems) for name in READERS}
+    limits = _limits(given.get("limits"), problems)
+    share = _share("share", given.get("share"), problems)
+    own = {name: _table(given.get(name)) for name in PARTS_TABLES}
+    problems += [f"{name}: it isn't a table" for name, table in own.items() if table is None]
+    if problems or share is None:
+        raise SettingsRefusedError(tuple(problems))
+    settings = KitSettings(
+        limits=limits, share=share, **tables, **{name: table or {} for name, table in own.items()}
+    )
+    if problems := [*_misplaced_subnets(settings.server), *_over_the_share(settings)]:
+        raise SettingsRefusedError(tuple(problems))
+    return settings
+
+
+def _read(name: str, given: object, problems: list[str]) -> dict[str, Any]:
+    table = _table(given)
+    if table is None:
+        problems.append(f"{name}: it isn't a table")
+        return {}
+    readers = READERS[name]
+    problems += [f"{name}.{key}: nothing declares it" for key in table if key not in readers]
+    read = {key: reader(table.get(key)) for key, reader in readers.items()}
+    problems += [
+        f"{name}.{key}: it's {'of the wrong shape' if key in table else 'missing'}"
+        for key, value in read.items()
+        if value is None
+    ]
+    return read
+
+
+def _limits(given: object, problems: list[str]) -> dict[str, Share]:
+    table = _table(given) or {}
+    problems += [f"limits.{key}: nothing declares it" for key in table if key not in PARTS]
+    read = {part: _share(f"limits.{part}", table.get(part), problems) for part in PARTS}
+    return {part: limits for part, limits in read.items() if limits is not None}
+
+
+def _share(name: str, given: object, problems: list[str]) -> Share | None:
+    if (
+        isinstance(given, dict)
+        and set(given) == SHARE_KEYS
+        and all(type(value) is int and value >= 1 for value in given.values())
+    ):
+        return Share(**given)
+    problems.append(f"{name}: it isn't cpu_millicores and memory_mib, each a positive whole number")
+    return None
+
+
+def _misplaced_subnets(server: Mapping[str, Any]) -> list[str]:
+    problems = [
+        f"server.{key}: it isn't inside server.reserved_range"
+        for key in SUBNETS
+        if not server[key].subnet_of(server["reserved_range"])
+    ]
+    for number, key in enumerate(SUBNETS):
+        problems += [
+            f"server.{key}: it overlaps server.{before}"
+            for before in SUBNETS[:number]
+            if server[key].overlaps(server[before])
+        ]
+    return problems
+
+
+def total(settings: KitSettings) -> Share:
+    """The limits of SDS's containers for the client, added up, with one of Make's launches."""
+    cpu, memory = (settings.instance.get(key) for key in LAUNCH_LIMITS)
+    limits = settings.limits.values()
+    return Share(
+        sum(each.cpu_millicores for each in limits) + (cpu if type(cpu) is int else 0),
+        sum(each.memory_mib for each in limits) + (memory if type(memory) is int else 0),
+    )
+
+
+def _over_the_share(settings: KitSettings) -> list[str]:
+    used, share = total(settings), settings.share
+    over = used.cpu_millicores > share.cpu_millicores or used.memory_mib > share.memory_mib
+    return ["share: SDS's containers and one launch don't fit it"] if over else []

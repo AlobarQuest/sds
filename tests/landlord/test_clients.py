@@ -48,6 +48,10 @@ def test_a_client_with_nothing_listed_has_nothing(tmp_path):
         "[clients.client-a.share]\ncpu_millicores = 1000\n",
         "[clients.client-a.share]\ncpu_millicores = 0\nmemory_mib = 1\n",
         "[clients.client-a.share]\ncpu_millicores = '1'\nmemory_mib = 1\n",
+        "[clients.client-a.standing]\nlandlord = 7\n",
+        "[clients.client-a.standing.landlord]\ncpu_millicores = 100\n",
+        "[clients.client-a.standing.landlord]\ncpu_millicores = 100\nmemory_mib = 0\n",
+        "[clients.client-a.standing.The_Landlord]\ncpu_millicores = 100\nmemory_mib = 1\n",
     ],
 )
 def test_a_list_not_of_its_shape_or_naming_a_resource_twice_is_refused_whole(tmp_path, text):

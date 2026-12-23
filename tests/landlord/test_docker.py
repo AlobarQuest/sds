@@ -5,8 +5,10 @@ holding Docker's text."""
 import base64
 import io
 import json
+import os
 import struct
 import tarfile
+import tempfile
 from ipaddress import IPv4Address
 
 import pytest
@@ -141,9 +143,24 @@ def test_a_status_docker_shouldnt_give_is_vendor_failed_without_its_text(docker_
     assert str(raised.value) == "Docker answered 500 to POST /containers/launch-x/start"
 
 
-def test_no_socket_is_vendor_failed(tmp_path):
+@pytest.fixture
+def macos_temporary_folder(tmp_path, monkeypatch):
+    """A temporary folder with a path as long as macOS gives a user."""
+    folder = tmp_path / ("x" * 60)
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+
+
+def test_the_sockets_path_fits_macos_whatever_the_temporary_folder(
+    macos_temporary_folder, socket_path
+):
+    # macOS's sockaddr_un holds 104 bytes, the closing NUL among them.
+    assert len(os.fsencode(socket_path)) + 1 <= 104
+
+
+def test_no_socket_is_vendor_failed(socket_path):
     with pytest.raises(VendorFailed) as raised:
-        Docker(str(tmp_path / "missing.sock")).start("launch-x")
+        Docker(socket_path).start("launch-x")
     assert str(raised.value) == "Docker gave no answer: FileNotFoundError"
 
 

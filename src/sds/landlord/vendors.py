@@ -370,8 +370,17 @@ class MembersCode(Protocol):
         """Each file and symlink the commit holds, by its path."""
         ...
 
-    def contents(self, repository: Repository, blobs: Sequence[str]) -> dict[str, bytes]:
-        """Each blob's content, by its id."""
+    def contents(
+        self,
+        repository: Repository,
+        commit: str,
+        tree: Mapping[str, TreeEntry],
+        *,
+        under: str = "",
+    ) -> dict[str, bytes]:
+        """The content of each path in the folder `under`, the whole commit for ``, by its path; a
+        symlink's is its target. `tree` is the whole tree of `commit`. Each content is the blob
+        the tree names, or `VendorFailed`."""
         ...
 
     def is_on_branch(self, repository: Repository, branch: str, commit: str) -> bool:

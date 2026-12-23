@@ -67,6 +67,9 @@ jobs:
       packages: write
     strategy:
       fail-fast: false
+      # One image at a time: the three share layers, and GHCR has answered `unknown blob` to pushes of
+      # one layer at once.
+      max-parallel: 1
       matrix: *images
     env: *image
     steps:
@@ -81,7 +84,14 @@ jobs:
           DOCKER_CONFIG: ${{ runner.temp }}/docker-${{ matrix.directory }}
         run: |
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          # Another commit's run can still push a shared layer at the same time, so a push that fails
+          # is tried again, and the job fails when none of the tries works.
+          pushed=false
+          for pause in 10 30 60 0; do
+            if docker push "$IMAGE"; then pushed=true; break; fi
+            sleep "$pause"
+          done
+          "$pushed" || { echo "::error::$IMAGE wasn't pushed in 4 tries"; exit 1; }
           # The digest as the registry holds it.
           digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')"
           echo "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'
