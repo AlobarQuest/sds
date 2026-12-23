@@ -46,6 +46,7 @@ R is `read_timeout` (120 s at most). A GET is tried 3 times: 3R + 4 s, 364 s at 
 - **A slow alert** is logged as not known to be sent, even if it arrives later. One still waiting when the process ends is lost.
 
 - **That timing test can fail on a busy machine** whatever a change does. It isn't this piece's to fix.
+- **CI's tests run close to their 1,500-second limit** (`pytest_check.py`). Recent `make check` steps took about 1,000 to 1,520 seconds in all, on `main` and on branches, so a slow runner gives couldn't check. This piece's first run did. Its own tests add only seconds.
 
 ## My calls
 
