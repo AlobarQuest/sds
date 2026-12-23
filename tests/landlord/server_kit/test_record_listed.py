@@ -11,7 +11,8 @@ import tomllib
 import pytest
 from kit import A_PERSONS_STEP, check, main
 from kit_derived import read_settings
-from kit_record import BUCKETS_SETTING, LISTS_ANSWER, NO_BUCKET
+from kit_landlord import HEALTHS_ANSWER
+from kit_record import BUCKETS_SETTING, NO_BUCKET
 from kit_server import Ran
 
 from sds.landlord.created import DATABASE, created_record
@@ -376,5 +377,7 @@ def test_the_checks_script_reads_the_lists_answer_from_a_real_landlords_health(
     # The firewall's probe hasn't run here, so the health is a 503 either way.
     landlord.paths["clients"].write_text(listed)
     address = f"http://127.0.0.1:{landlord.port}/health/ready"
-    ran = subprocess.run([sys.executable, "-c", LISTS_ANSWER, address], capture_output=True)
+    ran = subprocess.run(
+        [sys.executable, "-c", HEALTHS_ANSWER, address, "list"], capture_output=True
+    )
     assert (ran.returncode, ran.stdout.decode().strip()) == (0, answer)

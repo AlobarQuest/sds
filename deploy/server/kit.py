@@ -13,8 +13,8 @@ it stopped, and a run with nothing left to do changes nothing.
     .venv/bin/python deploy/server/kit.py --check <settings file>
 
 changes nothing. It says how a run names the record on the landlord's list, and checks the reserved
-range, who is on the client's networks, whether the list names the record, and whether the record
-can be backed up.
+range, who is on the client's networks, whether the list names the record, whether the record can be
+backed up, and whether the landlord's own state is.
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
@@ -38,6 +38,7 @@ from kit_coolify import KitsCoolify
 from kit_derived import DOCKER_SOCKET, read_settings, records_entry
 from kit_instance import change_manager, instance, instances_files, wardens_stop
 from kit_landlord import (
+    STATES_BACKUP,
     images,
     landlord,
     landlords_files,
@@ -46,6 +47,7 @@ from kit_landlord import (
     nobody_elses,
     place_in_coolify,
     read_the_secrets,
+    states_backup_check,
     the_list,
 )
 from kit_networks import (
@@ -124,6 +126,7 @@ CHECKS: Final[tuple[tuple[str, Callable[[Server, KitSettings, str], Result]], ..
     ("networks' members", members_check),
     (LISTED, listed_check),
     (BACKUPS, backups_check),
+    (STATES_BACKUP, states_backup_check),
 )
 
 

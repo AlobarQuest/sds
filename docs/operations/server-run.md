@@ -224,8 +224,9 @@ each check's answer, `passed`, `failed`, or `couldn't check`, and the reason is 
 | `coolify_replies` | Coolify answered the last ask for its version. `couldn't check` with a status such as 401, or a token that couldn't be read, is the landlord's Coolify token | Look at Coolify, or its token |
 | `reaper` | The pass that removes launches past their time limit finished within `SDS_LANDLORD_REAPER_SECONDS` | Look at the log for a pass that failed, and start the landlord again. One thing it can't remove is in the log alone |
 | `disk` | Docker's storage has at least `SDS_LANDLORD_DISK_FREE_MIB` free. The landlord reads it on its state volume, which Docker keeps there | Free some disk |
+| `state_backup` | The last good copy of [the landlord's own state](landlord-backups.md#the-landlords-own-state) is under 27 hours old. `no backup` is none set up, which doesn't change the status | Look at the log for why the copy failed |
 
-The last four change only this answer and the heartbeat: they never make the landlord refuse an ask.
+The last five change only this answer and the heartbeat: they never make the landlord refuse an ask.
 Docker and Coolify are each asked every `SDS_LANDLORD_CHECK_SECONDS`, never by a request for the
 health, and an answer older than `SDS_LANDLORD_STALE_SECONDS` is `couldn't check`. The kit refuses a
 settings file without these settings, so add them to an older one from the example's `[landlord]`.
