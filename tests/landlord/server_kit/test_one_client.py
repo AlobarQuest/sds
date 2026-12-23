@@ -1,6 +1,6 @@
-"""A landlord serves one client from the moment it's on that client's network: a run for another
-client is refused before it changes anything, wherever the first client's run stopped, and the
-landlord is given its two secrets only once its list says whose it is."""
+"""A landlord on a client's network is that client's, before it has a list too: a run for another
+client is then refused before it changes anything. The landlord is given its two secrets only once
+its list says whose it is."""
 
 from dataclasses import replace
 

@@ -3,7 +3,7 @@ Outcome: done
 
 ## What I built
 
-Each fault was confirmed on `main` first, with failing tests: the kit's list left the record out, `change_list` accepted a record that's also something the landlord created, and one clash stopped every client's asks.
+Each behavior below had its test written first.
 
 - **A run lists the record:** `<client>-record`, Coolify's own uuid, and `record_database` from the settings. A second run changes nothing.
 - **The list is written once, in its own step,** `landlord's list`, right after the record's database is made or found. So no list the kit writes lacks the record, and a run stopped partway is safe to repeat.
@@ -58,3 +58,4 @@ Each fault was confirmed on `main` first, with failing tests: the kit's list lef
 - Infra Brain 3: no image tag added.
 - Infra Brain 2, 591-593: no secret or token added.
 - `STANDARDS.md`: no new suppression comments.
+- The repository's `CLAUDE.md`: the code and tests sit in their areas, each check gives one of the three answers, compared with `is`, no listed word was added, and `make check` was run whole, with its result above.
