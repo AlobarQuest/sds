@@ -4,11 +4,12 @@ client's list with them; and the share of the server each client uses (D-155).
 What the onboarding asks create (`create_asks`) is on the asking client's list for its later asks,
 beside what the list file gives (`clients`): an app and a Change Manager among its apps, a database
 among its databases. A created resource's record is `{"client", "kind", "uuid", "cpu_millicores",
-"memory_mib"}`, its kind one of `KINDS`, and `"asked_at"`, a zoned ISO 8601 time, while its uuid
-is null: when Coolify was asked. Its uuid is null from just before the landlord asks
-Coolify until Coolify answers: a record left so is a create left unfinished, which Coolify may
-hold, so it's on no list and never asked for again; so is a record for a client the list file no
-longer gives. A record of another shape raises `JournalError`. A record is written through
+"memory_mib"}`, its kind one of `KINDS`, and `"asked_at"`, a zoned ISO 8601 time, while its uuid is
+null: when Coolify was asked. Its uuid is null from just before the landlord asks Coolify until
+Coolify answers: a record left so is a create left unfinished, which Coolify may hold, so it's on no
+list and never asked for again; so is a record for a client the list file no longer gives. A record
+of another shape raises `JournalError`, and one whose name or uuid is also a client's own record's
+on the list raises `ListError`, since an ask by it could reach either. A record is written through
 `client_list`, which refuses one that names what's held already.
 
 The share a client uses is the limits of its standing launches, of each migration this process is
@@ -27,7 +28,7 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
-from sds.landlord.clients import Client
+from sds.landlord.clients import Client, ListError, shared_with_a_record
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -90,7 +91,14 @@ def asked_at(record: Mapping[str, Any]) -> datetime | None:
 
 
 def with_created(clients: Mapping[str, Client], created: Created) -> dict[str, Client]:
-    """`clients`, each with the resources that `created` records as finished for it."""
+    """`clients`, each with the resources that `created` records as finished for it, or `ListError`
+    when a client's own record is also something `created` records, finished or not."""
+    said = {
+        name: f"the landlord's record of {name}, for {r[CLIENT]}" for name, r in created.items()
+    }
+    uuids = {r[UUID]: said[name] for name, r in created.items() if r[UUID] is not None}
+    if problems := shared_with_a_record(clients, said, uuids):
+        raise ListError(*problems)
     whole = dict(clients)
     for name, record in created.items():
         if record[UUID] is None or record[CLIENT] not in whole:

@@ -5,27 +5,36 @@ database's container on this machine, with the settings a container has, against
 The bucket store is a fake. Without PostgreSQL's own client tools here, each test is skipped, which
 `make check` answers as couldn't check, never as passed."""
 
+import json
 import os
 import shutil
 import subprocess
 import types
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from sds.landlord.backups import back_up
+from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
+from sds.landlord.backups import answer_backup_ask, back_up
+from sds.landlord.client_list import ClientList
 from sds.landlord.docker import ERRORS_CAP
 from sds.landlord.dumps import Source
 from sds.landlord.restore import Asked, restore
-from sds.landlord.vendors import Executed, PastCap
+from sds.landlord.vendors import Container, Executed, PastCap
 from sds.record.member_entries import MemberName
 from sds.record.samples import about_member, every_kind
 from tests.landlord.backups.conftest import FakeStorage, backing_landlord
+from tests.landlord.conftest import LIST, record_table
 from tests.record.conftest import Server, read_test_address
 
 TOOLS = ("sh", "timeout", "psql", "pg_dump", "pg_restore")
+# The live record's container, on the landlord's list, and one that's on no list, by its name and
+# the id Docker gives it. Both run on the tests' one server.
 CONTAINER = "recorduuida1"
+SCRATCH = "sds-restore-proof"
+IDS = {CONTAINER: "0a1b2c3d4e5f", SCRATCH: "f5e4d3c2b1a0"}
 RESOURCE = "client-a-record"
 ASK = "made-up-record-backup"
 WORKS = ("made-up-work-1", "made-up-work-2")
@@ -46,12 +55,19 @@ class LocalPostgres:
             "POSTGRES_DB": url.database,
         }
         self.executed: list[tuple[str, ...]] = []
+        self.ran_in: list[str] = []
         self.before = lambda command: None
 
+    def inspect(self, name):
+        """The container by its name or its id, as Docker takes either."""
+        named = {**{each: each for each in IDS}, **{given: each for each, given in IDS.items()}}
+        return Container(named[name], {}, running=True) if name in named else None
+
     def _run(self, name, command, given=b""):
-        assert name == CONTAINER
+        assert name in IDS or name in IDS.values()
         self.before(command)
         self.executed.append(tuple(command))
+        self.ran_in.append(name)
         ran = subprocess.run(command, env=self.settings, input=given, capture_output=True)
         return ran.returncode, ran.stdout, ran.stderr
 
@@ -79,6 +95,7 @@ class Recording:
     record: Any
     docker: LocalPostgres
     storage: FakeStorage
+    clients: Path
 
     @property
     def objects(self):
@@ -88,6 +105,11 @@ class Recording:
         source = Source("client-a", RESOURCE, CONTAINER, record=self.record.name)
         return back_up(self.landlord, source, ask_id)
 
+    def ask(self, resource=RESOURCE, client="client-a"):
+        """The answer to `client`'s own ask to back up `resource`."""
+        body = json.dumps({"resource": resource, "ask_id": ASK}).encode()
+        return answer_backup_ask(self.landlord, BACKUP_PATH, client, body)
+
     def backed_up(self):
         """The key of a backup of the record as it is."""
         answer = self.back_up()
@@ -95,9 +117,9 @@ class Recording:
         assert answer.body is not None
         return answer.body["key"]
 
-    def restore(self, key, database):
-        asked = Asked("client-a", key, CONTAINER, database.name)
-        return restore(self.landlord.backups, self.docker, asked)
+    def restore(self, key, database, container=SCRATCH):
+        asked = Asked("client-a", key, container, database.name)
+        return restore(self.landlord.backups, self.landlord.clients, self.docker, asked)
 
 
 def fill(record):
@@ -120,11 +142,16 @@ def recording(tmp_path):
         fill(record)
         docker, storage = LocalPostgres(server.url), FakeStorage()
         with backing_landlord(tmp_path, storage, MOST_BYTES) as backing:
+            clients = backing.running.paths["clients"]
+            clients.write_text(LIST + record_table(database=record.name))
             launches = replace(backing.running.launches, docker=docker)
             landlord = types.SimpleNamespace(
-                launches=launches, hosting=backing.running.hosting, backups=backing.backups
+                clients=ClientList(clients, tmp_path / "state", launches.journal),
+                launches=launches,
+                hosting=backing.running.hosting,
+                backups=backing.backups,
             )
-            yield Recording(landlord, server, record, docker, storage)
+            yield Recording(landlord, server, record, docker, storage, clients)
         record.close()
     finally:
         server.drop_everything()

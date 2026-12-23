@@ -7,6 +7,11 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.repositories.<name>]`: the repository the name stands for, `repository`, as
   `owner/name`, and the GitHub App's `installation` id that reaches it.
 - `[clients.<client>.apps]`: each name as a key, and the Coolify application's uuid it stands for.
+- `[clients.<client>.record]`: the client's own record, which its instance may ask to have backed up
+  and nothing else: the landlord's `name` for it, its Coolify database's `uuid`, and its
+  `database`'s name inside PostgreSQL. It's apart from the client's databases, so nothing that takes
+  one of those reaches it, and its name and uuid are given nowhere else on the list. A client with
+  none listed has no record to back up.
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
   `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
   creates nothing.
@@ -26,7 +31,8 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
   neither has a public name.
 
 The resources the landlord created for a client are in its journal, not here (`created`), and what
-no two clients may both hold is in `held_twice`. A list not of this shape raises `ListError`, which
+no two clients may both hold is in `held_twice`, but for a record's, which is here
+(`shared_with_a_record`). A list not of this shape raises `ListError`, which
 names every problem by its key and gives no value.
 """
 
@@ -40,12 +46,13 @@ from typing import Any, Final
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 from sds.identity_and_secrets.outbound import HOST
+from sds.landlord.postgres_commands import DATABASE_NAME
 
 REPOSITORY_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # A Coolify application's uuid, which Coolify makes of lowercase letters and digits.
 APP_ID: Final = RESOURCE_NAME
 CLIENT_KEYS: Final = frozenset(
-    {"repositories", "apps", "share", "standing", "hosting", "public_names"}
+    {"repositories", "apps", "record", "share", "standing", "hosting", "public_names"}
 )
 SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
 IMAGE_KEYS: Final = frozenset({"change_manager_image", "database_image"})
@@ -68,6 +75,16 @@ class Repository:
     @property
     def name(self) -> str:
         return self.full_name.split("/")[1]
+
+
+@dataclass(frozen=True)
+class Record:
+    """A client's record: the landlord's name for it, its Coolify database's uuid, and its
+    database's name there."""
+
+    name: str
+    uuid: str
+    database: str
 
 
 @dataclass(frozen=True)
@@ -107,7 +124,7 @@ class PublicNames:
 class Client:
     """The client's resources by name: its repositories, its apps (each a Coolify application's
     uuid), its databases (each a Coolify database's uuid), its share, its hosting, its public names,
-    and the limits of SDS's own containers that stand for it, by their names."""
+    the limits of SDS's own containers that stand for it, by their names, and its record."""
 
     repositories: Mapping[str, Repository]
     apps: Mapping[str, str]
@@ -116,12 +133,14 @@ class Client:
     databases: Mapping[str, str] = field(default_factory=dict)
     standing: Mapping[str, Share] = field(default_factory=dict)
     public_names: PublicNames = field(default_factory=PublicNames)
+    record: Record | None = None
 
     def names(self) -> tuple[str, ...]:
-        """Every name the client holds, its resources' and its networks', each as often as it's
-        given."""
+        """Every name the client holds, its resources', its record's, and its networks', each as
+        often as it's given."""
         networks = () if self.hosting is None else self.hosting.networks()
-        return (*self.repositories, *self.apps, *self.databases, *networks)
+        record = () if self.record is None else (self.record.name,)
+        return (*self.repositories, *self.apps, *self.databases, *record, *networks)
 
     def repository_named(self, full_name: str) -> Repository | None:
         """The client's repository whose full name is `full_name`, or None when it has none."""
@@ -148,6 +167,11 @@ def _matching(pattern: re.Pattern[str], said: str) -> _Shape:
 
 _LABEL: Final = _matching(RESOURCE_NAME, "a lowercase DNS label")
 _APP: Final = _matching(APP_ID, "a Coolify application's uuid")
+_RECORD: Final = {
+    "name": _LABEL,
+    "uuid": _matching(RESOURCE_NAME, "a Coolify database's uuid"),
+    "database": _matching(DATABASE_NAME, "a database's name"),
+}
 _WHOLE: Final = _Shape(lambda v: type(v) is int and v >= 1, "a positive whole number")
 _IMAGE: Final = _Shape(is_a_pinned_image, "an image pinned by its digest")
 _HOSTS: Final = _Shape(
@@ -185,9 +209,38 @@ def clients_from(given: bytes) -> dict[str, Client]:
         problems.append("clients: it's missing")
     named = _named(listed.get("clients", {}), "clients", problems)
     clients = {name: _client(each, f"clients.{name}", problems) for name, each in named.items()}
+    # Only once all of it is of its shape, so that each value compared is one.
+    problems = problems or shared_with_a_record(clients, {}, {})
     if problems:
         raise ListError(*problems)
     return clients
+
+
+def shared_with_a_record(
+    clients: Mapping[str, Client], names: Mapping[str, str], uuids: Mapping[str, str]
+) -> list[str]:
+    """Each name or uuid of a client's record that's anything else's too, by the two keys that give
+    it and never by its value. `names` and `uuids` are what's held outside the list, each with what
+    a problem calls it. What a client's `databases` holds comes from there, so it isn't read."""
+    held_names, held_uuids = dict(names), dict(uuids)
+    for client, each in clients.items():
+        at = f"clients.{client}"
+        held_names |= {name: f"{at}.repositories.{name}" for name in each.repositories}
+        held_names |= {name: f"{at}.apps.{name}" for name in each.apps}
+        held_uuids |= {uuid: f"{at}.apps.{name}" for name, uuid in each.apps.items()}
+        if each.hosting is not None:
+            held_names[each.hosting.apps_network] = f"{at}.hosting.apps_network"
+            held_names[each.hosting.instance_network] = f"{at}.hosting.instance_network"
+    problems = []
+    for client, each in clients.items():
+        if (record := each.record) is None:
+            continue
+        given = (("name", record.name, held_names), ("uuid", record.uuid, held_uuids))
+        for key, value, held in given:
+            at = f"clients.{client}.record.{key}"
+            if (before := held.setdefault(value, at)) != at:
+                problems.append(f"{at}: it's the same {key} as {before}")
+    return problems
 
 
 def _table(given: object, at: str, problems: list[str]) -> dict[str, Any]:
@@ -249,6 +302,7 @@ def _client(given: object, at: str, problems: list[str]) -> Client:
         for name, app in apps.items()
         if not _APP.fits(app)
     ]
+    record = one("record", _RECORD)
     share, hosting = one("share", _SHARE), one("hosting", _HOSTING)
     if hosting is not None and hosting["apps_network"] == hosting["instance_network"]:
         problems.append(f"{at}.hosting.instance_network: it's {at}.hosting.apps_network too")
@@ -264,4 +318,5 @@ def _client(given: object, at: str, problems: list[str]) -> Client:
         hosting=None if hosting is None else Hosting(**hosting),
         standing={name: Share(**each) for name, each in standing.items() if each is not None},
         public_names=PublicNames(**{kind: tuple(hosts) for kind, hosts in names.items()}),
+        record=None if record is None else Record(**record),
     )

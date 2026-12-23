@@ -1,10 +1,11 @@
-"""Backing up a database: a client's ask for one of its own (D-171), and what a record's backup
-shares with it (`back_up`). The ask's body is checked against its contract before use (rule 30), the
-instance's caller's contract being the authority (`landlord_backup`).
+"""Backing up a database: a client's ask for one of its own, a member's or its record (D-171). The
+ask's body is checked against its contract before use (rule 30), the instance's caller's contract
+being the authority (`landlord_backup`).
 
 - The database is picked from the asking client's own list (`created`), on the landlord's own
   knowledge alone (rule 18): another client's database, a name on no list, or any name for a client
-  the list no longer gives is the one refusal, and nothing is dumped.
+  the list no longer gives is the one refusal, and nothing is dumped. The client's record is asked
+  for by the landlord's name for it, and its database's name there is the list's, never the ask's.
 - Asked again with an ask id whose backup was stored, it gives the first reply and dumps nothing
   (rule 21); an ask id stored for another database is `400`. One backup runs at a time across every
   client, so their dumps never share the server's memory, processor, and disk; one that can't start
@@ -59,7 +60,7 @@ from sds.landlord.backup_settings import (
     read_buckets,
     read_storage_credential,
 )
-from sds.landlord.clients import NOBODYS, ListError
+from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.dumps import DumpFailed, Source, dump_file, dump_into
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
@@ -90,10 +91,17 @@ def answer_backup_ask(landlord: Landlord, path: str, client: str, body: bytes) -
     except (ListError, JournalError) as error:
         # Not swallowed: couldn't check is answered 503, and its reason goes to the log line.
         return couldnt_check(resource, str(error))
+    source = _source(client, listed, resource)
+    return refused(resource) if source is None else back_up(landlord, source, ask_id)
+
+
+def _source(client: str, listed: Client, resource: str) -> Source | None:
+    """What `resource` names on `client`'s own list, `listed`: its record, or a database of its
+    members'; None for neither."""
+    if (record := listed.record) is not None and record.name == resource:
+        return Source(client, resource, record.uuid, record=record.database)
     database = listed.databases.get(resource)
-    if database is None:
-        return refused(resource)
-    return back_up(landlord, Source(client, resource, database), ask_id)
+    return None if database is None else Source(client, resource, database)
 
 
 def back_up(landlord: Landlord, source: Source, ask_id: str) -> Answer:
