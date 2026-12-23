@@ -44,6 +44,18 @@ from sds.orchestrator.place import rotation_of, where_it_stands
 from sds.orchestrator.stages import Stage
 
 
+def names_a_rotation(work: str) -> bool:
+    """Whether `work` has the shape `rotation_work` gives: two parts after `FACTS_WORK`."""
+    if not work.startswith(FACTS_WORK):
+        return False
+    try:
+        parts = json.loads(work.removeprefix(FACTS_WORK))
+    except ValueError:
+        # Not swallowed: a name of another shape isn't a rotation's.
+        return False
+    return isinstance(parts, list) and len(parts) == 2
+
+
 @dataclass(frozen=True)
 class RotationFact:
     """A fact that a secret SDS makes for itself is due to be rotated, as it arrives. `fact` is the

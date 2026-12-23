@@ -432,6 +432,18 @@ It places nothing while the Warden's stop holds, or from a rotation's switch of 
 that rotation ends. It makes no new value: only a rotation does. A place the landlord didn't answer may
 still land, so a switch waits three minutes after one, and so does the first after the instance starts.
 
+While a rotation hasn't ended, the instance takes both of its values from its start, so Change Manager
+can reach it with either. A switch that the store or a restart interrupted is tried again, up to three
+times, `rotation_switch_pause` apart. After that the work is stuck at Release, or waits there past its
+time limit, and is raised: retry it once the store takes writes. The retry goes on from what the store
+holds. A temporary secret that's gone fails the round, and the next round makes another value. The
+work's line says that the old value is back only when Change Manager's own check said so. Once the
+rotation has ended or been closed, the instance takes the secret's value alone, at the latest at its
+next check.
+
+An instance that can't read the credential or the record at its start doesn't start. It says which and
+exits with code 3, and Docker starts it again. A credential that isn't in Bitwarden is code 2.
+
 An alert, `Change Manager's credential isn't known to work`, says which of these it is. There's one for
 each, and all stay open until the check passes, so act on the latest. The instance tries again at each
 check:
@@ -440,7 +452,7 @@ check:
 |---|---|
 | The landlord refused to place it, or couldn't check the place | Look at the landlord's log, and that its list has Change Manager |
 | The store didn't give its value | Look at Bitwarden, and the instance's token |
-| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, the store's value isn't the one the instance started with: start the instance again. If that makes a new container, the put-back pass gives it its files |
+| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, look in it for `change manager's credential couldn't be listed again`, which says what the instance couldn't read: until it can, it still takes the values it read before |
 | It's placed again, and the check couldn't check | Look at Change Manager's log |
 | Its check hasn't passed within its time limit, `credential_check_time_limit` | Look at [the put-back pass](#the-put-back-pass)'s last line, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
 

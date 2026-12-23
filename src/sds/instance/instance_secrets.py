@@ -8,7 +8,8 @@ Manager's credential. A secret goes from the store to the
 thing that uses it and is kept nowhere else (rule 23): `TokenAtEachSend` reads alert-hub's token at
 each send and builds the sender for that send alone, `password_into` puts the record's password into
 one connection's parameters as it's opened, and `change_managers_credential` reads Change Manager's
-credential once, at the start, and keeps only its fingerprint. None keeps a value, and no reason
+credential at the start, both of its values while a rotation of it hasn't ended, and keeps only
+their fingerprints. None keeps a value, and no reason
 here holds one.
 
 A rotation of the secrets SDS rotates (`sds.identity_and_secrets.rotation`) writes through
@@ -38,6 +39,7 @@ from sds.identity_and_secrets.model_secret import MODEL_SECRET
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.rotation import KEPT, ROTATED
+from sds.identity_and_secrets.rotation_listing import ReadsWorks, listed_by_the_record
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.instance.outside_settings import CLIENT_NAME
 from sds.instance.secret_id_settings import secret_ids_of
@@ -69,16 +71,6 @@ SDS_SECRETS: Final = (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIA
 class RecordPasswordUnreadError(Exception):
     """The record's password couldn't be read from the store. The message names why, never a
     value."""
-
-
-class CredentialUnreadError(Exception):
-    """A secret the instance needs at its start couldn't be read: `secret` is its name, and `why`
-    is the store's answer or reason, never a value."""
-
-    def __init__(self, secret: str, why: str) -> None:
-        super().__init__(f"{secret} couldn't be read: {why}")
-        self.secret = secret
-        self.why = why
 
 
 def client_of(settings: Settings) -> Client:
@@ -234,10 +226,10 @@ def password_into(store: BitwardenStore, client: Client, parameters: dict[str, A
     parameters["password"] = password.value.reveal()
 
 
-def change_managers_credential(store: BitwardenStore, client: Client) -> ChangeManagerCredential:
-    """Change Manager's credential, read once and listed by its fingerprint, or
-    `CredentialUnreadError`. The value is kept nowhere."""
-    credential = read(store, client, CHANGE_MANAGER_CREDENTIAL)
-    if credential.answer is not Read.THE_VALUE or credential.value is None:
-        raise CredentialUnreadError(CHANGE_MANAGER_CREDENTIAL, _why(credential))
-    return ChangeManagerCredential([credential.value.fingerprint])
+def change_managers_credential(
+    works: ReadsWorks, store: BitwardenStore, temporaries: BitwardenTemporarySecrets
+) -> ChangeManagerCredential:
+    """Change Manager's credential, listed by its fingerprint: one, or both of a rotation's while
+    the record holds one that hasn't ended (`rotation_listing`). `CredentialUnreadError` when the
+    record or the store can't be read. No value is kept."""
+    return ChangeManagerCredential(listed_by_the_record(works, store, temporaries))

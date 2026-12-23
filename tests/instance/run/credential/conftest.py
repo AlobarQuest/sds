@@ -141,10 +141,10 @@ def credential():
 
 @pytest.fixture
 def joined(settings, outside, clock, credential, change_manager, container, heartbeat):
-    """Wires the instance with `parts` changed, joins Change Manager to its web application, and
-    keeps only the lanes of type `lane`."""
+    """Wires the instance with `parts` changed, joins Change Manager to its web application, in
+    place of the one it was joined to, and keeps only the lanes of type `lane`."""
 
-    def build(lane=CredentialLane, **parts):
+    def build(lane=CredentialLane, credential=credential, **parts):
         reaches = Outbound(change_manager, sleep=lambda seconds: None)
         outside_parts = changed(outside, outbound=reaches, **parts)
         wired = wire(settings, outside_parts, clock=clock, credential=credential)
@@ -159,6 +159,8 @@ def joined(settings, outside, clock, credential, change_manager, container, hear
                 return PlacedFile(container.file).read()
 
         caller = Caller(INSTANCE, to_the_instance(ToTheApplication(application)), ThePlacedFile())
+        change_manager.instance = application
+        change_manager.application = FastAPI()
         change_manager.application.include_router(credential_check_route(caller))
         kept = tuple(each for each in wired.reporters if isinstance(unwrapped(each), lane))
         assert kept

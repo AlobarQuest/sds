@@ -19,20 +19,23 @@ Each step is one method, asked by one stage, and each can be asked again without
   own (`KEPT`), made or found by the work and the copy's name. Its done gives the copy's ID and the
   old and new values' fingerprints, which the record keeps, so the swap is named in the record
   before its first write. The old value is whichever of the two the store holds isn't the new one.
+  Release asks for it once a round, before any switch, so a retry never makes a second copy.
 - `switch` (Release): places the new value in Change Manager, then checks at once (rule 16) that
   Change Manager is healthy, and, once the instance lists the new value alone, that the value
   Change Manager holds now opens the instance's paths, which Change Manager's own check finds by
   calling them, and that the old one is refused. The landlord's word that it placed the value is
   never taken for Change Manager having it. Any check that fails or couldn't check
   puts the old value back and is failed, naming which (house rule 6); couldn't check is never
-  passed. Both are listed while the old value is placed again, and one that can't be put back
-  leaves both listed, so Change Manager works with either, and gives `NOT_PUT_BACK`. Once the
+  passed. The old value is back only once Change Manager's own check passes with it listed alone;
+  one that isn't known to be back leaves both listed, so Change Manager works with either, and
+  gives `NOT_PUT_BACK`. Once the
   checks pass, Release swaps the two values (below), so the secret holds the new value and the
   temporary the old.
 - `confirm` (Watch and report): Change Manager's health, read again after the set time.
 - `delete` (Watch and report): lists the secret's value alone on the instance's paths, then deletes
   the temporary secret. The call names it before (rule 25). A temporary already gone is done.
-- `delete_kept` (Watch and report): deletes the old value's copy, named before as the temporary is.
+- `delete_kept` (Watch and report): lists the secret's value alone, as the delete does, then deletes
+  the old value's copy, named before as the temporary is.
 
 The swap writes the secret first, then the temporary, and reads each back, so a write whose answer
 was lost still counts when it landed. A temporary that didn't take the old value is put back to the
@@ -44,8 +47,13 @@ by where it's held: the secret holding it means the swap's first write landed, a
 holding the other value then means the swap is done, so a switch asked again never switches back.
 A store that holds the new value in both means the instance stopped between the two writes: the
 switch finishes the swap from the copy, so no value is lost. One that holds it in neither, or in
-both with no copy of another value, gives `NOT_PUT_BACK` and places nothing, so it comes to the
-Warden.
+both with no copy of another value, or whose secret holds neither of the two the record names, gives
+`NOT_PUT_BACK` and places nothing, so it comes to the Warden.
+
+A temporary secret that's gone fails the round at the switch, and Make makes another new value. An
+earlier ask may have placed the new value, and written it into the secret, so the old value, from
+the secret or its copy, is put back in both first. The keep needs only the old value, so it's done
+without the temporary, and leaves the placing to the switch, which has the turn for it.
 
 A secret's value goes from the store to what uses it: the landlord's place ask, the store's write,
 and the instance's listing, which holds fingerprints (rule 23). No answer, reason, or `repr` holds
@@ -94,6 +102,9 @@ ROTATED: Final = {CHANGE_MANAGER_CREDENTIAL: CREDENTIAL_FILE.name}
 KEPT: Final = {CHANGE_MANAGER_CREDENTIAL_KEPT: CHANGE_MANAGER_CREDENTIAL}
 # The new value's randomness, in bytes, before it's written as URL-safe text.
 NEW_VALUE_BYTES: Final = 32
+
+# The answer that comes to the Warden when the store no longer holds a value the step needs.
+_KEPT_NOWHERE: Final = not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
 
 type Places = Callable[[str, str, SecretValue], PlaceAnswer]
 type Opens = Callable[[SecretValue], Answer]
@@ -148,10 +159,14 @@ class Rotation:
 
     def check(self, work: str, secret: str, temporary: str) -> StepAnswer:
         check_rotated(secret)
-        values = self._both(work, secret, temporary)
-        if isinstance(values, StepAnswer):
-            return values
-        old, new = values
+        old = self._main(secret)
+        if isinstance(old, StepAnswer):
+            # Nothing was placed yet, so a value that isn't there only fails the round.
+            gone = old.outcome is Outcome.NOT_PUT_BACK
+            return not_done(Outcome.FAILED, Why.NO_MAIN_VALUE) if gone else old
+        new = self._temporary(work, secret, temporary)
+        if isinstance(new, StepAnswer):
+            return new
         if old == new:
             return not_done(Outcome.FAILED, Why.THE_SAME_VALUE)
         written = write(self._writer, self.client, secret, old)
@@ -169,14 +184,20 @@ class Rotation:
         return done()
 
     def keep(self, work: str, secret: str, temporary: str, made: Fingerprint) -> StepAnswer:
-        """`made` is the new value's fingerprint, from Make's reply."""
-        values = self._both(work, secret, temporary)
-        if isinstance(values, StepAnswer):
-            return values
-        main, held = values
-        old = main if main.fingerprint != made else held
+        """`made` is the new value's fingerprint, from Make's reply. No switch was asked for since
+        the new value was made, so the secret's value is the old one, and Change Manager's."""
+        check_rotated(secret)
+        main = self._main(secret)
+        if isinstance(main, StepAnswer):
+            return main
+        old = main
+        if main.fingerprint == made:
+            held = self._temporary(work, secret, temporary)
+            if isinstance(held, StepAnswer):
+                return _KEPT_NOWHERE if held.outcome is Outcome.FAILED else held
+            old = held
         if old.fingerprint == made:
-            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+            return _KEPT_NOWHERE
         answer = self._copy(work, kept_of(secret), old)
         if answer.answer is Create.CREATED:
             return done(new=made, kept=answer.secret_id, old=old.fingerprint)
@@ -194,15 +215,35 @@ class Rotation:
         old: Fingerprint,
     ) -> StepAnswer:
         """`made` is the new value's fingerprint, from Make's reply; `kept` is the old value's
-        copy, and `old` the old value's fingerprint, from the keep's."""
-        values = self._both(work, secret, temporary)
-        if isinstance(values, StepAnswer):
-            return values
-        main, held = values
+        copy, and `old` the old value's fingerprint, from the keep's. While the old value isn't
+        known to be back, both stay listed, so Change Manager works with whichever it holds."""
+        check_rotated(secret)
+        answer = self._switched(work, secret, temporary, kept, (made, old))
+        if answer.outcome is Outcome.NOT_PUT_BACK:
+            self._accepted.relist({old, made})
+        return answer
+
+    def _switched(
+        self,
+        work: str,
+        secret: str,
+        temporary: str,
+        kept: str,
+        values: tuple[Fingerprint, Fingerprint],
+    ) -> StepAnswer:
+        made, old = values
+        main = self._main(secret)
+        if isinstance(main, StepAnswer):
+            return main
+        held = self._temporary(work, secret, temporary)
+        if isinstance(held, StepAnswer):
+            if held.outcome is not Outcome.FAILED:
+                return held
+            return self._without_the_temporary(work, secret, main, kept, values)
         if main.fingerprint == made and held.fingerprint == made:
-            return self._finished(work, secret, temporary, kept, (made, old))
-        if main.fingerprint != made and held.fingerprint != made:
-            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+            return self._finished(work, secret, temporary, kept, values)
+        if main.fingerprint not in values or made not in (main.fingerprint, held.fingerprint):
+            return _KEPT_NOWHERE
         if main.fingerprint == made:
             # The swap was done on an earlier ask: the secret holds the new value, the temporary
             # the old.
@@ -214,10 +255,10 @@ class Rotation:
             # A refused place placed nothing now, but an earlier ask may have placed the new value
             # and not written the secret, so the old value is placed again either way.
             why = Why.PLACE_REFUSED if placed.answer is Place.REFUSED else Why.PLACE_COULDNT_CHECK
-            return self._put_back(secret, main, held, why)
+            return self._put_back(secret, main, made, why)
         failed = self._checked_at_once(main, held)
         if failed is not None:
-            return self._put_back(secret, main, held, failed)
+            return self._put_back(secret, main, made, failed)
         return self._swapped(work, secret, temporary, main, held)
 
     def confirm(self, secret: str) -> StepAnswer:
@@ -244,7 +285,13 @@ class Rotation:
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
 
     def delete_kept(self, work: str, secret: str, kept: str) -> StepAnswer:
+        """The rotation's last step: a restart since the temporary was deleted may have listed the
+        old value from this copy, so the secret's value is listed alone again."""
         check_rotated(secret)
+        main = self._main(secret)
+        if isinstance(main, StepAnswer):
+            return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+        self._accepted.relist([main.fingerprint])
         deleted = self._delete_copy(work, kept_of(secret), kept)
         if deleted.answer in (Delete.DELETED, Delete.NOT_THERE):
             return done()
@@ -264,15 +311,47 @@ class Rotation:
         the two: the secret and the temporary both hold the new value. `values` are the new and
         old values' fingerprints; a copy that isn't the old value finishes nothing."""
         made, old = values
-        copy = self._copied(work, kept_of(secret), kept)
-        if copy.answer is not TemporaryRead.THE_VALUE or copy.value is None:
-            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
-        if copy.value.fingerprint != old:
-            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+        kept_aside = self._kept_aside(work, secret, kept, old)
+        if isinstance(kept_aside, StepAnswer):
+            return kept_aside
         self._accepted.relist([made])
-        if not self._held(work, secret, temporary, copy.value):
+        if not self._held(work, secret, temporary, kept_aside):
             return not_done(Outcome.COULDNT_CHECK, Why.TEMPORARY_NOT_WRITTEN)
         return done()
+
+    def _without_the_temporary(
+        self,
+        work: str,
+        secret: str,
+        main: SecretValue,
+        kept: str,
+        values: tuple[Fingerprint, Fingerprint],
+    ) -> StepAnswer:
+        """The switch, when the temporary secret is gone: an earlier ask may have placed the new
+        value, and written it into the secret too, so the old value goes back to both, from the
+        secret or from its copy. Failed once it's back, and Make then makes another new value."""
+        made, old = values
+        if main.fingerprint not in values:
+            return _KEPT_NOWHERE
+        value = main if main.fingerprint == old else self._kept_aside(work, secret, kept, old)
+        if isinstance(value, StepAnswer):
+            return value
+        answer = self._put_back(secret, value, made, Why.NO_TEMPORARY_VALUE)
+        back = answer.outcome is Outcome.FAILED
+        if back and main != value and not self._holds(secret, value):
+            return not_done(Outcome.NOT_PUT_BACK, Why.NO_TEMPORARY_VALUE)
+        return answer
+
+    def _kept_aside(
+        self, work: str, secret: str, kept: str, old: Fingerprint
+    ) -> SecretValue | StepAnswer:
+        """The old value, from its copy, or the answer when the copy doesn't give it."""
+        copy = self._copied(work, kept_of(secret), kept)
+        if copy.answer is TemporaryRead.COULDNT_CHECK:
+            return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+        if copy.value is None or copy.value.fingerprint != old:
+            return _KEPT_NOWHERE
+        return copy.value
 
     def _copy(self, work: str, kept: str, value: SecretValue) -> CreateAnswer:
         check_kept(kept)
@@ -286,23 +365,29 @@ class Rotation:
         check_kept(kept)
         return delete_temporary(self._temporaries, self.client, work, kept, copy)
 
-    def _both(
-        self, work: str, secret: str, temporary: str
-    ) -> tuple[SecretValue, SecretValue] | StepAnswer:
-        """The secret's value and its temporary's, or the answer when the store gives less."""
+    def _main(self, secret: str) -> SecretValue | StepAnswer:
+        """The secret's value, or the answer when the store doesn't give it. One that isn't there
+        is never failed, which would say that the old value is back."""
         check_rotated(secret)
         main = read(self._store, self.client, secret)
         if main.answer is Read.NOT_THERE:
-            return not_done(Outcome.FAILED, Why.NO_MAIN_VALUE)
+            return not_done(Outcome.NOT_PUT_BACK, Why.NO_MAIN_VALUE)
         if main.answer is not Read.THE_VALUE:
             return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+        assert main.value is not None
+        return main.value
+
+    def _temporary(self, work: str, secret: str, temporary: str) -> SecretValue | StepAnswer:
+        """The temporary secret's value, or the answer when the store doesn't give it: failed when
+        it's gone."""
+        check_rotated(secret)
         held = read_temporary(self._temporaries, self.client, work, secret, temporary)
         if held.answer is TemporaryRead.REFUSED:
             return not_done(Outcome.FAILED, Why.NO_TEMPORARY_VALUE)
         if held.answer is not TemporaryRead.THE_VALUE:
             return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
-        assert main.value is not None and held.value is not None
-        return main.value, held.value
+        assert held.value is not None
+        return held.value
 
     def _checked_at_once(self, old: SecretValue, new: SecretValue) -> Why | None:
         """Rule 16's checks, once the new value is placed: why one didn't pass, or None."""
@@ -323,15 +408,16 @@ class Rotation:
                 return why
         return None
 
-    def _put_back(self, secret: str, old: SecretValue, new: SecretValue, why: Why) -> StepAnswer:
-        """The old value placed again and listed alone: failed, naming `why`. When it can't be
-        placed, both stay listed, so Change Manager works with whichever it holds."""
-        self._accepted.relist([old.fingerprint, new.fingerprint])
+    def _put_back(self, secret: str, old: SecretValue, made: Fingerprint, why: Why) -> StepAnswer:
+        """The old value placed again and listed alone: failed, naming `why`, once Change Manager's
+        own check passes then. Until it does, the old value isn't known to be back."""
+        self._accepted.relist([old.fingerprint, made])
         placed = self._place(self._container, ROTATED[secret], old)
-        if placed.answer is not Place.PLACED:
-            return not_done(Outcome.NOT_PUT_BACK, why)
-        self._accepted.relist([old.fingerprint])
-        return not_done(Outcome.FAILED, why)
+        if placed.answer is Place.PLACED:
+            self._accepted.relist([old.fingerprint])
+            if self._taken() is Answer.PASSED:
+                return not_done(Outcome.FAILED, why)
+        return not_done(Outcome.NOT_PUT_BACK, why)
 
     def _swapped(
         self, work: str, secret: str, temporary: str, old: SecretValue, new: SecretValue

@@ -48,7 +48,8 @@ round, the stage asks the secret store module to switch: the new value is placed
 and checked at once (rule 16), healthy, opening the instance's paths, with the old one refused, and
 only then swapped into the secret. A check that didn't pass, or a refused place, gives a failed line
 that says the old value is back, and the work goes round again under rule 37's budget; an old value
-that couldn't be put back gives the work out as stuck.
+that isn't known to be back gives the work out as stuck. Each try after the first waits
+(`switch_pause`), so a store that refuses writes for a while doesn't use up the tries at once.
 
 For a restart of a member's app (`restart`, house rule 4), with SDS's check's acceptance in this
 round, the stage asks the secret store module to restart the app the approved version names, with

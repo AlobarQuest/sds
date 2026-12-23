@@ -479,9 +479,8 @@ def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, r
     [asks] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
     [paused] = [held for held in vars(asks).values() if isinstance(held, PausedReads)]
     [in_turn] = [held for held in vars(paused).values() if isinstance(held, SwitchInTurn)]
-    [secret_store] = [
-        held for held in vars(in_turn).values() if isinstance(held, SecretStoreStation)
-    ]
+    [tries] = [held for held in vars(in_turn).values() if isinstance(held, PausedReads)]
+    [secret_store] = [held for held in vars(tries).values() if isinstance(held, SecretStoreStation)]
     assert _reaches(vars(secret_store), LandlordCaller)
     for module, station in modules.items():
         if module != SECRET_STORE:

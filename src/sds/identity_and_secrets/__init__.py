@@ -84,6 +84,8 @@ put the old value back when one doesn't pass, confirm Change Manager stayed heal
 temporary secret. Each gives done, failed, refused, the old value isn't back, or couldn't check,
 with why in fixed words and never a value. `rotation_steps` is how a stage asks a step and reads its
 reply, and `rotation_record` where the temporary secret's ID is read from the work's record.
+`rotation_listing` lists what the instance takes: from its start, both values the record names while
+a rotation hasn't ended, and otherwise the secret's value alone.
 `secret_ages` takes a client's name for one of its secrets and gives when its value last changed,
 not there, or couldn't check.
 
