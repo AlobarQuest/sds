@@ -15,6 +15,7 @@ from sds.orchestrator.entries import Moved
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
 from tests.instance.conftest import INSTANCE
+from tests.instance.run.conftest import named
 from tests.instance.run.long_work.conftest import ANOTHER
 from tests.make.change.conftest import DONE, TEST, WRITE, Model
 
@@ -139,7 +140,7 @@ def test_rule_21_what_a_reporter_raised_is_alerted_under_the_stop(wired, clock, 
 
     waiting = []
     off = ReporterOffTheLoop(Raising(), Background(start=waiting.append, grace=0))
-    runner = Runner(replace(wired, reporters=(off,)), clock)
+    runner = Runner(replace(wired, reporters=named(off)), clock)
     runner.one_pass()
     waiting.pop()()
     stop.switch = Switch.STOPPED

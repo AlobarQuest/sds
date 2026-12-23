@@ -7,6 +7,7 @@ import secrets
 from sqlalchemy import create_engine
 
 from sds.change_manager.caller import Caller
+from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
@@ -48,6 +49,7 @@ def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
         onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
+        alerts=lambda: Result("alerts", Answer.PASSED),
     )
     caller = Caller(
         INSTANCE,

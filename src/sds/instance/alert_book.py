@@ -1,0 +1,228 @@
+"""The alerts the runner has raised: which alert-hub took, and when, and which it hasn't (rule 21).
+
+`AlertBook` stands in front of the runner's sender and meets `sds.instance.alarm.SendsAlerts`.
+What it holds is in memory, never the record (rule 28), and an alert is known by its key.
+
+- **Not taken yet.** An alert that alert-hub didn't take, or isn't known to have taken, is tried
+  once in every pass until it does, whether or not it's raised again: `end_of_pass` tries each one
+  the pass itself didn't.
+- **Still open.** A condition raised again after alert-hub took it is sent again only once `every`
+  has passed since. Until then `send` gives the answer alert-hub gave.
+- **Closed.** `now_open` says which conditions a part of a pass found open. One that's no longer
+  open is forgotten, so it's sent at once when it opens again. Its alert is still tried until
+  alert-hub takes it.
+- **Refused.** An alert refused as it's written, such as one too long, would be refused every time.
+  So `INSTEAD`, in fixed words, goes in its place on the same key, and the log says why. Until
+  alert-hub takes that one, whatever is raised on the key is answered by it.
+- **After a restart** nothing here is known, so each condition that's still open is sent again:
+  twice is better than never. An alert raised for something that happened once, and that alert-hub
+  never took, ends with the process, and its log line stays.
+
+The path to alert-hub is checked at the first pass, and again at each pass until something is
+taken, by sending `check`: an alert as resolved, on a key that never fires. alert-hub ignores a
+resolved alert that isn't open, and tells no one (`sds.modules.alert_hub.sender`). `path` gives
+what's known as a check's answer, which health shows.
+
+The runner's loop calls everything here but `owe` and `path`, which any thread may.
+"""
+
+import threading
+from collections.abc import Callable, Collection, Hashable
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from typing import Final
+
+import structlog
+
+from sds.checks.result import Result
+from sds.checks.run_check import CouldntCheckError, Found, run_check
+from sds.instance.alarm import SendsAlerts
+from sds.instance.kinds import WholeNumber
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send, SendAnswer
+
+LOG = structlog.get_logger(__name__)
+
+ALERT_AGAIN_AFTER: Final = WholeNumber(
+    name="alert_again_after",
+    meaning="The seconds before the alert for a condition that's still open is sent again.",
+    lowest=60,
+    highest=24 * 60 * 60,
+    zero_allowed=False,
+    default=6 * 60 * 60,
+)
+
+REFUSED_TITLE: Final = "An alert was refused as it was written"
+INSTEAD: Final = (
+    "The alert on this key was refused, so this one goes in its place. The log says why."
+)
+
+PATH_CHECK: Final = "alerts reach alert-hub"
+NOT_CHECKED: Final = "nothing has been sent to alert-hub since this process started"
+NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instance's log says why"
+
+
+@dataclass
+class _Kept:
+    """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
+    while it hasn't, and `failed` says it had one in any pass. `closed` says the condition isn't
+    open any more, or never stays open. `instead` says the alert as it was written was refused, so
+    `alert` is the one in fixed words."""
+
+    alert: Alert
+    taken: SendAnswer | None = None
+    at: datetime | None = None
+    tried: SendAnswer | None = None
+    failed: bool = False
+    closed: bool = False
+    instead: bool = False
+
+
+class AlertBook:
+    """`clock` gives the time, with a zone. `check` is the alert that checks the path, or None for
+    a book that never checks it."""
+
+    def __init__(
+        self,
+        sender: SendsAlerts,
+        clock: Callable[[], datetime],
+        every: timedelta,
+        check: Alert | None = None,
+    ) -> None:
+        self.every = every
+        self._sender = sender
+        self._clock = clock
+        self._check = check
+        self._lock = threading.Lock()
+        self._kept: dict[str, _Kept] = {}
+        self._open: dict[Hashable, frozenset[str]] = {}
+        self._last: SendAnswer | None = None
+
+    def send(self, alert: Alert) -> SendAnswer:
+        """alert-hub's answer to `alert`, sent now unless this pass tried it already or alert-hub
+        took it less than `every` ago."""
+        with self._lock:
+            kept = self._kept.get(alert.key)
+            if kept is not None and kept.taken is None and kept.tried is not None:
+                kept.closed = False
+                if not kept.instead:
+                    kept.alert = alert
+                return kept.tried
+            if kept is not None and kept.taken is not None and not self._is_due(kept):
+                return kept.taken
+            if kept is not None and kept.taken is None and kept.instead:
+                kept.closed = False
+            else:
+                kept = self._kept[alert.key] = _Kept(alert)
+        return self._try(kept)
+
+    def now_open(self, group: Hashable, keys: Collection[str], *, whole: bool) -> None:
+        """`keys` are the alerts found open among `group`'s. When the group was looked at `whole`,
+        any other of its alerts is closed; otherwise nothing is known of the others."""
+        before = self._open.pop(group, frozenset())
+        found = frozenset(keys) if whole else before | frozenset(keys)
+        if found:
+            self._open[group] = found
+        with self._lock:
+            for key in before - found:
+                kept = self._kept.get(key)
+                if kept is not None and kept.taken is not None:
+                    del self._kept[key]
+                elif kept is not None:
+                    kept.closed = True
+
+    def owe(self, alert: Alert) -> None:
+        """Try `alert`, for something that happened once, in every pass until alert-hub takes
+        it."""
+        with self._lock:
+            self._kept[alert.key] = _Kept(alert, failed=True, closed=True)
+
+    def end_of_pass(self) -> None:
+        """Try each alert not taken that this pass didn't try, and check the path when the last
+        thing sent on it wasn't taken, or nothing was sent yet."""
+        for kept in self._not_taken():
+            if kept.tried is None:
+                answer = self._try(kept)
+                if answer.answer is not Send.SENT:
+                    LOG.error("an alert couldn't be sent", key=kept.alert.key, reason=answer.reason)
+        with self._lock:
+            for kept in self._kept.values():
+                kept.tried = None
+        if self._check is not None and (self._last is None or self._last.answer is not Send.SENT):
+            answer = self._ask(self._check)
+            if answer.answer is Send.SENT:
+                LOG.info("the path to alert-hub was checked")
+            else:
+                LOG.error("the path to alert-hub failed its check", reason=answer.reason)
+
+    def path(self) -> Result:
+        """Passed when alert-hub took the last thing sent and every alert raised; failed when it
+        didn't; couldn't check while nothing has been sent."""
+        return run_check(PATH_CHECK, self._path)
+
+    def _path(self) -> Found:
+        last = self._last
+        if any(kept.failed for kept in self._not_taken()) or (
+            last is not None and last.answer is not Send.SENT
+        ):
+            return Found(1, "path to alert-hub", problems=(NOT_TAKEN,))
+        if last is None:
+            raise CouldntCheckError(NOT_CHECKED)
+        return Found(1, "path to alert-hub")
+
+    def _not_taken(self) -> list[_Kept]:
+        with self._lock:
+            return [kept for kept in self._kept.values() if kept.taken is None]
+
+    def _is_due(self, kept: _Kept) -> bool:
+        """Due too when it was taken later than now, by a clock that was wrong."""
+        return kept.at is None or not timedelta(0) <= self._clock() - kept.at < self.every
+
+    def _try(self, kept: _Kept) -> SendAnswer:
+        alert = kept.alert
+        answer = self._ask(alert)
+        if answer.answer is Send.REFUSED and not kept.instead:
+            LOG.error("an alert was refused as it was written", key=alert.key, reason=answer.reason)
+            kept.alert = replace(alert, title=REFUSED_TITLE, message=INSTEAD)
+            kept.instead = True
+            answer = self._ask(kept.alert)
+        with self._lock:
+            if answer.answer is not Send.SENT:
+                kept.tried, kept.failed = answer, True
+                return answer
+            kept.taken, kept.at = answer, self._clock()
+            if kept.closed and self._kept.get(alert.key) is kept:
+                del self._kept[alert.key]
+        LOG.info("an alert was sent", key=alert.key)
+        return answer
+
+    def _ask(self, alert: Alert) -> SendAnswer:
+        try:
+            answer = self._sender.send(alert)
+        except Exception as error:
+            # Not swallowed: couldn't send, named by the error's type, and tried again next pass.
+            answer = SendAnswer(
+                Send.COULDNT_SEND, reason=f"the sender raised: {type(error).__name__}"
+            )
+        self._last = answer
+        return answer
+
+
+class SentOrOwed:
+    """`sender`, whose alert is given to the runner's `book` to try again when it isn't taken.
+    Each alert here is for something that happened once, such as a server error."""
+
+    def __init__(self, sender: SendsAlerts, book: AlertBook) -> None:
+        self._sender = sender
+        self._book = book
+
+    def send(self, alert: Alert) -> SendAnswer:
+        try:
+            answer = self._sender.send(alert)
+        except Exception:
+            # Not swallowed: raised on, once the alert is owed.
+            self._book.owe(alert)
+            raise
+        if answer.answer is not Send.SENT:
+            self._book.owe(alert)
+        return answer

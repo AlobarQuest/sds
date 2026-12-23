@@ -9,6 +9,7 @@ from sds.instance.runner_alerts import RunnerAlert
 from sds.intake.answers import Refusal, couldnt_check, refused, started
 from sds.intake.restart_lane import RestartReport
 from sds.record.member_entries import MemberName
+from tests.instance.run.conftest import named
 from tests.intake.npm.conftest import MEMBER as THE_MEMBER
 
 MEMBER = MemberName.of(THE_MEMBER)
@@ -23,7 +24,7 @@ class Fixed:
 
 
 def sent_for(wired, clock, hub, *reports):
-    Runner(replace(wired, reporters=(Fixed(*reports),)), clock).one_pass()
+    Runner(replace(wired, reporters=named(Fixed(*reports))), clock).one_pass()
     return [alert for alert in hub.sent if alert["title"] in {a.title for a in RunnerAlert}]
 
 
@@ -39,7 +40,7 @@ def test_restarts_past_their_limit_are_an_alert_naming_the_member(wired, clock, 
     assert MEMBER.name in alert["message"]
 
 
-def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_member(wired, clock, hub):
+def test_couldnt_check_and_a_refusal_are_alerts_and_neither_hides_the_other(wired, clock, hub):
     unsure, refusal = sent_for(
         wired,
         clock,
@@ -50,7 +51,7 @@ def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_member(wire
 
     assert unsure["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
     assert refusal["title"] == RunnerAlert.REPORT_REFUSED.title
-    assert unsure["key"] == refusal["key"]
+    assert unsure["key"] != refusal["key"]
     assert "zz-app" in unsure["message"]
 
 

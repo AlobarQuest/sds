@@ -97,6 +97,8 @@ CONNECTIONS: Final = Lane("a connection to the record", most=1, waits=True)
 # The seconds a connection opened for the loop is kept for it, from when it began to open. Opening
 # one can take as long as Bitwarden's longest read, 360 seconds.
 KEPT_FOR: Final = 600.0
+# The seconds a slow send's answer is kept for the next pass, which starts within an hour.
+KEPT_ANSWER_FOR: Final = 7200.0
 
 _HERE = threading.local()
 
@@ -339,14 +341,15 @@ class ReporterOffTheLoop[R]:
 class SenderOffTheLoop:
     """`sender`, each send run by `background`. A send not answered within the grace goes on, and
     one that finds the lane full is sent once a slot is free. Either is couldn't send, since its
-    answer isn't known. An alert raised again is always sent again, as a repeat by its key; when
-    that answer isn't known either, and alert-hub took the same alert since it was last raised, the
-    answer is that one, so a slow alert-hub is still known to have it."""
+    answer isn't known. The same alert asked for while it's still being sent isn't sent again; asked
+    for once alert-hub took it, or refused it as it's written, it's given that answer, once, and
+    isn't sent again either. That answer is dropped when another alert is asked for on the same key,
+    or after `KEPT_ANSWER_FOR`."""
 
     def __init__(self, sender: SendsAlerts, background: Background) -> None:
         self._sender = sender
         self._background = background
-        self._took: dict[Alert, SendAnswer] = {}
+        self._answered: dict[str, tuple[Alert, SendAnswer, float]] = {}
 
     def send(self, alert: Alert) -> SendAnswer:
         answers: list[SendAnswer] = []
@@ -354,8 +357,8 @@ class SenderOffTheLoop:
         def send() -> None:
             try:
                 answer = self._sender.send(alert)
-                if answer.answer is Send.SENT:
-                    self._took[alert] = answer
+                if answer.answer is not Send.COULDNT_SEND:
+                    self._answered[alert.key] = (alert, answer, time.monotonic())
                 answers.append(answer)
             except Exception as error:
                 # Not swallowed: couldn't send, naming the error's type, and logged here, since no
@@ -364,13 +367,17 @@ class SenderOffTheLoop:
                 LOG.error("an alert couldn't be sent", key=alert.key, reason=reason)
                 answers.append(SendAnswer(Send.COULDNT_SEND, reason=reason))
 
-        before = self._took.pop(alert, None)
+        # Asked in this order, since a send that ends has kept its answer first.
+        if self._background.under_way(alert):
+            return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+        answered, before, at = self._answered.pop(alert.key, (None, None, 0.0))
+        in_time = time.monotonic() - at <= KEPT_ANSWER_FOR
+        if answered == alert and before is not None and in_time:
+            return before
         self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
-            if before is not None:
-                return before
             return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
-        self._took.pop(alert, None)
+        self._answered.pop(alert.key, None)
         return answers[0]
 
 

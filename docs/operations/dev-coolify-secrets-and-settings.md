@@ -31,7 +31,8 @@ project, which it only reads).
 | `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container` at each rotation; the kit places the first. Not placed in the instance's |
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
-`clear` to let it act (rule 35). The landlord never places it: its name is one the place ask refuses.
+`clear` to let it act, or `stop` (rule 35). A missing file, or any other text, stops it too and is
+raised as an alert. The landlord never places it: its name is one the place ask refuses.
 
 ## The landlord's names for resources
 
@@ -106,6 +107,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `member_checks_read_pause` | `30` | Seconds each try of a read of the member's checks waits, at Verify and for a rollback, from 0 to 900; 3 of them must be below `verify_time_limit` and `watch_and_report_time_limit` |
 | `deploy_try_pause` | `30` | Seconds each try of a deploy ask after the first waits, at Release and for a rollback, from 0 to 600; 2 of them must be below `watch_and_report_time_limit`, and with 3 of `running_commit_read_pause` below `release_time_limit` |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
+| `alert_again_after` | unset | Seconds before the alert for a condition that's still open is sent again, from 60 to 86400; 21600, 6 hours, when it's unset |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |
 | `change_manager` | `"sds-testclient-change-manager"` | Both. Change Manager's audience at Alobar ID |

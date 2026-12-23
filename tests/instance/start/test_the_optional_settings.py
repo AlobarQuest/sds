@@ -1,12 +1,13 @@
-"""The two settings an instance starts without: each has its default when the file leaves it out,
+"""The three settings an instance starts without: each has its default when the file leaves it out,
 and a bad value of one that's there refuses the start, naming it (rule 20)."""
 
 import pytest
 
+from sds.instance.alert_book import ALERT_AGAIN_AFTER
 from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 
-DEFAULTS = {NPM_READ_EVERY: 6 * 60 * 60, SLOWER_READ_EVERY: 15 * 60}
+DEFAULTS = {ALERT_AGAIN_AFTER: 6 * 60 * 60, NPM_READ_EVERY: 6 * 60 * 60, SLOWER_READ_EVERY: 15 * 60}
 
 
 def by_name(setting):

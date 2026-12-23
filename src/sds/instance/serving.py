@@ -6,7 +6,8 @@ and the outside parts: health reads the record's database as the running part, t
 add to the record the runner adds to, and they check Change Manager's credential, the one object
 `Wired` holds, and the login tokens with the checkers the settings give, whose published keys are
 read through the instance's outbound guard. A server error's alert goes to alert-hub through the
-instance's own sender.
+instance's own sender, and one that isn't taken is tried again by the runner. Health shows whether
+the runner's alerts arrive.
 
 `together` runs the server on a thread and, once it's listening, the runner's loop on the calling
 thread until `ending` is set, which SIGTERM does, and gives 0 once both have stopped. The server is
@@ -33,6 +34,7 @@ from sds.identity_and_secrets.login_settings import (
     wardens_login_token_checker,
 )
 from sds.identity_and_secrets.private_hosts import Private
+from sds.instance.alert_book import SentOrOwed
 from sds.instance.alert_keys import ServerErrorAlerts
 from sds.instance.json_logs import server_log_config
 from sds.instance.settings import Settings
@@ -63,7 +65,7 @@ def instance_application(
     return web_application(
         commit,
         outside.engine,
-        outside.sender,
+        SentOrOwed(outside.sender, wired.sender),
         ServerErrorAlerts(wired.instance),
         checker=login_token_checker(settings, outside.outbound),
         wardens_checker=wardens_login_token_checker(settings, outside.outbound),
@@ -73,6 +75,7 @@ def instance_application(
         onboardings=outside.onboardings,
         clock=clock,
         limits=wired.orchestrator.limits,
+        alerts=wired.sender.path,
     )
 
 

@@ -4,7 +4,8 @@
 the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
 read, how often a read waiting past Watch and report's time limit is made, the pause before each try
 of Verify's member's checks read, the pause before each later try of Release's deploy ask, how long
-a held change waits before it's raised again, the six login settings, the Bitwarden adapter's six,
+a held change waits before it's raised again, how long before an open condition's alert is sent
+again, the six login settings, the Bitwarden adapter's six,
 Make's four launch settings, each stage's time limit, the reminder at Decide, the runner's eleven,
 house rule 4's four, house rule 5's three, house rule 2's two, how often the npm reporter reads, an
 exposed credential's four, and the fifteen that say where the record, alert-hub, the landlord, and
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import Final
 
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING, check_the_logins_differ
+from sds.instance.alert_book import ALERT_AGAIN_AFTER
 from sds.instance.declarations import Declarations
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.outside_settings import (
@@ -68,6 +70,7 @@ THE_INSTANCES_SETTINGS: Final = (
     MEMBER_CHECKS_PAUSE,
     DEPLOY_PAUSE,
     RAISE_HELD_AGAIN_AFTER,
+    ALERT_AGAIN_AFTER,
     *EVERY_LOGIN_SETTING,
     *BITWARDEN_SETTINGS,
     *LAUNCH_SETTINGS,

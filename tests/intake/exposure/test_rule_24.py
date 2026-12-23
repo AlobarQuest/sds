@@ -4,6 +4,8 @@ client marks it rotated; a credential SDS can rotate still goes to rotation work
 
 from datetime import timedelta
 
+import pytest
+
 from sds.intake.answers import Refusal, Taken
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.orchestrator.entries import SecretToRotate, WhyRotate
@@ -113,3 +115,17 @@ def test_rule_24_a_credential_sds_can_rotate_still_goes_to_rotation_work(record,
     [first] = record.entries(answer.work)
     assert type(first) is SecretToRotate
     assert not [entry for entry in record.kept if type(entry) is Exposed]
+
+
+def test_rule_24_it_says_it_looked_only_once_it_looked_at_every_notice(lane, record):
+    run = lane()
+    run.report(NOW)
+    assert run.looked == {None}
+
+    def cant_be_listed():
+        raise OSError("zz")
+
+    record.works = cant_be_listed
+    with pytest.raises(OSError):
+        run.report(NOW)
+    assert run.looked == set()

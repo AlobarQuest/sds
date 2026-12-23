@@ -20,7 +20,7 @@ from sds.orchestrator.entries import Replied
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
 from tests.instance.conftest import HELD_EVERY
-from tests.instance.run.conftest import CREDENTIAL, changed
+from tests.instance.run.conftest import CREDENTIAL, changed, named
 from tests.members_and_directives.backup.conftest import BackupFlow
 
 
@@ -61,7 +61,14 @@ def test_rule_35_only_the_text_clear_lets_the_instance_act(tmp_path, text):
 
 
 @pytest.mark.parametrize("text", [b"", b"Clear", b"clear\n\n", b" clear", b"stopped", b"\xff"])
-def test_rule_35_any_other_text_stops_all_acting(tmp_path, text):
+def test_rule_35_any_other_text_cant_be_read_and_stops_all_acting(tmp_path, text):
+    path = tmp_path / "stop"
+    path.write_bytes(text)
+    assert read_stop(StopFile(path), Stage.MAKE).switch is Switch.UNREADABLE
+
+
+@pytest.mark.parametrize("text", [b"stop", b"stop\n"])
+def test_rule_35_the_text_stop_is_the_wardens_stop(tmp_path, text):
     path = tmp_path / "stop"
     path.write_bytes(text)
     assert read_stop(StopFile(path), Stage.MAKE).switch is Switch.STOPPED
@@ -130,7 +137,7 @@ def test_rule_35_a_stop_during_a_backups_ask_holds_every_lane_by_the_next_pass_a
             wired,
             orchestrator=orchestrator,
             alarm=Alarm(orchestrator, wired.sender, WorkAlerts("instance-1"), HELD_EVERY),
-            reporters=(*wired.reporters, flow.lane),
+            reporters=(*wired.reporters, *named(flow.lane)),
             works=flow.record,
             stop=stop,
         ),

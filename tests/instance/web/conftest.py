@@ -28,6 +28,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
+from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import fingerprint_of
@@ -200,6 +201,7 @@ def path_inputs(checker, wardens_checker, credential, record, members, onboardin
         "onboardings": onboardings,
         "clock": clock,
         "limits": limits,
+        "alerts": lambda: Result("alerts", Answer.PASSED),
     }
 
 

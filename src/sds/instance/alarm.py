@@ -6,11 +6,12 @@ work came to the Warden, that it's stuck (D-127), that its change is held, rolle
 nothing rolled back (rule 36, D-154 addition 3), that it waits for the client's approval at Decide
 (rule 2), or that its proposal version expired there unanswered (rule 21). Each condition it finds
 is sent once, as a firing alert, through the caller's `SendsAlerts`. The key and the severity come
-from the caller, from the work and the condition, so a pass run again sends the same alerts, and
-alert-hub counts each as a repeat. Held work's key also takes the whole periods of the caller's
-period, the setting `RAISE_HELD_AGAIN_AFTER`, since its round's `Held`: within one period a pass
-sends the same alert, and after each period it's a new one, so held work is raised to the Warden
-again and never waits silently (rule 21).
+from the caller, from the work and the condition, so a pass run again gives the sender the same
+alerts. The instance's sender is a book of them (`sds.instance.alert_book`), which sends one that's
+still open again only after a set time, and alert-hub counts it as a repeat. Held work's key also
+takes the whole periods of the caller's period, the setting `RAISE_HELD_AGAIN_AFTER`, since its
+round's `Held`: within one period a pass sends the same alert, and after each period it's a new one,
+so held work is raised to the Warden again and never waits silently (rule 21).
 
 A launch Make left for the landlord's time limit (D-165) is raised from the record, not from the
 step: the work goes on, so the step that left it is soon not the latest. It's read from where the
@@ -77,7 +78,8 @@ class Answer(Enum):
 class WorkAnswer:
     """What one work came to in a pass, for one condition.
 
-    Alerted gives the condition and its key. Couldn't send gives the condition and a reason, and
+    Alerted, that alert-hub has the alert, now or from an earlier pass, gives the condition and its
+    key. Couldn't send gives the condition and a reason, and
     the key when the caller gave one. Couldn't check gives a reason. Nothing to raise gives neither.
     """
 

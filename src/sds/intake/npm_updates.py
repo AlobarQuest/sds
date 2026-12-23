@@ -34,7 +34,7 @@ contract, and the wiring joins the reader.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
@@ -96,7 +96,9 @@ class NpmReporter:
     `every` is the time between two reads of a member's dependencies.
     `stop` is the Warden's stop, asked at Intake before each dependency is read, before its
     advisories are read, and again before each fact is reported: anything but clear ends the
-    report, and admits no further fact (rule 35)."""
+    report, and admits no further fact (rule 35).
+    `looked` holds what the last run looked at whole: each member whose dependencies it read, and
+    None for the npm members' list."""
 
     dependencies: NpmDependencies
     registry: ReadsTheRegistry
@@ -105,17 +107,20 @@ class NpmReporter:
     members: Callable[[], object]
     stop: WardensStop
     every: timedelta
+    looked: set[MemberName | None] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[NpmReport, ...]:
         """One report for each newer release, each known vulnerability, and each read that
         couldn't check; none for a dependency at its latest release with no known vulnerability,
         nor for a member whose dependencies aren't due to be read."""
+        self.looked = set()
         try:
             npm_members = tuple(self.dependencies.npm_members())
             members = self.members()
         except Exception as error:
             # Not swallowed: couldn't check, naming the error's type. Its text can hold a secret.
             return (_couldnt(None, None, "the client's npm members couldn't be read", error),)
+        self.looked.add(None)
         reports: list[NpmReport] = []
         for member in npm_members:
             if not self._may_act():
@@ -145,8 +150,10 @@ class NpmReporter:
         reports = []
         for name, found in sorted(locked.items(), key=lambda pair: str(pair[0])):
             if not self._may_act():
-                break
+                return reports
             reports += self._dependency(member, name, found, members, now)
+        if self._may_act():
+            self.looked.add(member)
         return reports
 
     def _due(self, member: MemberName, now: datetime) -> bool:
