@@ -15,6 +15,11 @@ CLIENT = Client("client-a", "the instance's settings")
 MEMBER = MemberName(client="client-a", name="app-a")
 
 
+def never_deployed(member, app):
+    """Release hasn't deployed the member's app."""
+    return False
+
+
 class UnreadableRecord(InMemoryMemberRecord):
     """A record whose rows can't be read: each read raises, with a row's text in its message."""
 
@@ -52,7 +57,7 @@ def onboard(record):
 
 @pytest.fixture
 def reads(record):
-    return MembersOnTheRecord(record, record, CLIENT)
+    return MembersOnTheRecord(record, record, CLIENT, never_deployed)
 
 
 @pytest.fixture

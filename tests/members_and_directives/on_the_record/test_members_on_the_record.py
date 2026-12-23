@@ -13,6 +13,7 @@ from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS, WITHIN_
 from sds.members_and_directives.on_the_record import MembersOnTheRecord, MemberUnreadError
 from sds.members_and_directives.people import Member, Portfolio
 from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
     AddedBy,
     Missing,
     ReadyFor,
@@ -23,7 +24,12 @@ from sds.modules.github.repository import Repository
 from sds.record.member_parts import DirectiveSet, HowOnboarded, VersionLimitSet
 from sds.record.samples import CLIENT as A_PERSON_AT_THE_CLIENT
 from sds.record.samples import NOON, approval_of, onboarded
-from tests.members_and_directives.on_the_record.conftest import CLIENT, MEMBER, UnreadableRecord
+from tests.members_and_directives.on_the_record.conftest import (
+    CLIENT,
+    MEMBER,
+    UnreadableRecord,
+    never_deployed,
+)
 
 APP_A = Member(MEMBER.name, CLIENT)
 SECRET_TEXT = "made-up-row-text"
@@ -42,7 +48,7 @@ def a_limit(member=MEMBER, dependency="left-pad"):
 
 def unreadable(**lists):
     record = UnreadableRecord(**lists)
-    return MembersOnTheRecord(record, record, CLIENT)
+    return MembersOnTheRecord(record, record, CLIENT, never_deployed)
 
 
 # The client's members
@@ -242,6 +248,36 @@ def test_the_release_part_names_the_features_off(reads, onboard):
     assert type(part) is Deploys
     assert part.off == (ReadyFor.DEPLOY, ReadyFor.BACKUPS, ReadyFor.MIGRATIONS)
     assert part.not_deployed_yet is False
+
+
+def a_created_app(record):
+    """`MEMBER` is onboarded with an app onboarding creates, whose addresses nothing answers at."""
+    entry = onboarded(MEMBER)
+    proposed, approval = approval_of(entry)
+    addresses = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING)
+    proposed = replace(proposed, missing=((ReadyFor.DEPLOY, addresses),))
+    for each in (proposed, replace(approval, fingerprint=proposed.fingerprint), entry):
+        record.add(each)
+
+
+@pytest.mark.parametrize("deployed", [True, False])
+def test_a_created_app_isnt_deployed_yet_until_release_deploys_it(record, deployed):
+    a_created_app(record)
+    asked = []
+    reads = MembersOnTheRecord(record, record, CLIENT, lambda *app: asked.append(app) or deployed)
+    _, part = reads.release_part(MEMBER)
+    assert type(part) is Deploys and part.not_deployed_yet is not deployed
+    assert asked == [(MEMBER, "app-resource-1")]
+
+
+def test_works_that_cant_be_read_make_a_created_apps_release_part_unread(record):
+    def raises(member, app):
+        raise OSError(SECRET_TEXT)
+
+    a_created_app(record)
+    with pytest.raises(MemberUnreadError) as raised:
+        MembersOnTheRecord(record, record, CLIENT, raises).release_part(MEMBER)
+    assert SECRET_TEXT not in str(raised.value)
 
 
 def test_the_databases_name_those_not_ready(reads, record):

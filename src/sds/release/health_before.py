@@ -17,10 +17,9 @@ work waits at Release and is alerted past its limit (D-145). An app that doesn't
 Deploy is off, has no read.
 
 An app onboarding created answers nothing before its first deploy, which this read would hold back
-for good. So for one that wasn't deployed when its onboarding was approved
-(`footprint.Deploys.not_deployed_yet`), a read no try could check goes on to the write. Whether it
-was failing before is then couldn't check, so a failed health read after the release waits for the
-Warden (D-157 A).
+for good. So until Release has deployed such an app once (`footprint.Deploys.not_deployed_yet`), a
+read no try could check goes on to the write. Whether it was failing before is then couldn't check,
+so a failed health read after that release waits for the Warden (D-157 A).
 """
 
 from typing import Final

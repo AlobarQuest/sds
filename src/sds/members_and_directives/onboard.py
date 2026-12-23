@@ -63,9 +63,11 @@ from sds.members_and_directives.readiness import (
     database_item,
 )
 from sds.members_and_directives.readiness_checks import (
+    HEALTH_ITEM,
     NOT_DEPLOYED,
     NOT_YET,
     Readers,
+    https_item,
     readiness_of,
 )
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
@@ -245,14 +247,18 @@ def _nothing_to_propose(
     before = _answers(force.proposed, on)
     now = _answers(proposal, features_once_created(proposal))
     lacked = _lacks_from_outside(force.proposed)
+    answered = _answered_before(force.onboarded, lacked)
     unsure = [
         each.feature
         for each in found.features
-        if any(item.reason not in KNOWN_UNREAD for item in each.unread)
-        and (
-            each.feature in on
-            if run.changes_the_footprint
-            else _may_only_seem_changed(each, before.get(each.feature), lacked)
+        if (answered and any(item.reason == NOT_DEPLOYED for item in each.unread))
+        or (
+            any(item.reason not in KNOWN_UNREAD for item in each.unread)
+            and (
+                each.feature in on
+                if run.changes_the_footprint
+                else _may_only_seem_changed(each, before.get(each.feature), lacked)
+            )
         )
     ]
     if unsure:
@@ -273,6 +279,16 @@ def _answers(proposed: OnboardingProposed, on: tuple[ReadyFor, ...]) -> dict[Rea
 
 def _lacks_from_outside(proposed: OnboardingProposed) -> tuple[FeatureMissing, ...]:
     return tuple(each for each in proposed.missing if each[1].added_by is AddedBy.OUTSIDE_SDS)
+
+
+def _answered_before(onboarded: Onboarded, lacked: tuple[FeatureMissing, ...]) -> bool:
+    """Whether the onboarding in force lacks something only the app's own answers can say, so an app
+    that reports no running commit now is down, and not one that isn't deployed yet."""
+    at = onboarded.deploys
+    if at is None:
+        return False
+    said = {HEALTH_ITEM, https_item(at.running_commit_host), https_item(at.health_host)}
+    return any(item.what in said for _, item in lacked)
 
 
 def _may_only_seem_changed(

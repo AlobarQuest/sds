@@ -72,7 +72,7 @@ def test_a_deploy_the_landlord_refused_isnt_asked_again_once_deploy_is_off():
     deploying.retry(DEPLOY_CALL)
     while not deploying.release_lines():
         flow.step()
-    assert "nothing was deployed" in deploying.release_lines()[0].line
+    assert "SDS deployed nothing" in deploying.release_lines()[0].line
     assert len(deploying.landlord.placed) == 1
 
 

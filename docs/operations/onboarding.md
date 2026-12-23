@@ -31,8 +31,9 @@ while it's on in the onboarding in force, and a correction is how one is turned 
 | Migrations | A change that needs a database migrated is refused before the merge. Migrations is on only while Deploy is |
 | Backups | None of the member's databases is backed up |
 
-- **A refusal names the feature**, and the default branch hasn't moved. Turn the feature on with a
-  correction, or make the change without what needs it.
+- **A refusal names the feature**, and is given before the merge. Only a change merged before the feature was
+  turned off is refused after it: it's on the default branch, and nothing of the app's was changed. Turn the
+  feature on with a correction, or make the change without what needs it.
 - **Rollback is never off.** A release SDS deployed that fails its health check goes back, though Deploy
   was turned off since.
 - **A release that's under way finishes.** Turned off after a setting was set, a migration ran, or the deploy
@@ -50,6 +51,9 @@ Nothing answers at a new app's addresses until its first deploy, so its running 
 couldn't be checked, and what's missing lists the app's addresses. Those alone don't keep Deploy off: it's on
 once the client approves, and the first approved change deploys the app. Something else missing, such as a
 Dockerfile, does keep it off.
+
+The first deploy goes ahead though the app's health couldn't be read before it. From then on, a health read
+that couldn't be made holds a release back, as for any other app.
 
 An app created before this has Deploy off, as its client approved. Run `sds-onboard` with the same file: it
 proposes Deploy on.

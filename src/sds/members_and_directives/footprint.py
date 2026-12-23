@@ -58,7 +58,8 @@ class Deploys:
     `off` names the member's features that are off in the onboarding in force, which Release reads
     before it merges, sets, migrates, or deploys. A rollback never asks it (house rule 3).
     `not_deployed_yet` is whether the app onboarding created had nothing to read at its addresses
-    when that onboarding was approved, so a health read before its first deploy can't pass."""
+    when that onboarding was approved, and Release hasn't deployed it since, so a health read can't
+    pass yet."""
 
     member: Member
     app: str

@@ -163,7 +163,7 @@ NO_MEMBER: Final = "the work names no member"
 
 DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
 DEPLOY_IS_OFF: Final = (
-    "is on the default branch, and nothing was deployed, since Deploy is off for the member"
+    "is on the default branch, and SDS deployed nothing, since Deploy is off for the member"
 )
 MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"

@@ -17,7 +17,7 @@ def test_rule_6_with_deploy_off_release_merges_and_its_line_says_nothing_was_dep
     [line] = deploying.release_lines()
     assert (line.outcome, line.line) == (
         Outcome.DONE,
-        f"the candidate's commit {COMMIT} is on the default branch, and nothing was deployed, "
+        f"the candidate's commit {COMMIT} is on the default branch, and SDS deployed nothing, "
         "since Deploy is off for the member",
     )
     assert deploying.names() == [PUT]

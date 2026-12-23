@@ -17,10 +17,12 @@ from sds.members_and_directives.people import Client, Portfolio
 from sds.members_and_directives.readiness import ADDRESSES_ITEM, ReadyFor
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.health.answers import HealthAnswer
+from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.entries import Answer
 from sds.record.member_parts import HowOnboarded
 from sds.record.onboarding_approval import latest_proposed
 from sds.record.onboarding_in_force import in_force
+from tests.members_and_directives.on_the_record.conftest import never_deployed
 from tests.members_and_directives.onboarding.conftest import (
     ANOTHER_DATABASE,
     CHANGE_MANAGER,
@@ -35,12 +37,13 @@ from tests.members_and_directives.onboarding.conftest import (
     answer,
     deployed,
 )
-from tests.members_and_directives.readiness.conftest import couldnt
+from tests.members_and_directives.readiness.conftest import FakeApp, couldnt
 
 
 @pytest.fixture
 def reads(record):
-    return MembersOnTheRecord(record, record, Client(CLIENT, "the instance's settings"))
+    client = Client(CLIENT, "the instance's settings")
+    return MembersOnTheRecord(record, record, client, never_deployed)
 
 
 def names(reads):
@@ -209,6 +212,24 @@ def test_something_lacked_that_cant_be_read_now_isnt_taken_as_there(
     outcome = run()
     assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
     app.health = HealthAnswer(CheckAnswer.PASSED)
+    assert run().step is Step.PROPOSED
+
+
+def test_an_app_that_answered_before_and_is_down_now_isnt_taken_as_not_deployed_yet(
+    run, onboarded, record, app
+):
+    running = FakeApp().running_commit
+    deployed(app)
+    app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 500, not 200")
+    run()
+    answer(record)
+    assert run().step is Step.ONBOARDED
+    assert ReadyFor.DEPLOY not in features(record)
+    app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason="no answer")
+    outcome = run()
+    assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
+    assert run(WITH_ANOTHER_DATABASE).step is Step.COULDNT_CHECK
+    app.running_commit, app.health = running, HealthAnswer(CheckAnswer.PASSED)
     assert run().step is Step.PROPOSED
 
 

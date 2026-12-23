@@ -17,7 +17,7 @@ be read makes the list unread, never a shorter one. A reason names why by the er
 its text, which can hold what a row held.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from sds.instance.member_stations import MemberRepository
@@ -43,10 +43,19 @@ class MembersOnTheRecord:
     `ReadsMakeParts`, `ReadsDatabases`, `ReadsRepositories`, and `NpmDependencies.npm_members`, for
     one client."""
 
-    def __init__(self, record: MemberRecord, listed: MemberList, client: Client) -> None:
+    def __init__(
+        self,
+        record: MemberRecord,
+        listed: MemberList,
+        client: Client,
+        deployed: Callable[[MemberName, str], bool],
+    ) -> None:
+        """`deployed` says whether Release ever deployed the member's app, by the landlord's name
+        (`sds.release.deployed.deployed_before`)."""
         self._record = record
         self._listed_by = listed
         self._client = client
+        self._deployed = deployed
 
     def members(self) -> Portfolio | Unread:
         try:
@@ -76,8 +85,21 @@ class MembersOnTheRecord:
         found, force, _ = self._in_force(member)
         part = force.onboarded.release_part(found)
         if isinstance(part, Deploys):
-            part = replace(part, off=force.off, not_deployed_yet=force.not_deployed_yet)
+            part = replace(part, off=force.off, not_deployed_yet=self._not_deployed(member, force))
         return found, part
+
+    def _not_deployed(self, member: MemberName, force: InForce) -> bool:
+        """Whether nothing answered at the app's addresses when its onboarding was approved, and
+        Release hasn't deployed it since."""
+        at = force.onboarded.deploys
+        if at is None or not force.not_deployed_yet:
+            return False
+        try:
+            return not self._deployed(member, at.app)
+        except Exception as error:
+            # Not swallowed: raised as unread, by its type; its text can hold a row's.
+            why = _why(error)
+            raise MemberUnreadError(f"the member's works couldn't be read: {why}") from None
 
     def feature(self, member: MemberName, feature: ReadyFor) -> FeatureInForce:
         """Whether `feature` is on for the member, by the onboarding in force."""
