@@ -2,7 +2,8 @@
 # an application's Custom Docker Options, and the landlord's process reaches Docker over its socket,
 # so this file gives it the socket's group. The file holds no value: each comes from the service's
 # variables in Coolify, which the kit sets from the server's settings file. The optional settings stay
-# empty until backups or migrations are on. The commit it was built from is the image's own.
+# empty until backups or migrations are on, and one with a default stays empty for that default. The
+# commit it was built from is the image's own.
 # It has no public address: no domain, and Traefik is told to leave it out. It names no network, so
 # Coolify gives it one of its own, its way out; the kit joins it to each client's landlord network,
 # where that client's instance calls it by its container's name, `landlord-<this service's uuid>`.
@@ -65,6 +66,9 @@ services:
       SDS_LANDLORD_DISK_FREE_MIB: "${SDS_LANDLORD_DISK_FREE_MIB:?}"
       SDS_LANDLORD_HEARTBEAT_SECONDS: "${SDS_LANDLORD_HEARTBEAT_SECONDS:?}"
       SDS_LANDLORD_HEARTBEAT_FILE: "${SDS_LANDLORD_HEARTBEAT_FILE:?}"
+      SDS_LANDLORD_RELEASES_ADDRESS: "${SDS_LANDLORD_RELEASES_ADDRESS:-}"
+      SDS_LANDLORD_RELEASE_LIMIT_SECONDS: "${SDS_LANDLORD_RELEASE_LIMIT_SECONDS:-}"
+      SDS_LANDLORD_RELEASE_HEARTBEAT_FILE: "${SDS_LANDLORD_RELEASE_HEARTBEAT_FILE:-}"
       SDS_LANDLORD_R2_HOST: "${SDS_LANDLORD_R2_HOST:-}"
       SDS_LANDLORD_BACKUP_BUCKETS: "${SDS_LANDLORD_BACKUP_BUCKETS:-}"
       SDS_LANDLORD_MIGRATION_CPU_MILLICORES: "${SDS_LANDLORD_MIGRATION_CPU_MILLICORES:-}"

@@ -27,7 +27,7 @@ from sds.instance.outside import outside_parts
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS, read_the_instances_settings
 from sds.instance.wiring import wire
 from sds.intake.npm_settings import NPM_READ_EVERY
-from sds.landlord.settings import READERS, settings_from
+from sds.landlord.settings import READERS, WITH_DEFAULTS, settings_from
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 from tests.landlord.server_kit.conftest import EXAMPLE
@@ -113,7 +113,21 @@ def test_the_table_gives_each_setting_with_the_value_the_kit_gives(part):
 def test_the_table_gives_no_setting_the_code_doesnt_declare():
     declared = {s.name for s in (*THE_INSTANCES_SETTINGS, *CHANGE_MANAGER_SETTINGS)}
     declared |= {name for name, _ in READERS.values()}
+    declared |= {name for name, _, _ in WITH_DEFAULTS.values()}
     assert set(_table()) <= declared
+
+
+def test_the_landlords_optional_settings_in_the_example_are_its_defaults(changed_settings):
+    names = ("SDS_LANDLORD_RELEASES_ADDRESS", "SDS_LANDLORD_RELEASE_LIMIT_SECONDS")
+    path = changed_settings(*((f"# {name} = ", f"{name} = ") for name in names))
+    given = landlords_environment(read_settings(path))
+    assert all(given[name] and landlords_environment(SETTINGS)[name] == "" for name in names)
+    left_out = given | dict.fromkeys(names, "")
+    commit = {IMAGES_OWN: "0" * 40}
+    assert settings_from(given | commit) == settings_from(left_out | commit)
+    # A service made before these settings gives the landlord none of them.
+    before = {k: v for k, v in left_out.items() if "SDS_LANDLORD_RELEASE" not in k}
+    assert settings_from(before | commit) == settings_from(left_out | commit)
 
 
 def test_the_examples_optional_settings_are_read_when_theyre_given_and_are_the_defaults(

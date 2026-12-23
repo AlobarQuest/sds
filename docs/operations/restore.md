@@ -185,10 +185,11 @@ On the server, as root:
    ```
 
 4. **If the credential's file is gone,** place it again, since the next step needs it before the kit runs. The
-   clients' R2 credentials, the GitHub App's key, Coolify's token, and the heartbeat's address were on that volume
+   clients' R2 credentials, the GitHub App's key, Coolify's token, and the two heartbeats' addresses were on that volume
    too, and no copy holds them. Step 8 places each one that the settings file gives a Bitwarden ID for. Place any
    other client's credential the same way as this one, at the path the restored buckets file gives, and
-   [the heartbeat's address](server-run.md#the-landlords-health-and-heartbeat) by its own steps. Run this, paste `<access key id>:<secret access key>`, and press Enter:
+   [the landlord's heartbeat's address](server-run.md#the-landlords-health-and-heartbeat) and
+   [the running release's](releases.md#the-alert) by their own steps. Run this, paste `<access key id>:<secret access key>`, and press Enter:
 
    ```sh
    read -rs credential && printf %s "$credential" | docker run --rm -i --network none \

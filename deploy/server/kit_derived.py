@@ -30,8 +30,14 @@ from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.landlord.client_list import good_clients
-from sds.landlord.clients import ListError, read_list
-from sds.landlord.settings import DEFAULT_HEARTBEAT_FILE, OPTIONAL, SettingError, settings_from
+from sds.landlord.clients import ListError, instances_container, read_list
+from sds.landlord.settings import (
+    DEFAULT_HEARTBEAT_FILE,
+    OPTIONAL,
+    WITH_DEFAULTS,
+    SettingError,
+    settings_from,
+)
 from sds.landlord.settings import READERS as LANDLORDS
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 
@@ -82,7 +88,7 @@ class Names:
 
     @property
     def instance(self) -> str:
-        return f"{self.client}-instance"
+        return instances_container(self.client)
 
     @property
     def record(self) -> str:
@@ -138,6 +144,9 @@ def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
         "SDS_LANDLORD_LAUNCH_IMAGES": json.dumps([NPM_LAUNCH_IMAGE]),
         "SDS_LANDLORD_PROXY": server["proxy"],
         "SDS_LANDLORD_HEARTBEAT_FILE": DEFAULT_HEARTBEAT_FILE,
+        # The landlord's own default, where `kit_secrets` places it. A service made before this
+        # setting never shows a value, so one here would stop the kit there.
+        "SDS_LANDLORD_RELEASE_HEARTBEAT_FILE": "",
     }
 
 
@@ -158,6 +167,7 @@ def landlords_environment(settings: KitSettings) -> dict[str, str]:
     """The landlord's own settings, by their environment variables' names. An optional one left out
     is empty, which the landlord reads as unset."""
     optional = {name: "" for group in OPTIONAL for name, _ in group.values()}
+    optional |= {name: "" for name, _, _ in WITH_DEFAULTS.values()}
     return optional | dict(settings.landlord) | _derived_for_the_landlord(settings)
 
 
@@ -242,6 +252,7 @@ def _given_twice(settings: KitSettings) -> list[str]:
 
 def _landlords_problems(settings: KitSettings) -> list[str]:
     declared = {name for group in (LANDLORDS, *OPTIONAL) for name, _ in group.values()}
+    declared |= {name for name, _, _ in WITH_DEFAULTS.values()}
     problems = [
         f"{name}: nothing declares it" for name in settings.landlord if name not in declared
     ]

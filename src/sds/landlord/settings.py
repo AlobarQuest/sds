@@ -44,6 +44,15 @@ process's user alone (D-168's shape), read at each ask.
   number within the code's own range for it; its default when unset (`HEALTH_DEFAULTS`).
 - `SDS_LANDLORD_HEARTBEAT_FILE`: where the heartbeat's address is placed (`heartbeat`), which may
   hold no file; `DEFAULT_HEARTBEAT_FILE` when unset.
+- `SDS_LANDLORD_RELEASES_ADDRESS`: where the list of approved releases is read
+  (`approved_releases`), an https address of a file on one branch at GitHub's host for raw files;
+  this repository's own list on `main` when unset.
+- `SDS_LANDLORD_RELEASE_LIMIT_SECONDS`: how long a part may run another release than the approved
+  one before that's failed (`running_release`), a whole number within the code's own range; a day
+  when unset.
+- `SDS_LANDLORD_RELEASE_HEARTBEAT_FILE`: where that check's own heartbeat address is placed, which
+  may hold no file; `DEFAULT_RELEASE_HEARTBEAT_FILE` when unset. Each of these three has its default
+  when it's empty too, so a landlord whose service doesn't name it yet still starts.
 - `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS`: R2's S3 host for the account,
   `<account id>.r2.cloudflarestorage.com`, and the buckets file (`backup_settings`), set together
   or not at all. Unset, no database is backed up: the backup ask is couldn't check.
@@ -72,11 +81,14 @@ from pathlib import Path
 from typing import Final
 
 from sds.checks.json_object import list_from
+from sds.checks.release_list import RELEASE_LIST
 from sds.checks.word_list import COMMIT
+from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 from sds.identity_and_secrets.outbound import HOST
+from sds.landlord.approved_releases import RAW_HOST, ListAddress, list_address
 from sds.landlord.backup_settings import (
     DEFAULT_DUMP_BYTES,
     DEFAULT_DUMP_SECONDS,
@@ -95,6 +107,8 @@ APP_ID: Final = re.compile(r"[1-9][0-9]*")
 PORT: Final = re.compile(r"[1-9][0-9]{0,4}")
 LARGEST_PORT: Final = 65535
 DEFAULT_HEARTBEAT_FILE: Final = "/run/sds/heartbeat-address"
+DEFAULT_RELEASE_HEARTBEAT_FILE: Final = "/run/sds/release-heartbeat-address"
+DEFAULT_RELEASES_ADDRESS: Final = f"{HTTPS_SCHEME}{RAW_HOST}/AlobarQuest/sds/main/{RELEASE_LIST}"
 HEALTH_DEFAULTS: Final = {
     "SDS_LANDLORD_CHECK_SECONDS": "60",
     "SDS_LANDLORD_STALE_SECONDS": "300",
@@ -172,6 +186,9 @@ class Settings:
     disk_free_mib: int
     heartbeat_seconds: int
     heartbeat_file: Path
+    releases_address: ListAddress
+    release_limit_seconds: int
+    release_heartbeat_file: Path
     r2_host: str | None = None
     backup_buckets: Path | None = None
     migration_cpu_millicores: int | None = None
@@ -323,6 +340,22 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "heartbeat_seconds": ("SDS_LANDLORD_HEARTBEAT_SECONDS", _between(30, 300)),
     "heartbeat_file": ("SDS_LANDLORD_HEARTBEAT_FILE", _absolute),
 }
+# Each may be left out or empty, alone: it then has the default given last. The server kit gives an
+# empty one, which is also what a service made before the setting has.
+WITH_DEFAULTS: Final[dict[str, tuple[str, Callable[[str], object], str]]] = {
+    "releases_address": ("SDS_LANDLORD_RELEASES_ADDRESS", list_address, DEFAULT_RELEASES_ADDRESS),
+    # From an hour to a week.
+    "release_limit_seconds": (
+        "SDS_LANDLORD_RELEASE_LIMIT_SECONDS",
+        _between(3600, 604_800),
+        "86400",
+    ),
+    "release_heartbeat_file": (
+        "SDS_LANDLORD_RELEASE_HEARTBEAT_FILE",
+        _absolute,
+        DEFAULT_RELEASE_HEARTBEAT_FILE,
+    ),
+}
 # Each group is set together or not at all: unset, no database is backed up, and no migration is
 # run.
 OPTIONAL: Final[tuple[dict[str, tuple[str, Callable[[str], object]]], ...]] = (
@@ -359,8 +392,14 @@ DEFAULTS: Final = {
 
 def settings_from(environment: Mapping[str, str]) -> Settings:
     read, bad = {}, []
-    for field, (name, reader) in READERS.items():
-        value = reader(environment.get(name, DEFAULTS.get(name, "")))
+    given = [
+        (field, name, reader(environment.get(name, DEFAULTS.get(name, ""))))
+        for field, (name, reader) in READERS.items()
+    ] + [
+        (field, name, reader(environment.get(name) or default))
+        for field, (name, reader, default) in WITH_DEFAULTS.items()
+    ]
+    for field, name, value in given:
         if value is None:
             bad.append(name)
         read[field] = value

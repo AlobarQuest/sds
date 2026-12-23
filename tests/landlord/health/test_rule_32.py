@@ -7,6 +7,32 @@ from sds.landlord.settings import SettingError, settings_from
 from tests.landlord.test_settings import GOOD
 
 
+def test_rule_32_the_release_checks_settings_are_held_to_the_codes_own_and_empty_is_the_default():
+    limit, address = "SDS_LANDLORD_RELEASE_LIMIT_SECONDS", "SDS_LANDLORD_RELEASES_ADDRESS"
+    raw = "https://raw.githubusercontent.com/made-up/sds"
+    for name, good in ((limit, "3600"), (limit, "604800"), (address, f"{raw}/main/a/b.toml")):
+        settings_from(GOOD | {name: good})
+    assert settings_from(GOOD | {limit: "", address: ""}) == settings_from(GOOD)
+    bad = (
+        (limit, ("3599", "604801", "x")),
+        (
+            address,
+            (
+                f"{raw}/main",
+                f"{raw}/main/../b.toml",
+                f"{raw}/main/b.toml?token=x",
+                "http://raw.githubusercontent.com/made-up/sds/main/b.toml",
+                "https://releases.example.test/made-up/sds/main/b.toml",
+            ),
+        ),
+    )
+    for name, values in bad:
+        for value in values:
+            with pytest.raises(SettingError) as refused:
+                settings_from(GOOD | {name: value})
+            assert refused.value.settings == (name,)
+
+
 @pytest.mark.parametrize(
     ("name", "least", "most"),
     [

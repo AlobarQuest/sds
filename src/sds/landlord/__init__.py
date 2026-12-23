@@ -16,12 +16,13 @@ of each client's credential (`credentials`), its record of each launch and each 
 (`journal`, `created`), and, through its vendor adapters, the GitHub App's key (`github_app`), a
 member's code (`members_code`), Coolify's token (`coolify`), and each client's R2 credential and
 bucket (`backup_settings`, `r2`), each where it's placed, and Docker over its socket (`docker`). At
-each heartbeat it reads the address it's sent to, where that's placed (`heartbeat`). Its tools
-take: `issue_credential`, a client's name, the hashes file, and the path to write a new credential
-to; `change_list`, a new list on its standard input; `restore_state`, its own bucket, credential,
-and R2 host, a copy of its state by key, and the empty folder to restore it into; `restore`, a
-client's name, its record's backup by key, and the container and the empty database to restore it
-into.
+each heartbeat it reads the address it's sent to, where that's placed (`heartbeat`). It reads the
+list of approved releases from the public repository, with no credential (`approved_releases`). Its
+tools take: `issue_credential`, a client's name, the hashes file, and the path to write a new
+credential to; `change_list`, a new list on its standard input; `restore_state`, its own bucket,
+credential, and R2 host, a copy of its state by key, and the empty folder to restore it into;
+`restore`, a client's name, its record's backup by key, and the container and the empty database to
+restore it into.
 
 Gives out:
 For an ask, the contract's reply: a token for the one repository, started (202, the ask echoed), set
@@ -39,7 +40,8 @@ On its schedules (`schedule`), it removes each launch past its time limit (`reap
 firewall (`launch_network`), holds the proxy at its address on each client's networks
 (`proxy_networks`), reads Coolify's version until it's a tested one (`coolify_version`), asks
 whether Docker and Coolify reply (`health_checks`), copies its own state to a bucket of its own each
-night (`state_copy`), and sends a heartbeat of its health to the address placed for it
+night (`state_copy`), compares what runs with the approved release (`running_release`), and sends a
+heartbeat of its health, and one of that comparison, each to the address placed for it
 (`heartbeat`). Its tools: `change_list` puts a new list in place, whole, only
 when all of it is good, and names each problem; `issue_credential` writes a new credential to the
 file given, for the owner alone, and stores only its SHA-256, which rotates one client's credential

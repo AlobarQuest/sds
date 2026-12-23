@@ -1,7 +1,8 @@
 """A heartbeat to the self-hosted Healthchecks, whose alerts reach the Warden when the part that
 sends it can't raise one itself. The landlord and the instance each send one through this. At each
 beat: success when the health it's given passed, the failure signal when it failed, and nothing when
-it couldn't check, since silence alerts too.
+it couldn't check, since silence alerts too. A beat may have a body, text that holds no secret,
+which Healthchecks shows beside it.
 
 Its address is a secret, since whoever has it can send a false heartbeat. It's a placed file, read
 at each beat, whose whole text is the check's https ping address with no query or closing slash. The
@@ -20,7 +21,7 @@ from typing import Final, Protocol
 
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
-from sds.identity_and_secrets.outbound import HOST, NoAnswer, Outbound, get_permit_for
+from sds.identity_and_secrets.outbound import HOST, NoAnswer, Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import Read
 
@@ -31,6 +32,7 @@ FAILURE: Final = "/fail"
 TIMEOUT: Final = 10.0
 TAKEN: Final = b"OK"
 LARGEST_REPLY: Final = 1024
+TEXT: Final = {"Content-Type": "text/plain; charset=utf-8"}
 NOT_AN_ADDRESS: Final = "it isn't an https address of a host and a plain path"
 
 
@@ -78,19 +80,20 @@ class Heartbeat:
         found = self._address()
         return SetUp.SET_UP if isinstance(found, _Address) else found.set_up
 
-    def beat(self, health: Result) -> None:
-        """Sends what `health`, the sending part's whole health, calls for."""
+    def beat(self, health: Result, body: str = "") -> bool:
+        """Sends what `health`, the sending part's whole health, calls for, with `body` when it's
+        given; whether Healthchecks took it."""
         address = self._address()
         if not isinstance(address, _Address):
             self._say_once(address)
-            return
+            return False
         self._said = None
         if health.answer is Answer.COULDNT_CHECK:
             self._log("no heartbeat is sent: a check couldn't check", reason=health.reason)
-            return
+            return False
         if health.answer is Answer.FAILED:
             self._log("the heartbeat says a check failed", reason=health.reason)
-        self._send(address, FAILURE if health.answer is Answer.FAILED else "")
+        return self._send(address, FAILURE if health.answer is Answer.FAILED else "", body)
 
     def _say_once(self, found: _None) -> None:
         """Logs why no beat is sent, once until it changes."""
@@ -110,18 +113,19 @@ class Heartbeat:
             return _None(SetUp.COULDNT_CHECK, NOT_AN_ADDRESS)
         return _Address(given["host"], given["path"])
 
-    def _send(self, address: _Address, signal: str) -> None:
+    def _send(self, address: _Address, signal: str, body: str) -> bool:
         path = address.path + signal
+        method = "POST" if body else "GET"
         try:
             reply = self._outbound.send(
-                "GET",
+                method,
                 address.host,
                 path,
                 query=(),
-                headers=self._headers,
-                permit=get_permit_for(address.host, path),
+                headers={**self._headers, **(TEXT if body else {})},
+                permit=lambda *asked: asked == (method, address.host, path),
                 credential=None,
-                body=None,
+                body=body.encode() if body else None,
                 timeout=TIMEOUT,
                 largest_body=LARGEST_REPLY,
             )
@@ -129,6 +133,8 @@ class Heartbeat:
             # Not swallowed: logged, and the next beat sends again. A `NoAnswer` names an error's
             # type or a status, never the address.
             self._log("the heartbeat wasn't sent", reason=str(error))
-            return
+            return False
         if reply.status != 200 or reply.body.strip() != TAKEN:
             self._log("the heartbeat wasn't taken", status=reply.status)
+            return False
+        return True

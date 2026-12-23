@@ -27,6 +27,7 @@ from sds.instance.places import (
     LANDLORD_CREDENTIAL_FILE,
 )
 from sds.landlord.backup_settings import LANDLORD, STORAGE_CREDENTIAL
+from sds.landlord.settings import DEFAULT_RELEASE_HEARTBEAT_FILE
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
 from sds.modules.bitwarden.store import BitwardenStore
@@ -37,6 +38,7 @@ IN_THE_LANDLORDS_PROJECT: Final = (
     "github_app_key",
     "instance_token",
     "landlord_heartbeat_address",
+    "landlord_release_heartbeat_address",
     "instance_heartbeat_address",
     "landlord_credential",
 )
@@ -74,10 +76,14 @@ INSTANCES_HEARTBEAT: Final = PlacedSecret(
 def landlords(settings: KitSettings) -> list[PlacedSecret]:
     """Each file of the landlord's that the settings give an ID for."""
     heartbeat = PlacedSecret(HEARTBEAT_ADDRESS_FILE.name, ("landlord_heartbeat_address",), ADDRESS)
+    releases = PlacedSecret(
+        Path(DEFAULT_RELEASE_HEARTBEAT_FILE).name, ("landlord_release_heartbeat_address",), ADDRESS
+    )
     every = [
         PlacedSecret(GITHUB_APP_KEY, ("github_app_key",)),
         PlacedSecret(COOLIFY_TOKEN, ("coolify_token",)),
         heartbeat,
+        releases,
         *(
             PlacedSecret(credentials_file(whose, settings.name), _halves(whose), STORAGE_CREDENTIAL)
             for whose in (CLIENT, LANDLORD)

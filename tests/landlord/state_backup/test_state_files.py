@@ -9,6 +9,7 @@ import threading
 
 import pytest
 
+from sds.landlord.release_note import RELEASE_NOTE, Note, write_note
 from sds.landlord.replace_file import replace_file
 from sds.landlord.state_files import StateFailed
 from tests.landlord.backups.conftest import backup_body
@@ -32,6 +33,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     journal.write_restart("client-a", "made-up-ask", "a-web-app", started=True)
     asked = dict.fromkeys(("app", "resource", "command", "commit"), "made-up")
     journal.write_migration("client-a", "made-up-ask", asked, 0)
+    write_note(copying.folder / "state" / RELEASE_NOTE, Note(1, "0" * 40))
     # Which reads the list, and so keeps the last good one.
     assert copying.running.ask("/v1/backup", backup_body())[0] == 200
     held = copying.held()
@@ -40,6 +42,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         "hashes.json",
         "buckets.toml",
         "state/last-good-clients.toml",
+        "state/running-release.json",
         f"state/{LAUNCH}.json",
         "state/created/client-a.a-database.json",
         "state/created/client-b.b-database.json",

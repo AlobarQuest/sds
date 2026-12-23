@@ -1,0 +1,15 @@
+# The approved releases of SDS, oldest first: the last entry is the one every server should run. The
+# landlord reads this file from `main` and compares it with what runs (`docs/operations/releases.md`,
+# which also says how to add an entry). An entry is only ever added, at the end: `make check` refuses
+# a change to an earlier one.
+#
+# Each entry has this shape. Every value here is made up:
+#
+# [[release]]
+# commit = "0123456789abcdef0123456789abcdef01234567"
+# date = 2026-01-31
+#
+# [release.images]
+# sds-landlord = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+# sds-instance = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+# sds-change-manager = "sha256:3333333333333333333333333333333333333333333333333333333333333333"

@@ -76,13 +76,18 @@ def place(launches: Launches, client: Client, ask: dict[str, str]) -> Answer:
     if app is None or name in NEVER_PLACED:
         return refused(resource)
     docker = launches.docker
-    found = [each for each in docker.running_named(f"{app}-") if PREVIEW not in each.name]
-    if len(found) != 1:
-        raise VendorFailed(f"the app has {len(found)} running containers, not one")
-    container = found[0].name
+    container = apps_container(docker, app)
     # One container's places take turns, so a name placed once is checked and written as one.
     with launches.lock(f"place {container}"):
         return _place(docker, container, resource, name, ask[VALUE_KEY])
+
+
+def apps_container(docker: Docker, app: str) -> str:
+    """The name of the one running container of the Coolify application `app`, or `VendorFailed`."""
+    found = [each for each in docker.running_named(f"{app}-") if PREVIEW not in each.name]
+    if len(found) != 1:
+        raise VendorFailed(f"the app has {len(found)} running containers, not one")
+    return found[0].name
 
 
 def _place(docker: Docker, container: str, resource: str, name: str, value: str) -> Answer:

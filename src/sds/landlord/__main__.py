@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from sds.identity_and_secrets.https_sender import https_sender
@@ -16,6 +16,7 @@ from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.private_hosts import Private
 from sds.landlord import vendors
+from sds.landlord.approved_releases import ApprovedReleases
 from sds.landlord.asks import Landlord
 from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
@@ -35,6 +36,9 @@ from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
 from sds.landlord.r2 import R2
 from sds.landlord.readiness import readiness_of
 from sds.landlord.reaper import reap_every
+from sds.landlord.release_note import RELEASE_NOTE
+from sds.landlord.running_parts import running_parts
+from sds.landlord.running_release import CHECK_EVERY_S, RunningRelease
 from sds.landlord.schedule import every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import SettingError, Settings, settings_from
@@ -72,13 +76,14 @@ def schedules(
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
     the firewall's probe, the proxy's place on each client's networks, the read of Coolify's
-    version until it's a tested one, the asks of whether Docker and Coolify reply, the heartbeat,
-    and, when backups are set, the copy of its own state. Each has a thread of its own, so none
-    waits for a vendor another asks."""
+    version until it's a tested one, the asks of whether Docker and Coolify reply, the check of the
+    running release, the heartbeat, and, when backups are set, the copy of its own state. Each has a
+    thread of its own, so none waits for a vendor another asks."""
     launches, checks = landlord.launches, landlord.checks
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
     version = landlord.coolifys_version.look_on_schedule
+    release = landlord.running_release.check_on_schedule
     asks, beats = settings.check_seconds, settings.heartbeat_seconds
 
     def beat() -> None:
@@ -99,6 +104,7 @@ def schedules(
         partial(every, READ_EVERY_S, stop, "a read of Coolify's version failed", version),
         partial(every, asks, stop, "an ask of Docker failed", checks.docker.ask_on_schedule),
         partial(every, asks, stop, "an ask of Coolify failed", checks.coolify.ask_on_schedule),
+        partial(every, CHECK_EVERY_S, stop, "a check of the running release failed", release),
         partial(every, beats, stop, "a heartbeat failed", beat),
     )
 
@@ -133,8 +139,9 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
     )
     hosting = Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound)
     backups = _backups_from(settings, outbound)
+    clients = ClientList(settings.clients, settings.state, journal, settings.served_here)
     return Landlord(
-        clients=ClientList(settings.clients, settings.state, journal, settings.served_here),
+        clients=clients,
         hashes=settings.hashes,
         tokens=tokens,
         hosting=hosting,
@@ -149,6 +156,16 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             disk=partial(free_disk, settings.state, settings.disk_free_mib),
         ),
         heartbeat=Heartbeat(PlacedFile(settings.heartbeat_file), outbound),
+        running_release=RunningRelease(
+            ApprovedReleases(settings.releases_address, outbound),
+            partial(running_parts, docker, clients, journal),
+            settings.state / RELEASE_NOTE,
+            timedelta(seconds=settings.release_limit_seconds),
+            Heartbeat(
+                PlacedFile(settings.release_heartbeat_file), outbound, heartbeat="running release"
+            ),
+            launches.now,
+        ),
         backups=backups,
         migrations=settings.migrations,
         state_copies=None
@@ -168,7 +185,12 @@ def _backups_from(settings: Settings, outbound: Outbound) -> Backups | None:
 
 
 def _state_files(settings: Settings, backups: Backups) -> StateFiles:
-    placed = {settings.github_app_key, settings.coolify_token, settings.heartbeat_file}
+    placed = {
+        settings.github_app_key,
+        settings.coolify_token,
+        settings.heartbeat_file,
+        settings.release_heartbeat_file,
+    }
     return StateFiles(
         state=settings.state,
         clients=settings.clients,
