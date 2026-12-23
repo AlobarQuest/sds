@@ -1,5 +1,4 @@
 Outcome: done
-
 # The server kit lists each client's record, part 3 of 5
 
 ## What I built
@@ -16,7 +15,7 @@ Each fault was confirmed on `main` first, with failing tests: the kit's list lef
 
 ## Checks
 
-- `make check`: @@CHECK@@
+- `make check`: one whole run, `all checks: failed: tests`, with 22,481 of 22,482 tests passed and every other check passed. The one was `test_the_clean_tree_is_passed`, which runs `make check` again in a copy: there, a timing test this change doesn't touch (`test_a_lines_readers_take_time_that_grows_with_its_length`) was 39 times against a limit of 32. It had passed in the outer run, and passed five more times. The failed test, with its own whole `make check`, then passed on this change. CI's result is in the PR's description only.
 - Seven deliberate breaks, one for each main behaviour: each fails a test.
 - `/code-review`: 6 findings. Four fixed, one was the example file and one the run page, both below. It wasn't run again on the fixes. `code-standards risk`: `normal`.
 - The two scripts `--check` runs in the landlord's container were run here as real processes. Nothing ran against a real Coolify, Docker, or R2.
