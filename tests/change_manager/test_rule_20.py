@@ -10,7 +10,7 @@ import secrets
 
 import pytest
 
-from sds.change_manager.run import NOT_A_HOST_ALONE, main
+from sds.change_manager.run import main
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     INSTANCE_ADDRESS,
@@ -209,16 +209,27 @@ def test_rule_20_the_entry_point_refuses_a_setting_its_parts_refuse_naming_it(
     ]
 
 
-@pytest.mark.parametrize("path", ["/api", "/{marker}/"])
-def test_rule_20_an_instance_address_with_a_path_refuses_naming_it(
-    settings_file, commit_file, capsys, marker, path
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://{marker}.example.test",
+        "http://{marker}",
+        "{marker}.example.test",
+        "{marker}:8000",
+        "{marker}/works",
+        "10.240.251.3",
+    ],
+)
+def test_rule_20_an_instance_address_that_isnt_a_containers_name_refuses_naming_it(
+    settings_file, commit_file, capsys, marker, address
 ):
-    address = f"https://instance.example.test{path.format(marker=marker)}"
+    address = address.format(marker=marker)
     code, served, [logged] = started(
         settings_file(**{INSTANCE_ADDRESS.name: f'"{address}"'}), commit_file, capsys
     )
     assert (code, served) == (2, [])
-    assert logged["problems"] == [f"{INSTANCE_ADDRESS.name}: {NOT_A_HOST_ALONE}"]
+    [said] = logged["problems"]
+    assert said.startswith(f"{INSTANCE_ADDRESS.name}: it's outside what the code allows: ")
     assert marker not in json.dumps(logged)
 
 

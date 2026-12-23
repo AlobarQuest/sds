@@ -10,7 +10,7 @@ import pytest
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, permit_for
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH, deploy_permit_for
 from sds.identity_and_secrets.landlord_set import SET_PATH, set_permit_for
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 
 
 def test_rule_25_each_set_is_one_post_to_the_set_path_on_its_host(set_variable, landlord):
@@ -20,7 +20,7 @@ def test_rule_25_each_set_is_one_post_to_the_set_path_on_its_host(set_variable, 
         ("POST", HOST, SET_PATH),
         ("POST", HOST, SET_PATH),
     ]
-    assert all(sent.url == f"https://{HOST}{SET_PATH}" for sent in landlord.sent)
+    assert all(sent.url == f"{THE_LANDLORD.origin}{SET_PATH}" for sent in landlord.sent)
 
 
 def test_rule_25_each_ask_gives_the_guard_a_permit_for_its_own_path_alone(

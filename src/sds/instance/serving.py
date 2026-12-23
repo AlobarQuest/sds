@@ -31,6 +31,7 @@ from sds.identity_and_secrets.login_settings import (
     login_token_checker,
     wardens_login_token_checker,
 )
+from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.alert_keys import ServerErrorAlerts
 from sds.instance.json_logs import server_log_config
 from sds.instance.settings import Settings
@@ -39,7 +40,7 @@ from sds.instance.wiring import Outside, Wired
 
 LOG = structlog.get_logger(__name__)
 
-PORT: Final = 8000
+PORT: Final = Private.INSTANCE.port
 STOPPED_ALONE: Final = 1
 # The seconds a request may take to finish once the server is told to stop; then it's cut off, so
 # the process always exits.

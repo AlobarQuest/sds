@@ -1,5 +1,6 @@
-"""The landlord's server: the standard library's threading HTTP server, behind the shared proxy,
-which ends TLS. One request on each connection; nothing is ever redirected.
+"""The landlord's server: the standard library's threading HTTP server, over plain HTTP on the
+private network it shares with the instances (`private_hosts`). It has no public address. One
+request on each connection; nothing is ever redirected.
 
 - `GET /health`: `200` `{"status": "live"}`.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module

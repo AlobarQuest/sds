@@ -10,7 +10,7 @@ from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.propose.proposal_version import fingerprint
 from sds.record.samples import VERSION
-from tests.change_manager.conftest import INSTANCE, WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK
 
 STORED = {wire.TAKEN: Taken.STORED.value}
 
@@ -34,7 +34,7 @@ def test_the_answer_goes_to_the_answers_path_with_both_secrets(
 ):
     caller.answer(token, version, Choice.APPROVE)
     [(method, url, headers, _body)] = instance.sent
-    assert (method, url) == ("POST", f"https://{INSTANCE}{wire.ANSWERS}")
+    assert (method, url) == ("POST", f"{INSTANCE_URL}{wire.ANSWERS}")
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert headers[wire.CREDENTIAL_HEADER] == credential_text
     assert headers["Content-Type"] == "application/json"
@@ -91,7 +91,7 @@ def test_a_read_is_a_get_with_both_secrets_and_no_body(caller, instance, token, 
     )
     caller.read(token)
     [(method, url, headers, body)] = instance.sent
-    assert (method, url, body) == ("GET", f"https://{INSTANCE}{wire.RECORD}", None)
+    assert (method, url, body) == ("GET", f"{INSTANCE_URL}{wire.RECORD}", None)
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert headers[wire.CREDENTIAL_HEADER] == credential_text
 

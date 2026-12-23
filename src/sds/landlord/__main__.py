@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from sds.identity_and_secrets.https_sender import https_sender
 from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.private_hosts import Private
 from sds.landlord import vendors
 from sds.landlord.asks import Landlord
 from sds.landlord.backup_settings import Backups
@@ -28,8 +29,10 @@ from sds.landlord.reaper import reap_every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import SettingError, Settings, settings_from
 
-# Every address: the shared proxy reaches it over the container's network.
+# Every address: the instances reach it over the network it shares with them.
 ALL_ADDRESSES = "0.0.0.0"
+# The port the instances' outbound guard sends to.
+PORT = Private.LANDLORD.port
 # The landlord's folder for a dump while it's uploaded, in its state folder.
 DUMPS = "dumps"
 
@@ -43,8 +46,8 @@ def main(environment: Mapping[str, str]) -> int:
     landlord = landlord_from(settings, https_sender(), Docker(str(settings.docker_socket)))
     stop = threading.Event()
     threading.Thread(target=reap_every, args=(landlord.launches, stop), daemon=True).start()
-    server = landlord_server((ALL_ADDRESSES, settings.port), landlord, built_from=settings.commit)
-    log("started", port=settings.port, commit=settings.commit)
+    server = landlord_server((ALL_ADDRESSES, PORT), landlord, built_from=settings.commit)
+    log("started", port=PORT, commit=settings.commit)
     with server:
         server.serve_forever()
     stop.set()

@@ -4,6 +4,10 @@
 # file holds no value: each comes from the service's variables in Coolify, the landlord's own
 # by name (`landlord.environment.example.toml`) and `SDS_DOCKER_SOCKET_GID`, the socket's group on
 # the server (`stat -c %g /var/run/docker.sock`). R2's two settings stay empty until backups are on.
+# It has no public address: no domain, and Traefik is told to leave it out. Instances call it by its
+# container's name, `landlord-<this service's uuid>`, on `sds-landlord`, which `networks.sh` makes.
+# Coolify joins its proxy to each network a file marks `external: true` in so many words, so here
+# Compose reads that word from a default instead, and the proxy stays off the network.
 # `tests/landlord/dev_kit/test_landlord_compose.py` checks it against the landlord's reader.
 services:
   landlord:
@@ -11,13 +15,14 @@ services:
     restart: unless-stopped
     group_add:
       - "${SDS_DOCKER_SOCKET_GID:?}"
-    expose:
-      - "8080"
+    labels:
+      - traefik.enable=false
+    networks:
+      - sds-landlord
     volumes:
       - sds-landlord-state:/var/lib/sds-landlord
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      SDS_LANDLORD_PORT: "${SDS_LANDLORD_PORT:?}"
       SDS_LANDLORD_COMMIT: "${SDS_LANDLORD_COMMIT:?}"
       SDS_LANDLORD_CLIENTS: "${SDS_LANDLORD_CLIENTS:?}"
       SDS_LANDLORD_CREDENTIAL_HASHES: "${SDS_LANDLORD_CREDENTIAL_HASHES:?}"
@@ -48,3 +53,6 @@ services:
       SDS_LANDLORD_MIGRATION_SECONDS: "${SDS_LANDLORD_MIGRATION_SECONDS:-}"
 volumes:
   sds-landlord-state:
+networks:
+  sds-landlord:
+    external: "${SDS_NETWORK_IS_EXTERNAL:-true}"

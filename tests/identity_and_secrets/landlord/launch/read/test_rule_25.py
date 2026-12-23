@@ -24,7 +24,7 @@ from sds.identity_and_secrets.landlord_launch_run import (
     run_permit_for,
 )
 from sds.identity_and_secrets.landlord_set import SET_PATH, set_permit_for
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH
 
 OTHER_PATHS = [
@@ -64,7 +64,7 @@ def test_rule_25_a_read_is_one_post_to_its_own_path_naming_the_launch(read, land
     sent = len(landlord.sent)
     read()
     [asked] = landlord.sent[sent:]
-    assert (asked.method, asked.url) == ("POST", f"https://{HOST}{READ_PATH}")
+    assert (asked.method, asked.url) == ("POST", f"{THE_LANDLORD.origin}{READ_PATH}")
     assert asked.json == {"launch": LAUNCH}
 
 

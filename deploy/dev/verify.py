@@ -1,5 +1,6 @@
-"""The dev run's read-only check: asks each service for its running commit and its health, and
-answers passed, failed, or couldn't check (build quality 2). Run from the root of this repository:
+"""The dev run's read-only check: asks each service with a public address for its running commit
+and its health, and answers passed, failed, or couldn't check (build quality 2). Run from the root
+of this repository:
 
     .venv/bin/python deploy/dev/verify.py <services file>
 

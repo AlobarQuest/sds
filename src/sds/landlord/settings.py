@@ -2,7 +2,6 @@
 one is; none holds a secret. The GitHub App's key and Coolify's token are files placed for the
 process's user alone (D-168's shape), read at each ask.
 
-- `SDS_LANDLORD_PORT`: the port it listens on, behind the shared proxy; `DEFAULT_PORT` when unset.
 - `SDS_LANDLORD_COMMIT`: the commit it was built from, 40 lowercase hex, a build argument.
 - `SDS_LANDLORD_CLIENTS`: its list of each client's resources (`clients`).
 - `SDS_LANDLORD_CREDENTIAL_HASHES`: each client's credential hash (`credentials`).
@@ -17,9 +16,8 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_SERVER_ADDRESS`: the server's own IPv4 address, which the firewall's probe tries.
 - `SDS_LANDLORD_PROBE_PORT`: a port at that address that answers when the firewall lets it.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
-- `SDS_LANDLORD_CLIENT_NAMES`: the names a client's containers call through the proxy, the
-  landlord's and each client's by the network its hosts are on, one JSON object, each name given
-  once (`client_names`).
+- `SDS_LANDLORD_CLIENT_NAMES`: each client's public names, its Change Manager's and its members'
+  apps', one JSON object, each name given once (`client_names`).
 - `SDS_LANDLORD_PROXY`: the shared proxy's container, whose address on a client's network the
   names resolve to; `DEFAULT_PROXY`, Coolify's own name for it, when unset.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
@@ -75,7 +73,6 @@ from sds.landlord.docker import MIB
 from sds.landlord.launch_network import SUBNET_PREFIX
 from sds.landlord.launches import DEFAULT_READ_CAPS, MOST_READ_CAPS, ReadCaps
 
-DEFAULT_PORT: Final = 8080
 DEFAULT_PROXY: Final = "coolify-proxy"
 APP_ID: Final = re.compile(r"[1-9][0-9]*")
 PORT: Final = re.compile(r"[1-9][0-9]{0,4}")
@@ -116,7 +113,6 @@ class SettingError(Exception):
 
 @dataclass(frozen=True)
 class Settings:
-    port: int
     commit: str
     clients: Path
     hashes: Path
@@ -220,7 +216,6 @@ def _at_most(most: int) -> Callable[[str], int | None]:
 
 
 READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
-    "port": ("SDS_LANDLORD_PORT", _port),
     "commit": ("SDS_LANDLORD_COMMIT", _matching(COMMIT)),
     "clients": ("SDS_LANDLORD_CLIENTS", _absolute),
     "hashes": ("SDS_LANDLORD_CREDENTIAL_HASHES", _absolute),
@@ -265,7 +260,6 @@ OPTIONAL: Final[tuple[dict[str, tuple[str, Callable[[str], object]]], ...]] = (
     },
 )
 DEFAULTS: Final = {
-    "SDS_LANDLORD_PORT": str(DEFAULT_PORT),
     "SDS_LANDLORD_PROXY": DEFAULT_PROXY,
     "SDS_LANDLORD_LOGS_LINES": str(DEFAULT_LOGS_CAPS.most_lines),
     "SDS_LANDLORD_LOGS_BYTES": str(DEFAULT_LOGS_CAPS.most_bytes),

@@ -52,7 +52,6 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 
 | Setting | Dev value | What it says |
 |---|---|---|
-| `SDS_LANDLORD_PORT` | `"8080"` | The port it listens on, behind the proxy |
 | `SDS_LANDLORD_COMMIT` | `"0000000000000000000000000000000000000000"` | The commit its image was built from: step S8 gives it |
 | `SDS_LANDLORD_CLIENTS` | `"/var/lib/sds-landlord/clients.toml"` | Its list of each client's resources, on its state volume |
 | `SDS_LANDLORD_CREDENTIAL_HASHES` | `"/var/lib/sds-landlord/hashes.json"` | Each client's credential hash, on its state volume |
@@ -66,7 +65,7 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
-| `SDS_LANDLORD_CLIENT_NAMES` | `'{"landlord": "landlord.dev.example.test", "clients": {"devtest": {"instance": ["instance.dev.example.test", "change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}}'` | The names a client's containers call through the proxy: the landlord's, and each client's by the network its hosts are on, each given once. A Change Manager gets the landlord's and its client's names; a member's app gets its client's apps' names alone (gap 8, rule 19) |
+| `SDS_LANDLORD_CLIENT_NAMES` | `'{"devtest": {"change_manager": ["change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (gap 8, rule 19). The instance and the landlord have no public name, so neither is here |
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
@@ -154,7 +153,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `alert_hub_host` | `"alert-hub.example.test"` | alert-hub's host: step W3 gives it |
 | `alert_hub_token_secret` | `"00000000-0000-4000-8000-000000000006"` | `devtest-alert-hub-token`'s ID: step W3 gives it |
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
-| `landlord_host` | `"landlord.dev.example.test"` | The landlord's host through the proxy: step S8 gives it |
+| `landlord_host` | `"landlord-placeholderserviceuuid01"` | The landlord's container, by its name on `sds-landlord`, the network it shares with the instances; called over HTTP at port 8080: step S8 gives it |
 | `change_manager_container` | `"devtest-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
 | `change_manager_host` | `"change-manager.dev.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
 
@@ -168,4 +167,4 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `change_manager_address` | `"https://change-manager.dev.example.test/signed-in"` | Its sign-in callback, where Alobar ID sends the person back; its path is none of Change Manager's own: step S12 gives the host |
 | `login_service_authorization` | `"https://id.example.test/authorize"` | Where Alobar ID signs a person in: step W5 gives it |
 | `login_service_token` | `"https://id.example.test/api/oidc/token"` | Where Alobar ID exchanges the one-use code: step W5 gives it |
-| `instance_address` | `"https://instance.dev.example.test"` | The instance's host alone, through the proxy (gap 2) |
+| `instance_address` | `"devtest-instance"` | The instance's container, by its name on `sds-devtest-instance`; called over HTTP at port 8000: step S12 fixes it |

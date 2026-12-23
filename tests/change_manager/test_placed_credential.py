@@ -12,13 +12,12 @@ import secrets
 import pytest
 
 from sds.change_manager.caller import Acceptance, Caller, Choice
-from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedFile
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
 from sds.intake.answers import Taken
-from tests.change_manager.conftest import INSTANCE, AnswersAfterReading
+from tests.change_manager.conftest import INSTANCE, AnswersAfterReading, to_the_instance
 
 FAILED_READS = [
     (CredentialAnswer(Read.NOT_THERE), None, " isn't there"),
@@ -55,7 +54,7 @@ def test_a_credential_in_a_placed_file_is_sent(instance, token, read_body, crede
     path = tmp_path / "change-manager-credential"
     path.write_text(credential.reveal())
     path.chmod(0o400)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), PlacedFile(path))
+    caller = Caller(INSTANCE, to_the_instance(instance), PlacedFile(path))
     instance.replies(200, read_body)
     assert caller.read(token).taken is Taken.STORED
     assert sent_credentials(instance) == [credential.reveal()]
@@ -64,7 +63,7 @@ def test_a_credential_in_a_placed_file_is_sent(instance, token, read_body, crede
 def test_the_credential_is_read_once_at_each_call_never_when_built(
     answering, placed, token, read_body
 ):
-    caller = Caller(INSTANCE, Outbound(answering, sleep=lambda seconds: None), placed)
+    caller = Caller(INSTANCE, to_the_instance(answering), placed)
     assert placed.reads == 0
     answering.replies(200, read_body)
     read = caller.read(token)
@@ -91,7 +90,7 @@ def test_a_credential_rotated_in_place_is_sent_at_the_next_call(
 def test_a_failed_read_of_the_credential_couldnt_check_and_sends_nothing(
     answering, placed, token, read_body, credential, answer, raises, named
 ):
-    caller = Caller(INSTANCE, Outbound(answering, sleep=lambda seconds: None), placed)
+    caller = Caller(INSTANCE, to_the_instance(answering), placed)
     answering.replies(200, read_body)
     work = caller.read(token).works[0]
     [version] = work.versions

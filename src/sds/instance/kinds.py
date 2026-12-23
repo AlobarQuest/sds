@@ -1,16 +1,16 @@
 """The kinds of setting an area can declare. Each says how a value narrows what the code allows.
 
 No kind holds free text, and none is a secret's home: `SecretName` names a secret, and its value
-comes from the store. Three kinds hold text of a form the code fixes: `HttpsAddress`, one https
-address; `BoundedName`, one name of a few listed characters, such as a login a login service
-gives; and `BitwardenId`, one UUID in lowercase hex, the form of every ID Bitwarden gives. What
-they're declared for is a host, a path, or an identifier, which the model calls settings, not
-secrets; a login service shows each of the first two to anyone, in what it publishes or in every
-token it signs, and a Bitwarden ID names where a secret is kept, never its value. Each refuses a
-value with one of the secret shapes in `sds.checks.secret_shapes`: `BitwardenId` by its form
-alone, since every shape needs a character a UUID in lowercase hex doesn't hold. No refusal
-repeats a value. A secret with no listed shape, such as random letters and digits, can't be told
-from a name by its form, and fits a `BoundedName`.
+comes from the store. Four kinds hold text of a form the code fixes: `HttpsAddress`, one https
+address; `PrivateName`, the container's name of a host with no public address; `BoundedName`, one
+name of a few listed characters, such as a login a login service gives; and `BitwardenId`, one UUID
+in lowercase hex, the form of every ID Bitwarden gives. What they're declared for is a host, a
+path, or an identifier, which the model calls settings, not secrets; a login service shows each of
+the first two to anyone, in what it publishes or in every token it signs, and a Bitwarden ID names
+where a secret is kept, never its value. Each refuses a value with one of the secret shapes in
+`sds.checks.secret_shapes`: `BitwardenId` by its form alone, since every shape needs a character a
+UUID in lowercase hex doesn't hold. No refusal repeats a value. A secret with no listed shape, such
+as random letters and digits, can't be told from a name by its form, and fits a `BoundedName`.
 """
 
 import re
@@ -27,6 +27,7 @@ from sds.identity_and_secrets.address_characters import (
     holds_only_address_characters,
     starts_with_https_scheme,
 )
+from sds.identity_and_secrets.private_hosts import is_a_private_name
 from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.instance.setting_names import is_a_name
 
@@ -257,6 +258,30 @@ def host_and_path(address: str) -> tuple[str, str]:
     return host, slash + path
 
 
+@dataclass(frozen=True, kw_only=True)
+class PrivateName(Setting[str]):
+    """The container's name of one of the two private hosts (`private_hosts`), which is called over
+    plain HTTP. The code fixes its port, and no public name or address fits."""
+
+    def _declaration_problem(self) -> None:
+        return None
+
+    def typed(self, value: object) -> str:
+        if type(value) is not str:
+            raise WrongTypeError("it isn't a container's name as text")
+        return value
+
+    def allows(self, value: str) -> bool:
+        return is_a_private_name(value) and not kinds_in(value)
+
+    @property
+    def limit(self) -> str:
+        return (
+            "a container's name: from 1 to 63 lowercase letters, digits, and hyphens, starting with"
+            " a letter and not ending with a hyphen, with no dot, port, scheme, or secret's shape"
+        )
+
+
 # The longest name a setting can hold. A login service the instance uses, Alobar ID (Authentik),
 # gives a client ID of up to 255 characters, and an email of up to 254.
 LONGEST_NAME: Final = 255
@@ -403,6 +428,7 @@ KINDS = (
     Switch,
     SecretName,
     HttpsAddress,
+    PrivateName,
     BoundedName,
     Names,
     NumbersByName,

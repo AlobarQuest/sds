@@ -9,10 +9,9 @@ import pytest
 
 from sds.change_manager.caller import Caller
 from sds.change_manager.sign_in_routes import STATE_COOKIE
-from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Taken
-from tests.change_manager.conftest import CALLBACK_PATH, INSTANCE, MadeUpInstance
+from tests.change_manager.conftest import CALLBACK_PATH, INSTANCE, MadeUpInstance, to_the_instance
 from tests.change_manager.wardens_view.conftest import wardens_id_token
 from tests.identity_and_secrets.placed_file.conftest import source_of
 
@@ -50,7 +49,7 @@ def test_rule_30_a_wardens_read_reply_not_in_its_form_couldnt_check(
 ):
     instance = MadeUpInstance()
     instance.replies(200, body)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda _s: None), source_of(credential))
+    caller = Caller(INSTANCE, to_the_instance(instance), source_of(credential))
     read = caller.wardens_read(wardens_token)
     assert read.taken is Taken.COULDNT_CHECK
     assert read.works == ()

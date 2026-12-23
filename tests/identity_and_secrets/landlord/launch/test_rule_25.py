@@ -20,7 +20,7 @@ from sds.identity_and_secrets.landlord_launch import (
 )
 from sds.identity_and_secrets.landlord_set import SET_PATH, set_permit_for
 from sds.identity_and_secrets.launch_call import remove_ask
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH
 
 OTHER_PATHS = [GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH]
@@ -47,8 +47,8 @@ def test_rule_25_each_ask_is_one_post_to_its_own_path_on_its_host(start, remove,
         ("POST", HOST, REMOVE_PATH),
     ]
     assert [sent.url for sent in landlord.sent] == [
-        f"https://{HOST}{START_PATH}",
-        f"https://{HOST}{REMOVE_PATH}",
+        f"{THE_LANDLORD.origin}{START_PATH}",
+        f"{THE_LANDLORD.origin}{REMOVE_PATH}",
     ]
 
 

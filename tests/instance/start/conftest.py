@@ -152,7 +152,7 @@ def values():
         ALERT_HUB_HOST.name: '"alerts.example.test"',
         ALERT_HUB_TOKEN_SECRET.name: f'"{uuid.uuid4()}"',
         CHANGE_MANAGER_CREDENTIAL_SECRET.name: f'"{uuid.uuid4()}"',
-        LANDLORD_HOST.name: '"landlord.example.test"',
+        LANDLORD_HOST.name: '"landlord-a1"',
         CHANGE_MANAGER_CONTAINER.name: '"change-manager-a"',
         CHANGE_MANAGER_HOST.name: '"change-manager.example.test"',
         # Above every wait the wait's own range allows, which must be below it.

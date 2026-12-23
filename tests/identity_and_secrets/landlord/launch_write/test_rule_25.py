@@ -25,7 +25,7 @@ from sds.identity_and_secrets.landlord_launch_run import (
 )
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH, write_permit_for
 from sds.identity_and_secrets.landlord_set import SET_PATH, set_permit_for
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH
 from tests.identity_and_secrets.landlord.launch_write.conftest import EVERY_KIND, STEP
 
@@ -67,7 +67,7 @@ def test_rule_25_a_write_is_one_post_to_its_own_path_naming_what_it_writes(write
     sent = len(landlord.sent)
     write()
     [asked] = landlord.sent[sent:]
-    assert (asked.method, asked.url) == ("POST", f"https://{HOST}{WRITE_PATH}")
+    assert (asked.method, asked.url) == ("POST", f"{THE_LANDLORD.origin}{WRITE_PATH}")
     assert (asked.json["launch"], asked.json["step"]) == (LAUNCH, STEP)
     assert [each["path"] for each in asked.json["files"]] == [each.path for each in EVERY_KIND]
 

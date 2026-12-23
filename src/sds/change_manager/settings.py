@@ -8,9 +8,10 @@ service's addresses for a sign-in: where the browser is sent to sign in, and whe
 it gives back is exchanged for the person's signed login token. Whether those two are on the login
 service's host, with a plain path, is for the sign-in's parts to say when they're built from these
 settings (`sds.change_manager.sign_in_parts`). The eighth is the client's instance, which Change
-Manager calls; its entry point (`run`) refuses one with a path. Neither login is one of them: the
-instance checks a token's subject (rule 31), and Change Manager holds no second copy of it. No
-setting names a client secret: Change Manager holds nothing but sessions.
+Manager calls by its container's name on the client's instance network, since the instance has no
+public address (D-155). Neither login is one of them: the instance checks a token's subject (rule
+31), and Change Manager holds no second copy of it. No setting names a client secret: Change
+Manager holds nothing but sessions.
 
 They're read through the instance's own reader, so a missing, repeated, undeclared, unparsed, or
 out-of-limit setting refuses in the same way, naming the setting and never its value.
@@ -26,7 +27,7 @@ from sds.identity_and_secrets.login_settings import (
     WARDENS_VIEW,
 )
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import HttpsAddress
+from sds.instance.kinds import HttpsAddress, PrivateName
 from sds.instance.settings import Settings, read_settings
 
 CHANGE_MANAGER_ADDRESS: Final = HttpsAddress(
@@ -47,11 +48,11 @@ LOGIN_SERVICE_TOKEN: Final = HttpsAddress(
         " login token."
     ),
 )
-INSTANCE_ADDRESS: Final = HttpsAddress(
+INSTANCE_ADDRESS: Final = PrivateName(
     name="instance_address",
     meaning=(
-        "The address of the client's instance, its host alone: Change Manager reads the record and"
-        " adds the client's answers there."
+        "The container's name of the client's instance, on the network Change Manager shares with"
+        " it: Change Manager reads the record and adds the client's answers there."
     ),
 )
 CHANGE_MANAGER_SETTINGS: Final = (

@@ -37,7 +37,7 @@ from sds.orchestrator.place import where_it_stands
 from sds.propose.proposal_version import PARTS, encoding_of
 from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownWork, Unreadable
-from tests.change_manager.conftest import WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK
 from tests.orchestrator.second_close.conftest import Ending
 
 LIFETIME = 600
@@ -149,7 +149,7 @@ def test_signed_in_home_lists_the_clients_works_each_linked_to_its_page(
     assert page.links == [work_path(WORK), work_path("made-up-work-2")]
     assert [form["action"] for form in page.forms] == [SIGN_OUT_PATH]
     [(method, url, headers, _body)] = instance.sent
-    assert (method, url) == ("GET", f"https://instance.example.test{wire.RECORD}")
+    assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.RECORD}")
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert_page_headers(response)
 

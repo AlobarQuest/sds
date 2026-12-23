@@ -1,21 +1,22 @@
 """The landlord.
 
 Takes in:
-An instance's ask, over HTTP behind the shared proxy, which ends TLS: `POST` to one of the asks'
-paths with the instance's landlord credential as a bearer token and a JSON body of the ask's
-contract, as the instance's landlord caller states it (`sds.identity_and_secrets.landlord*`): a
-short-lived GitHub token for one repository, a deploy of one app at one commit, a set of one
-variable on one app, a secret value to place in one app's container, one of the six launch asks
-(start, write, run, close its network, read out, and remove), one of the three onboarding asks
-(create a member's app, its database, or the client's Change Manager, `create_asks`), a restart or
-a read of logs (`hosting_asks`), or a backup of one of the client's databases (`backups`). Its
-settings (`settings`) come from its environment at start. At each ask it reads its list of each
-client's resources and share (`clients`), the SHA-256 of each client's credential (`credentials`),
-its record of each launch and each resource it created (`journal`, `created`), and, through its
-vendor adapters, the GitHub App's key (`github_app`), a member's code (`members_code`), Coolify's
-token (`coolify`), and each client's R2 credential and bucket (`backup_settings`, `r2`), each where
-it's placed, and Docker over its socket (`docker`). Its tool (`issue_credential`) takes a client's
-name, the hashes file, and the path to write a new credential to.
+An instance's ask, over HTTP on the private network it shares with the landlord, which has no
+public address (`sds.identity_and_secrets.private_hosts`): `POST` to one of the asks' paths with
+the instance's landlord credential as a bearer token and a JSON body of the ask's contract, as the
+instance's landlord caller states it (`sds.identity_and_secrets.landlord*`): a short-lived GitHub
+token for one repository, a deploy of one app at one commit, a set of one variable on one app, a
+secret value to place in one app's container, one of the six launch asks (start, write, run, close
+its network, read out, and remove), one of the three onboarding asks (create a member's app, its
+database, or the client's Change Manager, `create_asks`), a restart or a read of logs
+(`hosting_asks`), or a backup of one of the client's databases (`backups`). Its settings
+(`settings`) come from its environment at start. At each ask it reads its list of each client's
+resources and share (`clients`), the SHA-256 of each client's credential (`credentials`), its
+record of each launch and each resource it created (`journal`, `created`), and, through its vendor
+adapters, the GitHub App's key (`github_app`), a member's code (`members_code`), Coolify's token
+(`coolify`), and each client's R2 credential and bucket (`backup_settings`, `r2`), each where it's
+placed, and Docker over its socket (`docker`). Its tool (`issue_credential`) takes a client's name,
+the hashes file, and the path to write a new credential to.
 
 Gives out:
 For an ask, the contract's reply: a token for the one repository, started (202, the ask echoed),

@@ -28,11 +28,12 @@ exit 2
 """
 
 # Networks are files in $FAKE/networks holding their subnet; a joined container is a line in
-# $FAKE/joined/<network>.
+# $FAKE/joined/<network>, and a network with no way out has a file in $FAKE/internal. A container
+# runs the image its name stands for, or the one in $FAKE/images/<container>.
 FAKE_DOCKER = r"""#!/bin/bash
 echo "docker $*" >> "$FAKE/calls"
 if [ -n "$DOCKER_EXIT" ]; then exit "$DOCKER_EXIT"; fi
-mkdir -p "$FAKE/networks" "$FAKE/joined"
+mkdir -p "$FAKE/networks" "$FAKE/joined" "$FAKE/internal"
 name="${!#}"
 case "$1 $2" in
   "network ls")
@@ -43,16 +44,27 @@ case "$1 $2" in
     case "$*" in
       *IPAM*) cat "$FAKE/networks/$name" ;;
       *Containers*) cat "$FAKE/joined/$name" 2>/dev/null ;;
+      *Internal*) [ -f "$FAKE/internal/$name" ] && echo true || echo false ;;
     esac
     exit 0 ;;
   "network create")
     subnet=""; previous=""
     for each in "$@"; do
       [ "$previous" = "--subnet" ] && subnet="$each"
+      [ "$each" = "--internal" ] && touch "$FAKE/internal/$name"
       previous="$each"
     done
     echo "$subnet " > "$FAKE/networks/$name"
     exit 0 ;;
+  "inspect --format")
+    case "$name" in
+      landlord-*) image="ghcr.io/alobarquest/sds-landlord:c0" ;;
+      *-instance) image="ghcr.io/alobarquest/sds-instance:c0" ;;
+      *) image="made-up:c0" ;;
+    esac
+    [ -f "$FAKE/images/$name" ] && image="$(cat "$FAKE/images/$name")"
+    echo "$image"
+    exit "${IMAGE_EXIT:-0}" ;;
   "network connect")
     echo "$4 " >> "$FAKE/joined/$3"
     exit 0 ;;
@@ -90,11 +102,18 @@ class Fakes:
             done.stderr,
         )
 
-    def network(self, name: str, subnet: str, *joined: str) -> None:
+    def network(self, name: str, subnet: str, *joined: str, internal: bool = False) -> None:
         (self.folder / "networks").mkdir(exist_ok=True)
         (self.folder / "joined").mkdir(exist_ok=True)
+        (self.folder / "internal").mkdir(exist_ok=True)
+        if internal:
+            (self.folder / "internal" / name).touch()
         (self.folder / "networks" / name).write_text(f"{subnet} \n")
         (self.folder / "joined" / name).write_text("".join(f"{each} " for each in joined))
+
+    def runs(self, container: str, image: str) -> None:
+        (self.folder / "images").mkdir(exist_ok=True)
+        (self.folder / "images" / container).write_text(image)
 
 
 @pytest.fixture

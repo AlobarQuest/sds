@@ -10,7 +10,7 @@ when the tests run.
 import pytest
 
 from sds.instance.alarm import Answer
-from sds.instance.kinds import BoundedName, HttpsAddress, WrongTypeError
+from sds.instance.kinds import BoundedName, HttpsAddress, PrivateName, WrongTypeError
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.record.secret_samples import SECRET_SAMPLES
 
@@ -55,6 +55,7 @@ def test_rule_23_a_record_error_is_named_by_its_type_and_never_its_message(
 HIDDEN = "hidden-9f3a"
 SERVICE = HttpsAddress(name="service", meaning="Where the service is.")
 WHO = BoundedName(name="who", meaning="Which one.", longest=40)
+CONTAINER = PrivateName(name="container", meaning="Which container.")
 
 
 @pytest.mark.parametrize(
@@ -65,6 +66,8 @@ WHO = BoundedName(name="who", meaning="Which one.", longest=40)
         (SERVICE, f'"https://login.example.test/?{HIDDEN}"'),
         (SERVICE, f'["https://{HIDDEN}.example.test/"]'),
         (SERVICE, f'"https://login.example.test/{SECRET_SAMPLES[2][1]}/"'),
+        (CONTAINER, f'"{HIDDEN}.example.test"'),
+        (CONTAINER, f'["{HIDDEN}"]'),
         (WHO, f'"{HIDDEN} b"'),
         (WHO, f'"{HIDDEN}{"a" * 40}"'),
         (WHO, f'["{HIDDEN}"]'),
@@ -78,7 +81,7 @@ def test_rule_23_a_refused_address_or_name_is_never_repeated(refused, setting, v
 
 
 def test_rule_23_a_wrong_type_is_refused_without_its_value():
-    for setting in (SERVICE, WHO):
+    for setting in (SERVICE, WHO, CONTAINER):
         with pytest.raises(WrongTypeError) as refusal:
             setting.typed([HIDDEN])
         assert HIDDEN not in str(refusal.value)

@@ -12,7 +12,7 @@ from sds.change_manager.sign_in_routes import WARDENS_SESSION_COOKIE
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
 from sds.record.read_the_record import Unreadable
-from tests.change_manager.conftest import INSTANCE, WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK
 from tests.change_manager.test_pages import Page
 from tests.change_manager.wardens_view.conftest import as_the_warden, got
 
@@ -40,7 +40,7 @@ def test_the_wardens_page_reads_the_wardens_read_with_the_wardens_token(
     instance.replies(200, read_body)
     assert got(change_manager, WARDENS_PATH, **as_the_warden(wardens_session)).status_code == 200
     [(method, url, headers, _body)] = instance.sent
-    assert (method, url) == ("GET", f"https://{INSTANCE}{wire.WARDENS_RECORD}")
+    assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.WARDENS_RECORD}")
     assert headers["Authorization"] == f"Bearer {wardens_token.reveal()}"
 
 

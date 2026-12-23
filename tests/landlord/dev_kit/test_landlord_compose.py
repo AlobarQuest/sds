@@ -34,6 +34,12 @@ def test_the_environment_holds_no_value():
     assert lines == [found.group(0) for found in PASSED.finditer(_environment())]
 
 
+def test_it_joins_the_landlords_network_and_coolify_isnt_told_to_join_its_proxy():
+    service, networks = COMPOSE.split("\nnetworks:\n")
+    assert "    networks:\n      - sds-landlord\n" in service
+    assert networks == '  sds-landlord:\n    external: "${SDS_NETWORK_IS_EXTERNAL:-true}"\n'
+
+
 def test_the_process_gets_the_sockets_group_and_the_socket():
     assert '    group_add:\n      - "${SDS_DOCKER_SOCKET_GID:?}"\n' in COMPOSE
     assert "      - /var/run/docker.sock:/var/run/docker.sock\n" in COMPOSE

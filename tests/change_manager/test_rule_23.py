@@ -22,7 +22,6 @@ from sds.change_manager.caller import Caller, Choice
 from sds.change_manager.credential_check import ANSWER_FIELD, credential_check_route
 from sds.change_manager.sign_in_parts import CREDENTIAL_CHECK_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, STATE_COOKIE
-from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web import wire
 from sds.instance.web.request_ids import HEADER
@@ -41,6 +40,7 @@ from tests.change_manager.conftest import (
     client_of,
     failing_change_manager,
     nonce_of,
+    to_the_instance,
 )
 from tests.change_manager.test_sign_in import state_of
 from tests.identity_and_secrets.placed_file.conftest import source_of
@@ -130,7 +130,7 @@ def test_rule_23_an_error_holding_a_secret_isnt_repeated(
 ):
     raised.args = (str(raised).format(secret=f"{token.reveal()} {credential_text}"),)
     instance = MadeUpInstance(raises=raised)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), source_of(credential))
+    caller = Caller(INSTANCE, to_the_instance(instance), source_of(credential))
     answer = caller.read(token)
     assert answer.taken is Taken.COULDNT_CHECK
     everything = given_out(answer) + written(capsys, caplog)
@@ -422,7 +422,7 @@ def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     instance = AnswersAfterReading()
     instance.replies(200, read_body)
     instance.answers(*answer_reply)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), source_of(credential))
+    caller = Caller(INSTANCE, to_the_instance(instance), source_of(credential))
     change_manager = client_of(
         change_manager_application(
             BUILD,

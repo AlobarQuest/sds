@@ -5,7 +5,8 @@ the commit, exposes the port it listens on by default, and is built and pushed w
 import re
 from pathlib import Path
 
-from sds.landlord.settings import DEFAULT_PORT, READERS
+from sds.landlord.__main__ import PORT
+from sds.landlord.settings import READERS
 
 ROOT = Path(__file__).parents[2]
 DOCKERFILE = ROOT / "images" / "landlord" / "Dockerfile"
@@ -39,7 +40,7 @@ def test_no_build_argument_but_the_commit():
 
 
 def test_it_exposes_the_port_it_listens_on_by_default():
-    assert re.findall(r"^EXPOSE (\d+)$", final_stage(), re.M) == [str(DEFAULT_PORT)]
+    assert re.findall(r"^EXPOSE (\d+)$", final_stage(), re.M) == [str(PORT)]
 
 
 def test_the_images_workflow_builds_and_pushes_it():

@@ -45,6 +45,7 @@ from tests.identity_and_secrets.landlord.conftest import (
     RESOURCE_NAME,
     Placed,
     StandInLandlord,
+    to_the_landlord,
 )
 from tests.identity_and_secrets.landlord.conftest import HOST as LANDLORD_HOST
 from tests.instance.conftest import MADE_UP_TOKEN
@@ -214,9 +215,7 @@ def landlord():
 
 @pytest.fixture
 def landlord_caller(landlord):
-    return LandlordCaller(
-        LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
-    )
+    return LandlordCaller(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
 
 
 @pytest.fixture
@@ -252,19 +251,13 @@ def outside(
         launch_image=IMAGE,
         landlord=landlord_caller,
         restarts=RestartCaller(
-            Asker(
-                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
-            )
+            Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
         ),
         backups=BackupCaller(
-            Asker(
-                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
-            )
+            Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
         ),
         migrations=MigrateCaller(
-            Asker(
-                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
-            )
+            Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
         ),
         repositories=OneRepository(),
         ages=FreshAges(),

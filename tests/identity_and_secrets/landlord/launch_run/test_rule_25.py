@@ -26,7 +26,7 @@ from sds.identity_and_secrets.landlord_launch_run import (
 )
 from sds.identity_and_secrets.landlord_set import SET_PATH, set_permit_for
 from sds.identity_and_secrets.launch_run_call import close_ask, run_ask
-from tests.identity_and_secrets.landlord.conftest import HOST
+from tests.identity_and_secrets.landlord.conftest import HOST, THE_LANDLORD
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH
 from tests.identity_and_secrets.landlord.launch_run.conftest import RUN, RUN_ASKED
 
@@ -57,8 +57,8 @@ def test_rule_25_each_ask_is_one_post_to_its_own_path_on_its_host(run, close, la
         ("POST", HOST, CLOSE_PATH),
     ]
     assert [sent.url for sent in landlord.sent[-2:]] == [
-        f"https://{HOST}{RUN_PATH}",
-        f"https://{HOST}{CLOSE_PATH}",
+        f"{THE_LANDLORD.origin}{RUN_PATH}",
+        f"{THE_LANDLORD.origin}{CLOSE_PATH}",
     ]
 
 

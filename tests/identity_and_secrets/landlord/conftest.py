@@ -73,6 +73,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
 from sds.identity_and_secrets.landlord_place import PLACE_PATH, PLACED_STATUS
 from sds.identity_and_secrets.landlord_set import NAME_KEY, SET_PATH, SET_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
+from sds.identity_and_secrets.private_hosts import Private, PrivateHost
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.github.branch_writer import blob_id
@@ -83,7 +84,8 @@ CREDENTIAL = (
     "sds" + "l_" + "-".join(("made", "up", "landlord", "credential", "for", "tests", "q7Ab0"))
 )
 GITHUB_TOKEN = "-".join(("made", "up", "github", "token"))
-HOST = "landlord.example.test"
+HOST = "landlord-a1"
+THE_LANDLORD = PrivateHost(Private.LANDLORD, HOST)
 TIMEOUT = 5.0
 NOW = datetime(2026, 12, 5, 17, 0, tzinfo=UTC)
 RESOURCE_NAME = "client-a-app"
@@ -103,7 +105,7 @@ class Sent:
 
     @property
     def host(self) -> str:
-        return urlsplit(self.url).netloc
+        return urlsplit(self.url).hostname or ""
 
     @property
     def path(self) -> str:
@@ -281,11 +283,16 @@ class Placed:
         return self.answer
 
 
+def to_the_landlord(sender):
+    """The outbound guard as the instance's entry point builds it, over `sender`."""
+    return Outbound(sender, sleep=lambda _seconds: None, private=THE_LANDLORD)
+
+
 class WatchedOutbound(Outbound):
     """The outbound guard, keeping each permit it's given so a test can ask it."""
 
     def __init__(self, sender) -> None:
-        super().__init__(sender, sleep=lambda _seconds: None)
+        super().__init__(sender, sleep=lambda _seconds: None, private=THE_LANDLORD)
         self.permits: list[Permit] = []
 
     def send(self, method, host, path, **kwargs):

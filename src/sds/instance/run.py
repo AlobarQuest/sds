@@ -40,6 +40,7 @@ from sds.instance.instance_secrets import (
 )
 from sds.instance.json_logs import configure_logging
 from sds.instance.outside import outside_parts
+from sds.instance.outside_settings import the_landlords_host
 from sds.instance.places import (
     BITWARDEN_TOKEN_FILE,
     LANDLORD_CREDENTIAL_FILE,
@@ -119,7 +120,11 @@ def main(
 
 
 def _parts(settings: Settings, commit: str, start: Start) -> tuple[Wired, FastAPI]:
-    outbound = Outbound(start.sender or HttpsSender(no_redirect_opener()), sleep=time.sleep)
+    outbound = Outbound(
+        start.sender or HttpsSender(no_redirect_opener()),
+        sleep=time.sleep,
+        private=the_landlords_host(settings),
+    )
     sdk = start.sdk or sdk_for(settings)
     outside = outside_parts(
         settings,

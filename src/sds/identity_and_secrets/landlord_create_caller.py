@@ -31,8 +31,9 @@ from sds.identity_and_secrets.landlord_replies import (
     read_credential,
     send_ask,
 )
-from sds.identity_and_secrets.outbound import HOST, Outbound, seconds
+from sds.identity_and_secrets.outbound import Outbound, seconds
 from sds.identity_and_secrets.placed_file import PlacedCredential
+from sds.identity_and_secrets.private_hosts import is_a_private_name
 from sds.identity_and_secrets.values import scrub
 
 
@@ -40,8 +41,8 @@ class CreateCaller:
     def __init__(
         self, host: str, credential: PlacedCredential, outbound: Outbound, *, timeout: float
     ) -> None:
-        if not isinstance(host, str) or HOST.fullmatch(host) is None:
-            raise ValueError("a host is a lowercase DNS name, with no port")
+        if not is_a_private_name(host):
+            raise ValueError("the landlord's host is its container's name, with no port")
         if not callable(getattr(credential, "read", None)):
             raise ValueError("a caller takes where its credential is placed, as a source")
         if not isinstance(outbound, Outbound):

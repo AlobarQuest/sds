@@ -9,12 +9,17 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from sds.checks.result import Answer
+from sds.instance.web.health import readiness
 from sds.record import engine as engine_module
 from sds.record.engine import open_engine
 from tests.fakes.slow_server.conftest import ADDRESS, Beating, SlowServer
 
 LIMIT = 2
 SOON = 10.0
+# No to TLS, and then the start of a login message of 2000 bytes, the most a client takes, which
+# would be 100 seconds in coming at a byte at a time.
+A_LONG_MESSAGE = b"NR\x00\x00\x07\xd0"
 
 
 def test_rule_21_a_database_that_never_answers_is_an_error_at_the_connect_limit():
@@ -27,6 +32,35 @@ def test_rule_21_a_database_that_never_answers_is_an_error_at_the_connect_limit(
             engine.connect()
         assert LIMIT <= time.monotonic() - start < SOON
     assert beating.longest < LIMIT
+
+
+def test_rule_21_a_database_that_sends_a_byte_at_a_time_is_an_error_at_the_connect_limit():
+    with SlowServer(A_LONG_MESSAGE, b"a") as server, Beating() as beating:
+        engine = open_engine(
+            f"postgresql://someone@{ADDRESS}:{server.port}/sds_test_nothing", connect_limit=LIMIT
+        )
+        start = time.monotonic()
+        with pytest.raises(OperationalError):
+            engine.connect()
+        assert LIMIT <= time.monotonic() - start < SOON
+    assert beating.longest < LIMIT
+
+
+def test_rule_21_health_reads_a_database_that_sends_a_byte_at_a_time_as_couldnt_check():
+    with SlowServer(A_LONG_MESSAGE, b"a") as server:
+        engine = open_engine(
+            f"postgresql://someone@{ADDRESS}:{server.port}/sds_test_nothing", connect_limit=LIMIT
+        )
+        assert readiness(engine).answer is Answer.COULDNT_CHECK
+
+
+def test_rule_21_a_second_thread_runs_while_a_statement_is_stopped_at_its_limit(database):
+    engine = open_engine(database.address("running"), statement_limit=LIMIT)
+    with engine.connect() as connection, Beating() as beating:
+        with pytest.raises(OperationalError):
+            connection.execute(text("SELECT pg_sleep(60)"))
+    assert beating.longest < LIMIT / 2
+    engine.dispose()
 
 
 def test_rule_21_a_statement_is_stopped_at_its_limit_and_the_next_one_runs(database):

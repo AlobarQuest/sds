@@ -87,7 +87,8 @@ exposure_tells_the_warden = true
 exposure_warden_not_told_for = []
 
 # Where the record, alert-hub, the landlord, and Change Manager are, and which client this is.
-# Change Manager's container is the landlord's name for it in its list (clients.example.toml).
+# Change Manager's container is the landlord's name for it in its list (clients.example.toml). The
+# landlord has no public address: its host is its container's name, from the runbook's S8.
 client_name = "devtest"
 record_host = "devtest-record"
 record_port = 5432
@@ -100,6 +101,6 @@ record_statement_time_limit = 30
 alert_hub_host = "alert-hub.example.test"
 alert_hub_token_secret = "00000000-0000-4000-8000-000000000006"
 change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"
-landlord_host = "landlord.dev.example.test"
+landlord_host = "landlord-placeholderserviceuuid01"
 change_manager_container = "devtest-change-manager"
 change_manager_host = "change-manager.dev.example.test"

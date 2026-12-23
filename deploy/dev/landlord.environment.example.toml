@@ -4,7 +4,6 @@
 # value is a placeholder the session fills in from the runbook's steps.
 # `tests/landlord/dev_kit/test_settings_examples.py` reads this file with the landlord's own reader.
 
-SDS_LANDLORD_PORT = "8080"
 SDS_LANDLORD_COMMIT = "0000000000000000000000000000000000000000"
 SDS_LANDLORD_CLIENTS = "/var/lib/sds-landlord/clients.toml"
 SDS_LANDLORD_CREDENTIAL_HASHES = "/var/lib/sds-landlord/hashes.json"
@@ -18,7 +17,7 @@ SDS_LANDLORD_LAUNCH_RANGE = "10.240.0.0/16"
 SDS_LANDLORD_SERVER_ADDRESS = "192.0.2.10"
 SDS_LANDLORD_PROBE_PORT = "22"
 SDS_LANDLORD_PROBE_IMAGE = "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
-SDS_LANDLORD_CLIENT_NAMES = '{"landlord": "landlord.dev.example.test", "clients": {"devtest": {"instance": ["instance.dev.example.test", "change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}}'
+SDS_LANDLORD_CLIENT_NAMES = '{"devtest": {"change_manager": ["change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}'
 SDS_LANDLORD_PROXY = "coolify-proxy"
 SDS_LANDLORD_LOGS_LINES = "1000"
 SDS_LANDLORD_LOGS_BYTES = "262144"

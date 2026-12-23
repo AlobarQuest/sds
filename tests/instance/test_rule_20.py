@@ -8,6 +8,7 @@ from sds.instance.kinds import (
     BoundedName,
     Choices,
     HttpsAddress,
+    PrivateName,
     SecretName,
     Switch,
     WholeNumber,
@@ -187,6 +188,7 @@ def test_rule_20_a_table_is_not_a_setting(refused, table):
 
 SERVICE = HttpsAddress(name="service", meaning="Where the service is.")
 WHO = BoundedName(name="who", meaning="Which one.", longest=40)
+CONTAINER = PrivateName(name="container", meaning="Which container.")
 
 
 @pytest.mark.parametrize(
@@ -199,6 +201,8 @@ WHO = BoundedName(name="who", meaning="Which one.", longest=40)
             "service: it isn't an https:// address as text",
         ),
         (SERVICE, "true", "service: it isn't an https:// address as text"),
+        (CONTAINER, "1", "container: it isn't a container's name as text"),
+        (CONTAINER, '["a"]', "container: it isn't a container's name as text"),
         (WHO, "1", "who: it isn't a name as text"),
         (WHO, '["a"]', "who: it isn't a name as text"),
         (WHO, "{ a = 1 }", "who: it isn't a name as text"),

@@ -27,13 +27,10 @@ from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
 CLIENT_NAMES_SETTING = json.dumps(
     {
-        "landlord": "landlord.example.test",
-        "clients": {
-            "client-a": {
-                "instance": ["instance-a.example.test", "change-manager-a.example.test"],
-                "apps": ["web-a.example.test"],
-            }
-        },
+        "client-a": {
+            "change_manager": ["change-manager-a.example.test"],
+            "apps": ["web-a.example.test"],
+        }
     }
 )
 GOOD = {
@@ -54,10 +51,9 @@ GOOD = {
 }
 
 
-def test_good_settings_are_read_and_the_port_has_a_default():
+def test_good_settings_are_read_and_the_proxy_has_a_default():
     settings = settings_from(GOOD)
     assert settings == Settings(
-        port=8080,
         commit=BUILT_FROM,
         clients=Path("/made-up/clients.toml"),
         hashes=Path("/made-up/hashes.json"),
@@ -77,20 +73,13 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         read_entries=DEFAULT_READ_CAPS.most_entries,
         read_seconds=DEFAULT_READ_CAPS.seconds,
         client_names=ClientNames(
-            "landlord.example.test",
-            {
-                "client-a": ClientHosts(
-                    ("instance-a.example.test", "change-manager-a.example.test"),
-                    ("web-a.example.test",),
-                )
-            },
+            {"client-a": ClientHosts(("change-manager-a.example.test",), ("web-a.example.test",))}
         ),
         proxy=DEFAULT_PROXY,
         backup_bytes=DEFAULT_DUMP_BYTES,
         backup_seconds=DEFAULT_DUMP_SECONDS,
         backup_retention_days=DEFAULT_RETENTION_DAYS,
     )
-    assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
     assert settings_from(GOOD | {"SDS_LANDLORD_PROXY": "other-proxy"}).proxy == "other-proxy"
 
 
@@ -105,8 +94,6 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         ("SDS_LANDLORD_GITHUB_APP_KEY_FILE", ""),
         ("SDS_LANDLORD_COOLIFY_HOST", "https://coolify.example.test"),
         ("SDS_LANDLORD_COOLIFY_TOKEN_FILE", None),
-        ("SDS_LANDLORD_PORT", "eighty"),
-        ("SDS_LANDLORD_PORT", "70000"),
         ("SDS_LANDLORD_DOCKER_SOCKET", "docker.sock"),
         ("SDS_LANDLORD_STATE", None),
         ("SDS_LANDLORD_LAUNCH_RANGE", "8.8.0.0/16"),
@@ -119,13 +106,10 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
         ("SDS_LANDLORD_CLIENT_NAMES", None),
         ("SDS_LANDLORD_CLIENT_NAMES", "landlord.example.test"),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "*.example.test", "clients": {}}'),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "landlord.example.test"}'),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "a.example.test", "clients": {"A": {}}}'),
-        (
-            "SDS_LANDLORD_CLIENT_NAMES",
-            '{"landlord": "a.example.test", "clients": {"c": {"instance": [], "app": []}}}',
-        ),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": ["*.example.test"], "apps": []}}'),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": []}}'),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"A": {"change_manager": [], "apps": []}}'),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": [], "app": []}}'),
         ("SDS_LANDLORD_PROXY", "Coolify Proxy"),
     ],
 )
@@ -138,7 +122,7 @@ def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):
 
 def test_a_start_with_bad_settings_is_refused_naming_them_and_never_their_values(capfd):
     secret_looking = "made-up-value-that-isnt-a-port"
-    assert main(GOOD | {"SDS_LANDLORD_PORT": secret_looking}) == 2
+    assert main(GOOD | {"SDS_LANDLORD_PROBE_PORT": secret_looking}) == 2
     out = capfd.readouterr().out
-    assert json.loads(out)["settings"] == ["SDS_LANDLORD_PORT"]
+    assert json.loads(out)["settings"] == ["SDS_LANDLORD_PROBE_PORT"]
     assert secret_looking not in out
