@@ -4,7 +4,7 @@ Outcome: done
 
 ## What I built
 
-Both faults were on `main`: failing tests showed every entry of a pass with one time, and nothing stopping a second runner.
+Both faults were on `main`. A failing test showed every entry of a pass with one time. That nothing stopped a second runner was read from the code, which had no lock: a quick two-runner probe before the build passed, so it didn't show a double call. With the new lock's refusal taken out, the new two-runner test fails.
 
 - **One runner** (`record/runner_lock.py`, `instance/one_runner.py`). A runner takes a PostgreSQL session advisory lock on its own connection before its first pass, and holds it for its life. The two-number key can't meet the record's own locks. A second runner waits.
 - **Losing the lock** (`instance/acting.py`). The lock is asked for before every request, Bitwarden call, model send, and entry, off the loop too. Once lost, each is refused and the process exits non-zero, so the hosting starts it again.
