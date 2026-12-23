@@ -159,3 +159,21 @@ def test_a_place_with_no_answer_holds_the_switch_until_it_cant_land_any_more(sce
     scene.seconds.now += 1
     assert scene.flow.run().kind is StepKind.FINISHED
     assert scene.placed == NEW
+
+
+def test_a_place_that_raises_holds_the_switch_as_one_with_no_answer_does(scene, monkeypatch):
+    def lost(*_asked):
+        raise ConnectionError
+
+    with monkeypatch.context() as broken:
+        broken.setattr(scene.world.change_manager, "place", lost)
+        with pytest.raises(ConnectionError):
+            scene.put_back.run()
+
+    scene.seconds.now += SETTLES - 1
+    assert scene.flow.run().kind is StepKind.WAITING
+    assert scene.places == []
+
+    scene.seconds.now += 1
+    assert scene.flow.run().kind is StepKind.FINISHED
+    assert scene.placed == NEW

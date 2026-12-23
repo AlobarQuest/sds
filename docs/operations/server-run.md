@@ -331,7 +331,7 @@ check:
 |---|---|
 | The landlord refused to place it, or couldn't check the place | Look at the landlord's log, and that its list has Change Manager |
 | The store didn't give its value | Look at Bitwarden, and the instance's token |
-| It's placed again, and the instance still refuses it | The store's value isn't the one the instance started with. Start the instance again |
+| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, the store's value isn't the one the instance started with: start the instance again, and if that makes a new container, clear its stop and place its heartbeat address again |
 | It's placed again, and the check couldn't check | Look at Change Manager's log |
 | Its check hasn't passed within its time limit, `credential_check_time_limit` | Run the kit, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
 

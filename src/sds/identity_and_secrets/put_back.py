@@ -106,7 +106,12 @@ class PutBack:
             return self._placed(held.value)
 
     def _placed(self, value: SecretValue) -> PutBackAnswer:
-        placed = self._place(self._container, CREDENTIAL_FILE.name, value)
+        try:
+            placed = self._place(self._container, CREDENTIAL_FILE.name, value)
+        except Exception:
+            # It may have been asked for before it raised, so it's as one with no answer.
+            self._turn.unanswered()
+            raise
         if placed.answer is Place.COULDNT_CHECK:
             self._turn.unanswered()
         log = LOG.info if placed.answer is Place.PLACED else LOG.warning
