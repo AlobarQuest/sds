@@ -339,9 +339,8 @@ class ReporterOffTheLoop[R]:
 class SenderOffTheLoop:
     """`sender`, each send run by `background`. A send not answered within the grace goes on, and
     one that finds the lane full is sent once a slot is free. Either is couldn't send, since its
-    answer isn't known. An alert raised again is always sent again, as a repeat by its key; when
-    that answer isn't known either, and alert-hub took the same alert since it was last raised, the
-    answer is that one, so a slow alert-hub is still known to have it."""
+    answer isn't known. The same alert asked for while it's still being sent isn't sent again; asked
+    for once alert-hub took it, it's given that answer, once, and isn't sent again either."""
 
     def __init__(self, sender: SendsAlerts, background: Background) -> None:
         self._sender = sender
@@ -364,11 +363,14 @@ class SenderOffTheLoop:
                 LOG.error("an alert couldn't be sent", key=alert.key, reason=reason)
                 answers.append(SendAnswer(Send.COULDNT_SEND, reason=reason))
 
+        # Asked in this order, since a send that ends has kept its answer first.
+        if self._background.under_way(alert):
+            return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
         before = self._took.pop(alert, None)
+        if before is not None:
+            return before
         self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
-            if before is not None:
-                return before
             return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
         self._took.pop(alert, None)
         return answers[0]

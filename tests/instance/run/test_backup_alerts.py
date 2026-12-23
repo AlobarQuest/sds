@@ -10,6 +10,7 @@ from sds.instance.runner_alerts import RunnerAlert
 from sds.intake.answers import Refusal, couldnt_check, refused, started
 from sds.intake.backup_lane import BackupMissed, BackupReport
 from sds.record.member_entries import MemberName
+from tests.instance.run.conftest import named
 from tests.intake.npm.conftest import MEMBER as THE_MEMBER
 
 MEMBER = MemberName.of(THE_MEMBER)
@@ -25,7 +26,7 @@ class Fixed:
 
 
 def sent_for(wired, clock, hub, *reports):
-    Runner(replace(wired, reporters=(Fixed(*reports),)), clock).one_pass()
+    Runner(replace(wired, reporters=named(Fixed(*reports))), clock).one_pass()
     return [alert for alert in hub.sent if alert["title"] in {a.title for a in RunnerAlert}]
 
 
@@ -44,7 +45,7 @@ def test_a_missed_night_is_a_critical_alert_naming_the_member_and_its_last_good_
     assert SINCE.isoformat() in alert["message"]
 
 
-def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_member(wired, clock, hub):
+def test_couldnt_check_and_a_refusal_are_alerts_and_neither_hides_the_other(wired, clock, hub):
     unsure, refusal, missed = sent_for(
         wired,
         clock,
@@ -56,7 +57,7 @@ def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_member(wire
 
     assert unsure["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
     assert refusal["title"] == RunnerAlert.REPORT_REFUSED.title
-    assert unsure["key"] == refusal["key"] != missed["key"]
+    assert len({unsure["key"], refusal["key"], missed["key"]}) == 3
 
 
 def test_the_client_s_members_unread_is_an_alert_for_the_client(wired, clock, hub):

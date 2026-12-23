@@ -28,6 +28,7 @@ from sds.intake.exposure import ExposureWorks
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.exposures import Exposure, ToldOfExposure, exposure_of, is_an_exposure
 from sds.orchestrator.stages import Stage
+from sds.record.member_entries import MemberName
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,7 +48,8 @@ class ExposureReport:
 @dataclass(kw_only=True)
 class ExposureLane:
     """`by` is the instance, which tells. `raise_to_warden` sends the Warden's alert for a telling
-    and says whether it was sent. `every_for` holds a member's own interval."""
+    and says whether it was sent. `every_for` holds a member's own interval. `looked` holds None
+    once a run has looked at every notice."""
 
     works: ExposureWorks
     by: Actor
@@ -56,6 +58,7 @@ class ExposureLane:
     every_for: Mapping[str, timedelta] = field(default_factory=dict)
     tells_the_warden: bool = True
     warden_not_told_for: frozenset[str] = frozenset()
+    looked: set[MemberName | None] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
         if type(self.by) is not Actor or self.by.kind is not ActorKind.INSTANCE:
@@ -65,7 +68,9 @@ class ExposureLane:
                 raise ValueError("an exposure's interval is a positive time")
 
     def report(self, now: datetime) -> tuple[ExposureReport, ...]:
-        reports = (self._report(work, now) for work in tuple(self.works.works()))
+        self.looked = set()
+        reports = [self._report(work, now) for work in tuple(self.works.works())]
+        self.looked.add(None)
         return tuple(report for report in reports if report is not None)
 
     def _report(self, work: str, now: datetime) -> ExposureReport | None:

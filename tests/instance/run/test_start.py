@@ -73,6 +73,6 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     assert events.count("a pass ran") == 1
     assert events[-1] == "the runner ended"
     # The record holds no member, so the npm reporter and house rule 5's lane each find nothing to
-    # report: no alert is sent.
-    assert hub.sent == []
+    # report: no alert fires, and only the path to alert-hub is checked.
+    assert [alert["status"] for alert in hub.sent] == ["resolved"]
     assert settings.value_of(RECORD_PASSWORD_SECRET) in bitwarden.reads()

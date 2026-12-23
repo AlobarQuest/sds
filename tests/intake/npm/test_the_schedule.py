@@ -110,3 +110,16 @@ def test_a_time_after_now_holds_no_read_back(reporter, read):
     reporter.report(NOW + timedelta(days=30))
     reporter.report(NOW)
     assert read == [NAMED, NAMED]
+
+
+def test_it_says_whom_it_looked_at_whole_so_a_condition_thats_gone_closes(reporter, dependencies):
+    dependencies.raises = OSError("zz")
+    reporter.report(NOW)
+    assert reporter.looked == {None}
+
+    dependencies.raises = None
+    reporter.report(NOW + EVERY)
+    assert reporter.looked == {None, NAMED}
+
+    reporter.report(NOW + EVERY + PASS)
+    assert reporter.looked == {None}

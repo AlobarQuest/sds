@@ -15,6 +15,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Moved
 from sds.orchestrator.exposures import Exposed, ToldOfExposure, exposure_work
 from sds.orchestrator.stages import Stage
+from tests.instance.run.conftest import named
 
 WORK = exposure_work("client-made-up", "found at a made-up place")
 SECRET = "made_up_secret"
@@ -29,7 +30,7 @@ class Fixed:
 
 
 def sent_for(wired, clock, hub, *reports):
-    Runner(replace(wired, reporters=(Fixed(*reports),)), clock).one_pass()
+    Runner(replace(wired, reporters=named(Fixed(*reports))), clock).one_pass()
     return [alert for alert in hub.sent if alert["title"] in {a.title for a in RunnerAlert}]
 
 
@@ -111,7 +112,7 @@ def test_a_clients_secret_past_its_age_and_its_couldnt_check_are_alerts(wired, c
     )
     assert old["title"] == RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE.title
     assert unsure["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
-    assert old["key"] == unsure["key"]
+    assert old["key"] != unsure["key"]
     assert SECRET in old["message"] and "made-up reason" in unsure["message"]
 
 

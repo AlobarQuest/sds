@@ -124,7 +124,8 @@ def test_a_pass_with_no_connection_yet_is_left_for_a_later_one_with_no_alert(wir
     passes = []
 
     def wait(seconds):
-        passes.append(list(hub.sent))
+        # The path's check is resolved, and raises nothing.
+        passes.append([alert for alert in hub.sent if alert["status"] == "firing"])
         return len(passes) == 2
 
     with capture_logs() as logs:

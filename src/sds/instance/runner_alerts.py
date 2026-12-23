@@ -12,7 +12,7 @@ from typing import Final
 import structlog
 
 from sds.instance.alarm import SendsAlerts
-from sds.instance.alert_keys import exposure_key
+from sds.instance.alert_keys import exposure_key, path_key
 from sds.intake.answers import Taken
 from sds.intake.exposure_lane import ExposureReport
 from sds.modules.alert_hub.alert import Alert
@@ -28,6 +28,8 @@ class RunnerAlert(Enum):
     LOCK_NOT_TAKEN = "An instance's runner can't take the record's lock"
     PASS_RAISED = "An instance's pass raised"
     REPORTER_RAISED = "An instance's reporter raised"
+    STOP_UNREADABLE = "The Warden's stop is missing or can't be read"
+    ALARM_COULDNT_CHECK = "An instance's work alarm couldn't check a work"
     READ_FAILED = "An instance couldn't read a work"
     STEP_RAISED = "An instance's step raised"
     REPORT_COULDNT_CHECK = "A report couldn't check"
@@ -59,7 +61,7 @@ def report_alert(taken: Taken) -> RunnerAlert:
 
 
 def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) -> bool:
-    """Send `alert` as firing, with `message`, log whether it was sent, and say whether it was."""
+    """Send `alert` as firing, with `message`, log a send that failed, and say if it was sent."""
     sending = Alert(
         key=key, severity=alert.severity, status="firing", title=alert.title, message=message
     )
@@ -70,10 +72,21 @@ def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) 
         LOG.error("an alert couldn't be sent", key=key, error=type(error).__name__)
         return False
     if sent.answer is Send.SENT:
-        LOG.info("an alert was sent", key=key)
         return True
     LOG.error("an alert couldn't be sent", key=key, reason=sent.reason)
     return False
+
+
+def path_check(instance: str) -> Alert:
+    """What checks the path to alert-hub without raising anything: resolved, on a key that never
+    fires, which alert-hub ignores."""
+    return Alert(
+        key=path_key(instance),
+        severity=WARNING,
+        status="resolved",
+        title="An instance checks its path to alert-hub",
+        message="Nothing is wrong: this only checks that an alert would arrive.",
+    )
 
 
 def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -> bool:

@@ -1,0 +1,133 @@
+"""The book of the runner's alerts: how it checks the path to alert-hub without a false alarm, what
+it says of the path, and what it does with an alert raised once elsewhere, such as a server
+error's."""
+
+from datetime import timedelta
+
+import pytest
+
+from sds.checks.result import Answer
+from sds.instance.alert_book import AlertBook, SentOrOwed
+from sds.instance.runner_alerts import path_check
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send, SendAnswer
+
+EVERY = timedelta(hours=1)
+CHECK = path_check("instance-made-up")
+ALERT = Alert(key="k", severity="critical", status="firing", title="t", message="m")
+
+
+class Hub:
+    """Takes each alert while `takes`, and otherwise can't be reached."""
+
+    def __init__(self):
+        self.takes = True
+        self.sent = []
+
+    def send(self, alert):
+        self.sent.append(alert)
+        if self.takes:
+            return SendAnswer(Send.SENT, outcome="created")
+        return SendAnswer(Send.COULDNT_SEND, reason="made-up")
+
+
+@pytest.fixture
+def made_up():
+    return Hub()
+
+
+@pytest.fixture
+def book(made_up, clock):
+    return AlertBook(made_up, clock, EVERY, CHECK)
+
+
+def test_the_path_is_checked_once_with_an_alert_that_never_fires(book, made_up):
+    assert book.path().answer is Answer.COULDNT_CHECK
+
+    book.end_of_pass()
+    book.end_of_pass()
+
+    assert made_up.sent == [CHECK]
+    assert CHECK.status == "resolved"
+    assert book.path().answer is Answer.PASSED
+
+
+def test_a_path_that_fails_its_check_is_failed_and_is_checked_again_until_it_works(book, made_up):
+    made_up.takes = False
+    book.end_of_pass()
+    assert book.path().answer is Answer.FAILED
+
+    made_up.takes = True
+    book.end_of_pass()
+    assert book.path().answer is Answer.PASSED
+
+
+def test_the_path_is_failed_while_an_alert_isnt_taken(book, made_up):
+    made_up.takes = False
+    book.send(ALERT)
+    assert book.path().answer is Answer.FAILED
+
+    made_up.takes = True
+    book.end_of_pass()
+    book.end_of_pass()
+    assert book.path().answer is Answer.PASSED
+
+
+def test_an_alert_is_tried_at_most_once_in_a_pass(book, made_up):
+    made_up.takes = False
+    for _ in range(3):
+        assert book.send(ALERT).answer is Send.COULDNT_SEND
+    assert made_up.sent == [ALERT]
+
+
+def test_a_condition_that_closed_before_its_alert_was_taken_is_still_sent_and_then_forgotten(
+    book, made_up
+):
+    made_up.takes = False
+    book.send(ALERT)
+    book.now_open("group", [ALERT.key], whole=True)
+    book.now_open("group", [], whole=True)
+    book.end_of_pass()
+    made_up.takes = True
+    book.end_of_pass()
+    assert made_up.sent.count(ALERT) == 2
+
+    book.send(ALERT)
+    assert made_up.sent.count(ALERT) == 3
+
+
+def test_a_group_not_looked_at_whole_closes_nothing(book, made_up):
+    book.send(ALERT)
+    book.now_open("group", [ALERT.key], whole=True)
+    book.now_open("group", [], whole=False)
+    book.send(ALERT)
+    assert made_up.sent == [ALERT]
+
+
+def test_a_sender_that_raises_is_couldnt_send_and_is_tried_again(clock):
+    class Raises(Hub):
+        def send(self, alert):
+            super().send(alert)
+            raise OSError("zz-secret")
+
+    hub = Raises()
+    book = AlertBook(hub, clock, EVERY)
+    answer = book.send(ALERT)
+    assert (answer.answer, answer.reason) == (Send.COULDNT_SEND, "the sender raised: OSError")
+    book.end_of_pass()
+    book.end_of_pass()
+    assert hub.sent == [ALERT, ALERT]
+
+
+def test_a_server_errors_alert_that_isnt_taken_is_sent_by_a_later_pass(book, made_up):
+    web = Hub()
+    sender = SentOrOwed(web, book)
+    sender.send(ALERT)
+    book.end_of_pass()
+    assert ALERT not in made_up.sent
+
+    web.takes = False
+    assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    book.end_of_pass()
+    book.end_of_pass()
+    assert made_up.sent.count(ALERT) == 1
