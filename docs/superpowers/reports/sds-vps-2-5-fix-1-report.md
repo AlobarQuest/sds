@@ -18,7 +18,7 @@ Seven new test cases failed before the code changed: the lane told under a set s
 ## Checks
 
 - `make check`, run whole once, before the last merge of `main`: failed, 22,115 of 22,116 tests passed, every other check passed. The one failure was mine: a test that compares the tree with a copy of it met this report, added during the run.
-- After each later merge of `main`, the suite was run in two halves side by side, and every test passed. One of those tests runs `make check` on a clean copy of the tree, without its own file, and it passed. I didn't run the whole command again by itself.
+- After each later merge of `main`, I ran the suite in two halves side by side, not the whole command. After the first, 22,173 and 75 passed. After the second, 22,414 passed, and 74 of 75: the test that runs `make check` on a clean copy failed, by the race below. It passed when run again by itself.
 - `code-standards risk`: normal. `/code-review` (low) of this change: no findings.
 - CI: its result is in the PR's description only.
 
@@ -27,6 +27,7 @@ Seven new test cases failed before the code changed: the lane told under a set s
 - #317's other concerns still stand, and are in its report.
 - A lane's run already under way when the stop is set finishes, as on `main`, so an exposure's telling can be added just after. No new run starts.
 - While a stop holds, the Warden and the client aren't told of a new exposure. That follows from holding the lane.
+- **A test on `main` fails now and then:** `test_one_holds_it_at_a_time_and_the_next_takes_it_once_its_let_go` in `tests/record/test_runner_lock.py`. PostgreSQL frees the runner's lock just after the connection closes, so the next take can come too early: 13 of 1,153 tries here, by at most 1.4 ms. A real runner tries again. It isn't this piece's code, so I left it.
 
 ## My calls
 
