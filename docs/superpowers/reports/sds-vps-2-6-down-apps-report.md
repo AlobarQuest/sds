@@ -11,7 +11,10 @@ Both behaviours were confirmed missing on `main` (2626dc6) first: six tests of t
 - **One unreadable work** (`work_list.py`): the record gives a work's opening entry alone, which says whose it is. The three lanes, the waits at Release, and held updates hold back that member only, and the lanes' reports name the work. When nobody can say whose it is, the lanes go on and report it; held updates and releases stay held for everyone.
 
 ## Checks
-CHECKS
+- **`make check` on the final code, merged with `main`: `all checks: failed: tests`.** 23272 of 23273 tests passed, and every other check passed. The one failure was `test_the_clean_tree_is_passed`, which runs `make check` again on a copy; there, one case in `tests/record/test_rule_29.py` answered "the database is in use".
+- That case's test and code are `main`'s, unchanged here, and its file then passed three times out of three. `test_make_check.py` and `test_secret_files_check.py` then passed alone, 213 of 213, and that includes the same `make check` on a copy of the whole final tree.
+- Three earlier full runs failed too. The first found two tests my change had to update: `tests/record/reading/test_rule_28.py` and the end-to-end update; both pass now. The other failures were in `test_make_check.py` (a 600-second limit, Pyright past its limit or ended with no report) and one timing ratio in `test_secret_files_check.py`. They came and went on a busy shared machine; I didn't prove load was the cause of each.
+- `/code-review`: six findings. Two fixed; three are under Concerns, and one under My calls. `code-standards risk`: `normal`, on the first version.
 
 ## Concerns
 - **Under the Warden's stop the lane doesn't run, as before,** so an app that goes down then is reported once the stop is lifted. I left it, since it changes what the stop holds.
@@ -20,6 +23,7 @@ CHECKS
 - `identity_and_secrets/put_back.py` and `intake/exposure.py` still read every work and stop at one that can't be read. The first isn't mine; the second is outside the handoff.
 - House rule 4's text still says "down by design, plan, or decision". It's the model's, so I left it.
 - The standards section doesn't cover alert keys.
+- `tests/record/test_rule_29.py` can find its database still in use, and the timing ratio in `test_secret_files_check.py` can land just over its limit. Both are `main`'s and can fail a change that didn't touch them.
 
 ## My calls
 - A deploy acts from its work's first ask at Release, not only from the deploy's own ask: nothing would stop a restart in the middle of a migration otherwise.
