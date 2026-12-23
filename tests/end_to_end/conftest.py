@@ -310,7 +310,8 @@ def onboarding_file():
     member whose app deploys, with no database."""
     return (
         f'member = "{MEMBER.name}"\nowner = "{OWNER}"\nrepository = "{NAME}"\n'
-        f'resource = "{REPOSITORY}"\nnpm = true\n\n[deploys]\napp = "{APP}"\n'
+        f'resource = "{REPOSITORY}"\nnpm = true\n'
+        f'checks_hold_production_secrets = false\n\n[deploys]\napp = "{APP}"\n'
         f'running_commit_host = "{APP_HOST}"\nrunning_commit_path = "{VERSION_PATH}"\n'
         f'health_host = "{APP_HOST}"\nhealth_path = "{HEALTH_PATH}"\n'
     )

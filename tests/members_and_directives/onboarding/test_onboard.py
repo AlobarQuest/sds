@@ -10,6 +10,7 @@ from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.members_and_directives.onboard import Outcome, Step
 from sds.members_and_directives.readiness import AddedBy, ReadyFor
 from sds.members_and_directives.readiness_checks import TAKING_IT_OVER
+from sds.members_and_directives.update_readiness import SECRETS_ITEM
 from sds.orchestrator.entries import Answer
 from sds.record.member_parts import HowOnboarded, Onboarded
 from sds.record.onboarding_entries import OnboardingProposed
@@ -19,6 +20,7 @@ from tests.members_and_directives.onboarding.conftest import (
     CREATES,
     DATABASE,
     FOOTPRINT,
+    HOLDS_SECRETS,
     MEMBER,
     NOW,
     WARDEN,
@@ -163,6 +165,38 @@ def test_a_file_whose_footprint_changed_is_proposed_again(run, record):
     changed = FOOTPRINT.replace('"build"]', '"lint"]')
     assert run(changed).step is Step.PROPOSED
     assert kinds(record).count(OnboardingProposed) == 2
+
+
+def test_checks_that_hold_a_production_secret_are_on_the_proposal_and_push_nothing(
+    run, record, push
+):
+    assert run(HOLDS_SECRETS).step is Step.PROPOSED
+    proposed = proposed_on(record)
+    assert dict(proposed.readiness)[ReadyFor.UPDATE] is CheckAnswer.FAILED
+    assert SECRETS_ITEM in [item.what for _, item in proposed.missing]
+    assert push.asked == []
+
+
+def test_a_member_onboarded_with_a_production_secret_has_update_off(run, record):
+    run(HOLDS_SECRETS)
+    answer(record)
+    assert run(HOLDS_SECRETS).step is Step.ONBOARDED
+    *_, entry = record.entries(MEMBER)
+    assert ReadyFor.UPDATE not in entry.features
+
+
+def test_a_changed_answer_about_the_secrets_is_proposed_again(run, record, push):
+    run(HOLDS_SECRETS)
+    answer(record)
+    assert run().step is Step.PROPOSED
+    assert len(push.asked) == 1
+    assert Onboarded not in kinds(record)
+
+
+def test_a_second_run_before_the_answer_pushes_no_second_branch(run, push):
+    run()
+    run()
+    assert len(push.asked) == 1
 
 
 def test_a_file_that_creates_other_resources_is_proposed_again(run, record):

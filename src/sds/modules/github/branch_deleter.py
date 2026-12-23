@@ -1,12 +1,13 @@
-"""The GitHub branch deleter: one delete, a round's branch or a rollback's, only while its head is
-SDS's commit.
+"""The GitHub branch deleter: one delete, a round's branch, a rollback's, or onboarding's, only
+while its head is the commit SDS put there.
 
-The branch is one `branch_writer.round_branch` or `revert_branch` names. GitHub's REST delete of a
-ref takes no condition, so a read before it leaves a moment in which the branch could move. GitHub's
-GraphQL `updateRefs` does take one: it reads the repository's node id, with its default branch, in
-one GraphQL query, then sends one `updateRefs` whose one update names `refs/heads/<branch>`, with
-`beforeOid` SDS's commit, `afterOid` forty zeros, which deletes, and `force` false. GitHub applies
-it only while the branch's head is that commit. It never sends a REST DELETE.
+The branch is one `branch_writer.round_branch`, `revert_branch`, or `onboarding_branch` names.
+GitHub's REST delete of a ref takes no condition, so a read before it leaves a moment in which the
+branch could move. GitHub's GraphQL `updateRefs` does take one: it reads the repository's node id,
+with its default branch, in one GraphQL query, then sends one `updateRefs` whose one update names
+`refs/heads/<branch>`, with `beforeOid` SDS's commit, `afterOid` forty zeros, which deletes, and
+`force` false. GitHub applies it only while the branch's head is that commit. It never sends a REST
+DELETE.
 
 `updateRefs` is sent once in a run, never again (rule 21). When GitHub refuses it, or its outcome
 isn't known, the branch is read once: a head other than SDS's commit is left; SDS's commit still
@@ -52,8 +53,10 @@ from sds.modules.github.update_refs import (
 )
 from sds.modules.github.writer import WRITE_HEADERS, WRITER_HEADERS
 
-# The only names `round_branch` and `revert_branch` give.
-SDS_BRANCH: Final = re.compile(rf"sds/[0-9a-f]{{{WORK_DIGITS}}}/(?:round|revert)-[1-9][0-9]*")
+# The only names `round_branch`, `revert_branch`, and `onboarding_branch` give.
+SDS_BRANCH: Final = re.compile(
+    rf"sds/[0-9a-f]{{{WORK_DIGITS}}}/(?:(?:round|revert)-[1-9][0-9]*|onboarding)"
+)
 
 DEFAULT_BRANCH: Final = "the branch is the repository's default branch, which is never deleted"
 OWN_REASON: Final = "GitHub refused the delete for its own reason"
@@ -64,10 +67,11 @@ SAID: Final = {Outcome.REFUSED: OWN_REASON, Outcome.SAID_GONE: SAID_ISNT_THERE}
 
 
 def an_sds_branch(branch: object) -> str:
-    """`branch`, if it's a name `round_branch` or `revert_branch` gives."""
+    """`branch`, if it's a name `round_branch`, `revert_branch`, or `onboarding_branch` gives."""
     if not isinstance(branch, str) or SDS_BRANCH.fullmatch(branch) is None:
         raise ValueError(
-            "a branch SDS deletes is sds/<the work's fingerprint>/round-<round> or revert-<round>"
+            "a branch SDS deletes is sds/<a fingerprint>/ and round-<round>, revert-<round>, or"
+            " onboarding"
         )
     return a_branch(branch)
 

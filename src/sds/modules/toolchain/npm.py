@@ -15,6 +15,7 @@ text from the manifest.
 """
 
 import json
+from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
@@ -54,6 +55,15 @@ class Refusal(Enum):
     NOT_A_KEPT_FORM = "the dependency's spec isn't a full version, alone or after one ^ or ~"
 
 
+@dataclass(frozen=True)
+class Locked:
+    """A direct dependency's locked version, and why this module doesn't update the dependency, or
+    None when it does."""
+
+    version: str
+    refusal: Refusal | None = None
+
+
 _FORM_FLAGS: Final = {
     SpecForm.EXACT: ("--save-exact=true",),
     SpecForm.CARET: ("--save-exact=false", "--save-prefix=^"),
@@ -75,7 +85,24 @@ class _Unread(Enum):
 def spec_form(manifest: object, name: object) -> SpecForm | Refusal:
     """The form of `name`'s spec in `manifest`, or why it's refused. A manifest that isn't a JSON
     object of the shape npm reads raises `CouldntCheckError`, with a fixed reason."""
+    return _form_in(_parsed(manifest), name)
+
+
+def refusals(manifest: object) -> dict[str, Refusal]:
+    """Each direct dependency in `manifest` that `spec_form` refuses, by name, with why. A manifest
+    that isn't a JSON object of the shape npm reads raises `CouldntCheckError`."""
     parsed = _parsed(manifest)
+    forms = {name: _form_in(parsed, name) for name in sorted(_direct(parsed))}
+    return {name: form for name, form in forms.items() if isinstance(form, Refusal)}
+
+
+def has_workspaces(manifest: object) -> bool:
+    """Whether `manifest` has workspaces, for which `spec_form` refuses every dependency. A manifest
+    that isn't a JSON object raises `CouldntCheckError`."""
+    return WORKSPACES in _parsed(manifest)
+
+
+def _form_in(parsed: dict[str, object], name: object) -> SpecForm | Refusal:
     sections = {section: _section(parsed, section) for section in (*SECTIONS, PEER_SECTION)}
     try:
         checked_name = a_dependency_name(name)
@@ -98,7 +125,10 @@ def direct_dependencies(manifest: object) -> frozenset[str]:
     """The name of each dependency in the manifest's dependency sections, which npm installs at the
     top of `node_modules`. A manifest that isn't a JSON object of the shape npm reads raises
     `CouldntCheckError`, with a fixed reason."""
-    parsed = _parsed(manifest)
+    return _direct(_parsed(manifest))
+
+
+def _direct(parsed: dict[str, object]) -> frozenset[str]:
     return frozenset(name for section in SECTIONS for name in _section(parsed, section))
 
 

@@ -37,6 +37,8 @@ class Refusal(Enum):
     An answer to an onboarding gives `NO_ONBOARDING`, `NOT_THE_ONBOARDING`, or
     `ANOTHER_ONBOARDING_ANSWER` (D-174).
     A mark that an exposed credential is rotated gives `NO_EXPOSURE` or `ANOTHER_MARK`.
+    A move of a dependency that Make would refuse gives `CANT_UPDATE`, and its detail holds the
+    reason, from `sds.modules.toolchain.npm.Refusal`.
     """
 
     NOT_WHOLE = "it isn't a whole reported fact"
@@ -66,6 +68,7 @@ class Refusal(Enum):
     NOT_THE_ONBOARDING = "its fingerprint isn't the onboarding proposed last"
     ANOTHER_ONBOARDING_ANSWER = "another answer is stored for its onboarding"
     NO_EXPOSURE = "no exposed credential goes by its name"
+    CANT_UPDATE = "Make can't update the dependency as the member's manifest writes it"
     ANOTHER_MARK = "another person's mark is stored for the exposed credential"
 
 

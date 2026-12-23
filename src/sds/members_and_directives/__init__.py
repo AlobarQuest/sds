@@ -20,9 +20,11 @@ and the landlord's name for the client's Change Manager. The onboarding command'
 take in onboarding's entry and its creates from that file, the member's record, the landlord's
 creates, readers for the readiness checks, and a clock. Onboarding's readiness checks
 (`readiness_checks`) take in onboarding's entry, the landlord's names of the app and databases
-onboarding creates, and readers of the member's repository and the app's two addresses. An
-onboarding proposed (`onboarding_proposal`) takes in a footprint and the readiness checks' result:
-each feature's answer, and what's missing for it with who adds it.
+onboarding creates, the Warden's answer whether a check that runs on a pushed branch holds a
+production secret, readers of the member's repository and the app's two addresses, and what pushes a
+branch to see which checks run on it. Those for Update are `update_readiness`'s. An onboarding
+proposed (`onboarding_proposal`) takes in a footprint and the readiness checks' result: each
+feature's answer, and what's missing for it with who adds it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -40,14 +42,16 @@ footprint can't be read, including when none is kept. A footprint's databases gi
 landlord's names for the member's databases, each once, or none, refusing a name of another shape;
 their reader gives out the member and them, or raises as the others do. The readers on the record
 give out the client's members, what's known of each, its version limits, its footprint's parts, its
-repository, the npm members, and each one's locked versions at its default branch, from the entries
-stored: none stored is none, and a record or reply that can't be read is couldn't check. A footprint
-file gives out onboarding's entry and the landlord's asks onboarding makes, refusing a file that
-fails its checks. The onboarding command's steps give out where a run stopped: Change Manager asked
-for and the onboarding proposed; the client's answer awaited; refused, by the client or with a
-reason; couldn't check, with a reason; or onboarding's entry on the record, once, with the features
-on, after the client's approval and the landlord's creates. The readiness checks give out each
-feature's readiness (`readiness`): passed, failed, or couldn't check, what's missing and who adds
-it, what couldn't be read and why, and which features are on. An onboarding proposed gives out its
-stored content's encoding and the fingerprint of it, refusing content without exactly its parts.
+repository, the npm members, and each one's locked versions at its default branch, each with why
+Make can't update it, if it can't, from the entries stored: none stored is none, and a record or
+reply that can't be read is couldn't check. A footprint file gives out onboarding's entry, the
+landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a file
+that fails its checks or gives no answer. The onboarding command's steps give out where a run
+stopped: Change Manager asked for and the onboarding proposed; the client's answer awaited; refused,
+by the client or with a reason; couldn't check, with a reason; or onboarding's entry on the record,
+once, with the features on, after the client's approval and the landlord's creates. The readiness
+checks give out each feature's readiness (`readiness`): passed, failed, or couldn't check, what's
+missing and who adds it, what couldn't be read and why, and which features are on. An onboarding
+proposed gives out its stored content's encoding and the fingerprint of it, refusing content without
+exactly its parts.
 """

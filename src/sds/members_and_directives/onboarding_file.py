@@ -9,6 +9,7 @@ The file names the member, its footprint, and what onboarding creates, and nothi
     repository = "example-app"           # its name,
     resource = "repository-resource-1"   # and the landlord's name for it
     npm = true                           # whether the footprint names npm
+    checks_hold_production_secrets = false  # whether any workflow that runs on a pushed branch does
     commands = ["test", "build"]         # optional: the npm commands a model may run, in order
     databases = ["database-resource-1"]  # optional: the landlord's names for its databases
 
@@ -37,6 +38,10 @@ optional: an app or database the footprint names that onboarding doesn't create 
 The client's Change Manager is always asked for, by the name the instance's settings give it, served
 at the host they give it. The app is served at each host `[deploys]` reads it at, each once.
 
+`checks_hold_production_secrets` is the Warden's answer, and has no default: SDS's branches run the
+member's checks before a person has seen the change, and SDS can't tell a production secret from a
+test one. A test-only secret, and one that only a deploy from the default branch uses, are a no.
+
 A key missing, a key of another name, or a value of another type is refused, and so is a footprint
 that fails its checks. `OnboardingFileError` names what's wrong and never repeats a value.
 """
@@ -56,6 +61,7 @@ from sds.record.member_parts import AppAt, HowOnboarded, Onboarded
 
 TEXTS: Final = ("member", "owner", "repository", "resource")
 NPM: Final = "npm"
+CHECKS_HOLD_SECRETS: Final = "checks_hold_production_secrets"
 COMMANDS: Final = "commands"
 DATABASES: Final = "databases"
 DEPLOYS: Final = "deploys"
@@ -100,13 +106,13 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
         raise OnboardingFileError("the file isn't TOML") from None
     _exactly(
         given,
-        {*TEXTS, NPM, COMMANDS, DATABASES, DEPLOYS, MIGRATIONS, CREATES},
-        {*TEXTS, NPM},
+        {*TEXTS, NPM, CHECKS_HOLD_SECRETS, COMMANDS, DATABASES, DEPLOYS, MIGRATIONS, CREATES},
+        {*TEXTS, NPM, CHECKS_HOLD_SECRETS},
         "the file",
     )
     texts = {key: _text(given[key], key) for key in TEXTS}
-    if type(given[NPM]) is not bool:
-        raise OnboardingFileError(f"the file's {NPM} isn't true or false")
+    npm = _flag(given[NPM], NPM)
+    _flag(given[CHECKS_HOLD_SECRETS], CHECKS_HOLD_SECRETS)
     commands = _names(given.get(COMMANDS, []), COMMANDS)
     databases = _names(given.get(DATABASES, []), DATABASES)
     deploys = _deploys(given.get(DEPLOYS))
@@ -120,7 +126,7 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
             owner=texts["owner"],
             repository=texts["repository"],
             resource=texts["resource"],
-            npm=given[NPM],
+            npm=npm,
             commands=commands,
             databases=databases,
             deploys=deploys,
@@ -132,11 +138,23 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
         raise OnboardingFileError(f"the footprint is refused: {error}") from None
 
 
+def checks_hold_secrets_from(text: str) -> bool:
+    """The Warden's answer, in the file whose text `onboarding_from` took: whether any workflow
+    that runs on a pushed branch holds a production secret."""
+    return _flag(tomllib.loads(text).get(CHECKS_HOLD_SECRETS), CHECKS_HOLD_SECRETS)
+
+
 def _exactly(given: dict[str, object], allowed: set[str], required: set[str], what: str) -> None:
     if not set(given) <= allowed:
         raise OnboardingFileError(f"{what} holds a key onboarding's entry doesn't have")
     if missing := sorted(required - set(given)):
         raise OnboardingFileError(f"{what} has no {', '.join(missing)}")
+
+
+def _flag(value: object, key: str) -> bool:
+    if type(value) is not bool:
+        raise OnboardingFileError(f"the file's {key} isn't true or false")
+    return value
 
 
 def _text(value: object, key: str) -> str:

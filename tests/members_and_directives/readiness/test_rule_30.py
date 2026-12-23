@@ -14,7 +14,7 @@ from tests.members_and_directives.readiness.conftest import (
 
 def test_rule_30_a_github_read_that_couldnt_check_is_never_passed(readers, repository):
     repository.branch = couldnt("the default branch's name", status=401)
-    readiness = readiness_of(footprint(NO_DEPLOY + DEPLOYS), frozenset(), readers)
+    readiness = readiness_of(footprint(NO_DEPLOY + DEPLOYS), frozenset(), False, readers)
     for which in (ReadyFor.UPDATE, ReadyFor.DEPLOY):
         [found] = [each for each in readiness.features if each.feature is which]
         assert found.answer is Answer.COULDNT_CHECK

@@ -4,6 +4,10 @@ A check's `Answer` from `sds.checks.result` is passed, failed, or couldn't check
 isn't: a pull request's state is neither passed nor failed. So a read has its own three answers.
 A couldn't check holds GitHub's HTTP status where GitHub answered with one, so an alert can name
 why; never GitHub's body. `with_status` says a reason with that status, in fixed words.
+
+A couldn't check is `unusable` when GitHub sent the file whole and the file itself can't be used,
+such as a lock file of an old version: reading it again gives the same, and only a change to the
+file helps. Every other couldn't check may read differently the next time.
 """
 
 from dataclasses import dataclass
@@ -39,6 +43,7 @@ class GitHubAnswer[T]:
 
     `asked` names what was read, such as "pull request 7", in the caller's own terms. `status`
     is GitHub's HTTP status, for a couldn't check where GitHub answered with one; else None.
+    `unusable` is true only for a couldn't check whose file was read and can't be used as it is.
     """
 
     asked: str
@@ -46,6 +51,7 @@ class GitHubAnswer[T]:
     value: T | None = None
     reason: str = ""
     status: int | None = None
+    unusable: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.asked, str) or not isinstance(self.reason, str):
@@ -61,6 +67,8 @@ class GitHubAnswer[T]:
                 raise ValueError("only couldn't check holds GitHub's status")
             if not is_http_status(self.status):
                 raise ValueError("GitHub's status is an HTTP status")
+        if self.unusable and self.answer is not Read.COULDNT_CHECK:
+            raise ValueError("only couldn't check says the file can't be used")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a read has three answers; compare its `answer` with `is`")
@@ -73,3 +81,7 @@ class CouldntCheck(Exception):
     def __init__(self, reason: str, *, status: int | None = None) -> None:
         super().__init__(reason)
         self.status = status
+
+
+class Unusable(CouldntCheck):
+    """Raised when a file was read whole and can't be used as it is."""
