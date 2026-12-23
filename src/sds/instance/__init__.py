@@ -55,8 +55,13 @@ role's password read from the store at each new connection; alerts sent with ale
 at each send; the Warden's stop, clear only for the file's exact text `clear`, and unreadable for
 any text but that and `stop`; and the readers of the client's members and each one's parts on the
 record, which answer couldn't check when it can't be read. From `sds-instance` with a bad setting:
-one log line naming each bad setting, and exit code 2; otherwise the loop, until SIGTERM, and exit
-code 0.
+one log line naming each bad setting, and exit code 2; on a record that lacks a migration its code
+needs, one log line and exit code 2, or exit code 3 for one it can't read (`record_ready`);
+otherwise the loop, until SIGTERM, and exit code 0.
+
+From its two commands that act as the record's owner (`as_the_owner`): the answer of the check of
+the migrations on a copy of the record (`check_record_copy`), and the migrations and grants applied,
+to a record that holds entries only once that check passed (`migrate_record`).
 
 From its lane for Change Manager's credential (`credential_lane`): the credential placed again when
 the instance refuses what Change Manager holds, as after the hosting replaced its container, and one

@@ -28,8 +28,8 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.as_the_owner import put_password
 from sds.instance.json_logs import configure_logging
-from sds.instance.migrate_record import put_password
 from sds.instance.outside import record_engine
 from sds.instance.outside_settings import RECORD_OWNER_ROLE
 from sds.instance.settings import SettingsRefusedError

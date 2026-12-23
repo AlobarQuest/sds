@@ -1,0 +1,209 @@
+# What the last release reads from a record. `sds.record.last_release` writes it, never a
+# person, and `docs/operations/release-of-sds.md` says when.
+commit = "c02589a38c3af88a7d591f9330e13304efd1f831"
+migration = "0002_member_entries"
+
+[reads]
+Requested = [
+    "client",
+    "member",
+    "text",
+]
+Happened = [
+    "client",
+    "fact",
+    "kind",
+    "member",
+]
+SecretToRotate = [
+    "client",
+    "fact",
+    "kind",
+    "secret",
+    "why",
+]
+Exposed = [
+    "client",
+    "fact",
+    "member",
+    "secret",
+]
+ToldOfExposure = [
+    "warden",
+]
+MarkedRotated = []
+RecordBackedUp = [
+    "sha256",
+    "size",
+    "time",
+]
+Moved = []
+StageLine = [
+    "facts",
+    "line",
+    "names",
+    "outcome",
+]
+Called = [
+    "call",
+    "call.ask",
+    "call.kind",
+    "call.may_act_on",
+    "call.may_delete",
+    "call.module",
+    "call.of",
+    "call.passes",
+    "call.passes.kind",
+    "call.passes.name",
+    "call.passes.round",
+    "call.passes.stage",
+    "call.passes.work",
+    "stands_in_for",
+]
+Replied = [
+    "acted_on",
+    "cost",
+    "data",
+    "deleted",
+    "stood_in_for",
+]
+DraftTried = [
+    "cost",
+    "reason",
+]
+ModelSendStarted = [
+    "call_name",
+    "most_cost",
+    "number",
+]
+ModelSent = [
+    "call_name",
+    "cost",
+    "number",
+]
+BrokenDown = [
+    "tasks",
+]
+Proposed = [
+    "advisory",
+    "advisory.ids",
+    "advisory.vulnerable",
+    "breaks_asked_for",
+    "client",
+    "dependency",
+    "dependency.name",
+    "dependency.new",
+    "dependency.old",
+    "follow_ups",
+    "kind",
+    "may_touch",
+    "member",
+    "restatement",
+    "settings",
+    "settings.name",
+    "settings.value",
+    "what_the_client_sees",
+    "what_would_change",
+]
+Answered = [
+    "answer",
+    "fingerprint",
+    "reason",
+]
+Reminded = []
+Expired = [
+    "fingerprint",
+]
+Made = [
+    "base",
+    "commit",
+    "statement",
+]
+Accepted = []
+NotAccepted = [
+    "reason",
+]
+AcceptedByCheck = []
+AcceptedAsTheSameChange = [
+    "matched_round",
+]
+CameToTheWarden = [
+    "case",
+]
+Cancelled = [
+    "account",
+]
+Closed = [
+    "account",
+]
+Stopped = [
+    "reason",
+]
+Stuck = []
+Held = [
+    "commit",
+]
+Lifted = []
+Retried = []
+LaunchLeft = [
+    "why",
+]
+Reported = [
+    "happened",
+    "kind",
+    "values",
+]
+Onboarded = [
+    "commands",
+    "databases",
+    "deploys",
+    "deploys.app",
+    "deploys.health_host",
+    "deploys.health_path",
+    "deploys.running_commit_host",
+    "deploys.running_commit_path",
+    "features",
+    "how",
+    "migrations",
+    "migrations.command",
+    "migrations.databases",
+    "migrations.path",
+    "npm",
+    "owner",
+    "repository",
+    "resource",
+]
+OnboardingProposed = [
+    "footprint",
+    "footprint.commands",
+    "footprint.databases",
+    "footprint.deploys",
+    "footprint.deploys.app",
+    "footprint.deploys.health_host",
+    "footprint.deploys.health_path",
+    "footprint.deploys.running_commit_host",
+    "footprint.deploys.running_commit_path",
+    "footprint.migrations",
+    "footprint.migrations.command",
+    "footprint.migrations.databases",
+    "footprint.migrations.path",
+    "footprint.npm",
+    "footprint.owner",
+    "footprint.repository",
+    "footprint.resource",
+    "missing",
+    "missing.added_by",
+    "missing.feature",
+    "missing.missing",
+    "readiness",
+    "readiness.answer",
+    "readiness.feature",
+]
+OnboardingAnswered = [
+    "answer",
+    "reason",
+]
+DirectiveSet = []
+VersionLimitSet = [
+    "below",
+]

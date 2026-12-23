@@ -200,8 +200,10 @@ def record_engine(
     put_password: Callable[[dict[str, Any]], None],
     *,
     statement_limit: int | None = None,
+    database: str | None = None,
 ) -> Engine:
-    """The record's database at the host, port, and database `settings` name, opened as `role`,
+    """The record's database at the host, port, and database `settings` name, opened as `role`, or
+    the `database` given on that server, which only the check on a copy of the record gives,
     with each statement stopped at `statement_limit` seconds, or at the settings' when it's none.
     `put_password` puts the role's password into a connection's parameters as it's opened, so the
     password is in no address, and that connection's alone hold it. Building it reaches nothing."""
@@ -210,7 +212,7 @@ def record_engine(
         username=role,
         host=settings.value_of(RECORD_HOST),
         port=settings.value_of(RECORD_PORT),
-        database=settings.value_of(RECORD_DATABASE),
+        database=database or settings.value_of(RECORD_DATABASE),
     )
     engine = open_engine(
         address.render_as_string(),
