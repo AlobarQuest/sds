@@ -5,10 +5,11 @@ Before anything is sent, the caller's permit is asked about the method, the host
 and the path it's asked about is the one that is sent: dot segments resolved first, and a path
 a server could resolve to something else refused. A credential goes only into the Authorization
 header, and a second secret only into the header its caller names; a body that holds either value
-is refused before anything is sent. A redirect is never followed, since following it would send
-the headers somewhere else: it raises `Redirected`, a `NoAnswer` that holds its status and, as a
-secret, the address it named. An error names only the exception's type, never its text, which can
-hold what was sent.
+is refused before anything is sent. A body too large to hold in memory is a `FileBody`, judged and
+sent from its file a piece at a time; a value that crosses two pieces is found too. A redirect is
+never followed, since following it would send the headers somewhere else: it raises `Redirected`,
+a `NoAnswer` that holds its status and, as a secret, the address it named. An error names only the
+exception's type, never its text, which can hold what was sent.
 
 Every request goes over https, except one to the private host the guard is built with, if any: the
 instance or the landlord, by its container's exact name, over plain HTTP at the port the code fixes
@@ -22,11 +23,12 @@ try as a whole, not on each read in it. A caller that needs less of a reply caps
 that needs only the status caps it at 0. The sender is injected: `https_sender` holds the real one.
 """
 
+import hashlib
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Protocol
+from typing import IO, Final, Protocol
 from urllib.parse import unquote, urlencode
 
 from sds.identity_and_secrets.private_hosts import PrivateHost
@@ -47,6 +49,8 @@ HEADER_VALUE: Final = re.compile(r"[\x20-\x7e]*")
 DOT_SEGMENTS: Final = frozenset({".", ".."})
 # The headers the guard sets or judges itself, in lowercase: a second secret never goes in one.
 GUARDED_HEADERS: Final = frozenset({"authorization", "host", "user-agent"})
+# The most bytes of a `FileBody` held at once.
+PIECE: Final = 1024 * 1024
 
 # Asked before any request, with the method, the host, and the path that would be sent.
 type Permit = Callable[[str, str, str], bool]
@@ -70,13 +74,44 @@ class HeaderSecret:
     value: SecretValue
 
 
+@dataclass(frozen=True)
+class FileBody:
+    """A body of `size` bytes of `file` from `start`, an open file that nothing else writes, read
+    again from there each time and never held whole."""
+
+    file: IO[bytes]
+    size: int
+    start: int = 0
+
+    def pieces(self) -> Iterator[bytes]:
+        """The body, a piece at a time. A file that ends before `size` raises `OSError`."""
+        self.file.seek(self.start)
+        left = self.size
+        while left:
+            piece = self.file.read(min(PIECE, left))
+            if not piece:
+                raise OSError("the body's file ended before its size")
+            left -= len(piece)
+            yield piece
+
+    def sha256(self) -> bytes:
+        """The body's SHA-256, its 32 bytes."""
+        hashed = hashlib.sha256()
+        for piece in self.pieces():
+            hashed.update(piece)
+        return hashed.digest()
+
+
+type Body = bytes | FileBody
+
+
 class Sender(Protocol):
     def __call__(
         self,
         method: str,
         url: str,
         headers: Mapping[str, str],
-        body: bytes | None,
+        body: Body | None,
         timeout: float,
         largest_body: int = ...,
         /,
@@ -177,7 +212,7 @@ class Outbound:
         headers: Mapping[str, str],
         permit: Permit,
         credential: SecretValue | None,
-        body: bytes | None,
+        body: Body | None,
         timeout: float,
         header_secret: HeaderSecret | None = None,
         largest_body: int | None = None,
@@ -285,13 +320,33 @@ def _judge_header_secret(header_secret: object, headers: Mapping[str, str]) -> N
         raise ValueError(f"the {name} header's second secret holds characters a header can't")
 
 
-def _judge_body(body: bytes | None, held: list[SecretValue]) -> None:
-    """Refuses a body that isn't bytes, or that holds a held secret's value, naming no value."""
-    if body is not None and type(body) is not bytes:
-        raise ValueError("a body is bytes, or none")
+def _judge_body(body: Body | None, held: list[SecretValue]) -> None:
+    """Refuses a body that isn't bytes or a `FileBody`, that can't be read, or that holds a held
+    secret's value, naming no value."""
+    if body is None:
+        return
+    if type(body) is not bytes and type(body) is not FileBody:
+        raise ValueError("a body is bytes, a file's, or none")
     values = [secret.reveal().encode(errors="surrogatepass") for secret in held]
-    if body is not None and any(value in body for value in values):
+    try:
+        holds_one = _holds_any(body.pieces() if isinstance(body, FileBody) else [body], values)
+    except OSError as error:
+        raise Refused(f"the body's file can't be read: {type(error).__name__}") from None
+    if holds_one:
         raise Refused("the body holds a secret's value, which goes only in its own header")
+
+
+def _holds_any(pieces: Iterable[bytes], values: list[bytes]) -> bool:
+    """Whether the pieces, end to end, hold any of `values`."""
+    # The end of what's been read that could start a value the next piece finishes.
+    overlap = max((len(value) for value in values), default=1) - 1
+    end = b""
+    for piece in pieces:
+        joined = end + piece
+        if any(value in joined for value in values):
+            return True
+        end = joined[len(joined) - min(overlap, len(joined)) :]
+    return False
 
 
 def _headers(

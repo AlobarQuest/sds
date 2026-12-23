@@ -24,7 +24,10 @@ The landlord's memory limit was there already, too.
 
 ## Checks
 
-- `make check`: MAKE_CHECK_RESULT
+- `make check` on this change: `all checks: passed`, 21,978 tests. An earlier run failed two: one that
+  needed the image pins check added, and a timing test this change doesn't touch, which passed alone
+  and in the full run after. `main` then moved by one commit, merged in with two docstring conflicts;
+  after it I reran lint, types, and the landlord's and checks' tests, and CI runs the whole.
 - `/code-review`: no important finding; four small ones fixed.
 - `code-standards risk`: `high-risk`, so `vendor-review` ran: Claude and Codex finished, agy is off by
   configuration, nothing dropped. Three findings fixed, each with a test: a list change that failed
@@ -48,11 +51,9 @@ The landlord's memory limit was there already, too.
 
 - `/run/sds` is a named volume, not a tmpfs: Docker can't put a file on a tmpfs from outside, and one
   would lose the secrets at a restart. Nothing the landlord does writes to `/tmp`, so it has no tmpfs.
-- An untested version refuses every ask, and the landlord keeps serving its health, so the reason shows.
-- A version that passed isn't read again until the next start; the runbook says to start it again after
-  a Coolify upgrade.
+- An untested version refuses every ask, and health is still served, so the reason shows. A version
+  that passed isn't read again until the next start.
 - A launch that stands is answered whatever its image, so a retry is safe; only a new one needs the list.
-- An image not on the list gets the one refusal, 403, with the reason in the log.
 - I changed one line of `tests/fakes/github/test_the_protected_branch.py`, for the fake's new tokens.
 
 ## Rules followed

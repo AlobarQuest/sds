@@ -5,6 +5,7 @@ each credential is made when the tests run."""
 
 import json
 import secrets
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,6 +13,7 @@ import pytest
 
 from sds.identity_and_secrets.landlord_backup import ASK_ID_KEY
 from sds.identity_and_secrets.landlord_replies import RESOURCE
+from sds.identity_and_secrets.outbound import FileBody
 from sds.landlord.backup_settings import Backups, BackupSettings
 from sds.landlord.created import DATABASE, created_record
 from sds.landlord.vendors import VendorFailed
@@ -53,7 +55,24 @@ class FakeStorage:
 
     def put(self, bucket, credential, key, body):
         self._called("put", bucket, credential, key)
-        self.buckets.setdefault(bucket, {})[key] = body
+        whole = b"".join(body.pieces()) if isinstance(body, FileBody) else body
+        self.buckets.setdefault(bucket, {})[key] = whole
+
+    def _object(self, bucket, key):
+        try:
+            return self.buckets[bucket][key]
+        except KeyError:
+            raise VendorFailed("R2 answered 404 to GET, not 200") from None
+
+    def get(self, bucket, credential, key, most):
+        self._called("get", bucket, credential, key)
+        body = self._object(bucket, key)
+        assert len(body) <= most
+        return body
+
+    def get_into(self, bucket, credential, key, size, into):
+        self._called("get_into", bucket, credential, key)
+        into.write(self._object(bucket, key)[:size])
 
     def keys(self, bucket, credential, prefix):
         self._called("keys", bucket, credential, prefix)
@@ -74,6 +93,7 @@ class Backing:
     dumps: Any
     credentials: dict[str, tuple[str, str]]
     dump: bytes
+    backups: Backups
 
     def ask(self, body, *, client="client-a"):
         return self.running.ask("/v1/backup", body, client=client)
@@ -93,8 +113,10 @@ def place(path, value):
     path.chmod(0o400)
 
 
-@pytest.fixture
-def backing(tmp_path):
+@contextmanager
+def backing_landlord(tmp_path, storage=None, most_bytes=MOST_BYTES):
+    """A landlord that backs up into `storage`, a fake bucket store unless given, each dump up to
+    `most_bytes`."""
     credentials = {client: made_up_r2_credential() for client in ("client-a", "client-b")}
     buckets = tmp_path / "buckets.toml"
     tables = []
@@ -103,14 +125,14 @@ def backing(tmp_path):
         place(placed, f"{key_id}:{secret}")
         tables.append(f'[clients.{client}]\nbucket = "sds-{client}"\ncredential = "{placed}"\n')
     buckets.write_text("\n".join(tables))
-    storage = FakeStorage()
+    storage = storage or FakeStorage()
     docker = FakeDocker(tmp_path / "docker")
     dump = made_up_dump()
     docker.programs["sh"] = lambda root, arguments: (0, dump)
     launches = fake_launches(tmp_path, docker=docker)
     backups = Backups(
         storage=storage,
-        settings=BackupSettings(buckets, MOST_BYTES, 60, RETENTION_DAYS),
+        settings=BackupSettings(buckets, most_bytes, 60, RETENTION_DAYS),
         dumps=tmp_path / "state" / "dumps",
     )
     with running_landlord(
@@ -119,7 +141,13 @@ def backing(tmp_path):
         journal = running.launches.journal
         journal.write_created("a-database", created_record("client-a", DATABASE, "dbuuida1", 1, 1))
         journal.write_created("b-database", created_record("client-b", DATABASE, "dbuuidb1", 1, 1))
-        yield Backing(running, storage, backups.dumps, credentials, dump)
+        yield Backing(running, storage, backups.dumps, credentials, dump, backups)
+
+
+@pytest.fixture
+def backing(tmp_path):
+    with backing_landlord(tmp_path) as made:
+        yield made
 
 
 def backup_body(**changed: Any) -> dict[str, Any]:
