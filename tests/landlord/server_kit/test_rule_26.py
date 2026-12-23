@@ -1,6 +1,7 @@
-"""Rule 26, and rules 18 and 19's part in the kit: each client has a landlord network of its own,
-which the landlord and that client's instance alone are on, so no network holds two clients'
-instances. Until both have joined, the check couldn't check."""
+"""Rule 26: the landlord's container has only the access it runs with. And, with rules 18 and 19's
+part in the kit: each client has a landlord network of its own, which the landlord and that client's
+instance alone are on, so no network holds two clients' instances. Until both have joined, the check
+couldn't check."""
 
 import json
 
@@ -118,3 +119,15 @@ def test_rule_26_the_check_alone_changes_nothing_and_gives_each_answer(world, ca
     assert world.server.changes == []
     last = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert last == {"run": "done", "answer": "failed", "changed": []}
+
+
+def test_rule_26_a_landlord_whose_container_has_more_access_is_failed_before_a_secret_is_placed(
+    world,
+):
+    world.coolify.keeps_the_least_access = False
+    for _ in range(2):
+        code, lines, _ = world.run()
+        assert (code, lines[-1]["at"]) == (1, "landlord")
+        assert "access" in lines[-2]["reason"]
+    [landlord] = world.server.named("landlord-")
+    assert world.server.boxes[landlord].files == {}

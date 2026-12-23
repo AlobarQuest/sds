@@ -1,6 +1,7 @@
 """Starting a launch (D-163), as `landlord_launch` states the ask.
 
-The repository must be on the asking client's list, or the start is the one refusal (rule 18). A
+The repository must be on the asking client's list, and the image on the landlord's list of launch
+images (rule 33), or the start is the one refusal (rule 18), with the reason logged for an image. A
 start that stands answers that launch again; one that has ended, by a remove or its time limit, is
 gone (410), and never started again (rule 21). A new start must fit the client's share (D-155): the
 new one's limits, with what the client already uses (`created`), within the share the list gives.
@@ -21,6 +22,7 @@ the reaper removes it. One whose container went is gone (410): its record is kep
 and marked ended.
 """
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -62,6 +64,7 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import commit_tar
 from sds.landlord.vendors import NewContainer, VendorFailed
 
+NOT_AN_IMAGE_WE_TAKE: Final = "the image isn't on the landlord's list of launch images"
 STOPPED: Final = "the launch stopped after a step was done, so it can't be made again"
 
 
@@ -69,6 +72,14 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
     repository = client.repositories.get(ask.repository)
     if repository is None:
         return refused(ask.repository)
+    if ask.image not in launches.settings.launch_images:
+        return replace(refused(ask.repository), reason=NOT_AN_IMAGE_WE_TAKE)
+    return _start(launches, client_name, client, repository, ask)
+
+
+def _start(
+    launches: Launches, client_name: str, client: Client, repository: Repository, ask: StartAsk
+) -> Answer:
     launch = launch_name(client_name, ask.names())
     with launches.lock(launch):
         container = launches.docker.inspect(launch)

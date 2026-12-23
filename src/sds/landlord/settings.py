@@ -21,9 +21,11 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_LAUNCH_DNS`: the DNS servers a launch asks, a JSON list of public IPv4 addresses:
   the server's own may be private, which a launch can't reach.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
+- `SDS_LANDLORD_LAUNCH_IMAGES`: the images a launch may start from, a JSON list of at least one,
+  each pinned by its digest (rule 33). A launch from any other is refused.
 - `SDS_LANDLORD_SERVED_HERE`: the public names this server's proxy serves that SDS's own
   containers call, such as the login service's, a JSON list, empty when there's none
-  (`client_names`).
+  (`client_names`). A client's list can't give one of them (`held_twice`).
 - `SDS_LANDLORD_PROXY`: the shared proxy's container, which the landlord holds at its fixed address
   on each client's networks (`proxy_networks`); `DEFAULT_PROXY`, Coolify's own name for it, when
   unset.
@@ -136,6 +138,7 @@ class Settings:
     private_address: IPv4Address
     private_port: int
     probe_image: str
+    launch_images: tuple[str, ...]
     launch_dns: tuple[str, ...]
     served_here: tuple[str, ...]
     proxy: str
@@ -236,6 +239,12 @@ def _pinned(given: str) -> str | None:
     return given if is_a_pinned_image(given) else None
 
 
+def _pinned_images(given: str) -> tuple[str, ...] | None:
+    listed = list_from(given)
+    images = tuple(each for each in listed or [] if is_a_pinned_image(each))
+    return images if images and listed is not None and len(images) == len(listed) else None
+
+
 def _port(given: str) -> int | None:
     return int(given) if PORT.fullmatch(given) and int(given) <= LARGEST_PORT else None
 
@@ -263,6 +272,7 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "launch_dns": ("SDS_LANDLORD_LAUNCH_DNS", _public_addresses),
     "served_here": ("SDS_LANDLORD_SERVED_HERE", _hosts),
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
+    "launch_images": ("SDS_LANDLORD_LAUNCH_IMAGES", _pinned_images),
     "proxy": ("SDS_LANDLORD_PROXY", _matching(RESOURCE_NAME)),
     "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
     "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),

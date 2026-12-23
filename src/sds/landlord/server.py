@@ -3,9 +3,10 @@ private network it shares with the instances (`private_hosts`). It has no public
 request on each connection; nothing is ever redirected.
 
 - `GET /health`: `200` `{"status": "live"}`.
-- `GET /health/ready`: `200` when the firewall's last probe passed and the list in place is good, or
-  `503`: `{"status", "firewall", "list", "age_s"}`, `ready` or `not ready`, the probe's answer, the
-  list's (`client_list`), and the probe's age in seconds, null before the first
+- `GET /health/ready`: `200` when the firewall's last probe passed, the list in place is good, and
+  Coolify's version is a tested one, or `503`: `{"status", "firewall", "list", "coolify", "age_s"}`,
+  `ready` or `not ready`, the probe's answer, the list's (`client_list`), the version's
+  (`coolify_version`), and the probe's age in seconds, null before the first
   (`launch_network.readiness`). While the list in place is bad, asks are still answered from the
   last good one. A `503`'s reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
@@ -13,7 +14,8 @@ request on each connection; nothing is ever redirected.
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
   `backups`, `migrations`): the
   credential is checked first (`credentials`), and one it doesn't know is `401`; a hashes file
-  that can't be read is `503`.
+  that can't be read is `503`. So is every ask until Coolify's version is read and is a tested one
+  (`coolify_version`).
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
   is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.
@@ -140,7 +142,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = self._body(LARGEST_WRITE_BODY if self.path == WRITE_PATH else LARGEST_BODY)
         if isinstance(body, Answer):
             return body
-        return _answerer(self.path)(served.landlord, self.path, client, body)
+        return _answered(served.landlord, self.path, client, body)
 
     def _body(self, largest: int) -> bytes | Answer:
         lengths = self.headers.get_all("Content-Length") or []
@@ -184,15 +186,26 @@ class _Handler(BaseHTTPRequestHandler):
 def _ready(landlord: Landlord) -> Answer:
     firewall, age = readiness(landlord.launches)
     listed = landlord.clients.in_place()
-    ready = combine("the landlord's readiness", (firewall, listed)).answer is Found.PASSED
+    version = landlord.coolifys_version.look()
+    each_part = (firewall, listed, version)
+    ready = combine("the landlord's readiness", each_part).answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
         "firewall": firewall.answer.value,
         "list": listed.answer.value,
+        "coolify": version.answer.value,
         "age_s": None if age is None else round(age),
     }
-    reason = "; ".join(each.reason for each in (firewall, listed) if each.reason)
+    reason = "; ".join(each.reason for each in each_part if each.reason)
     return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
+
+
+def _answered(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
+    """The answer to `client`'s ask; couldn't check until Coolify's version is a tested one."""
+    version = landlord.coolifys_version.look()
+    if version.answer is not Found.PASSED:
+        return Answer(COULDNT_CHECK, reason=version.reason)
+    return _answerer(path)(landlord, path, client, body)
 
 
 def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:

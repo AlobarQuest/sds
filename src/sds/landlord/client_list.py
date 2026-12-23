@@ -2,7 +2,8 @@
 restart, and never one that's bad.
 
 The list in place is the file the settings name. It's good when it's of its shape and nothing on it,
-with the landlord's own records of what it created, is held twice (`held_twice`). A good one is
+with the landlord's own records of what it created and the public names SDS's own containers call
+(`served_here`), is held twice (`held_twice`). A good one is
 copied whole into the landlord's state folder, `KEPT`, and from then on it's the one in use: the
 last good list, which a restart finds there too. A bad one, however it got there, is never used:
 the last good one stays in use, the log says once what's wrong with the file in place, and the
@@ -15,11 +16,12 @@ one, which may give what the new one took away: that's couldn't check.
 A record of a create is written here too (`write_created`), so one that would name what another
 client holds is refused before it's written (rule 18); and so is a new list (`change`), which
 `change_list` gives. Each holds one lock, a file's, across its check and its write, since that
-command is another process.
+command is another process. A change keeps the new list as the last good one too, before it's put in
+place, so nothing it took away can come back.
 """
 
 import fcntl
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Final
@@ -37,20 +39,23 @@ LOCK: Final = "clients.lock"
 CHECK: Final = "the list in place"
 
 
-def good_clients(given: bytes, created: Created) -> dict[str, Client]:
+def good_clients(given: bytes, created: Created, served_here: Collection[str]) -> dict[str, Client]:
     """The clients the list `given` holds, or `ListError` naming every problem with it, `created`
-    counted."""
+    and `served_here` counted."""
     clients = clients_from(given)
-    if problems := held_twice(clients, created):
+    if problems := held_twice(clients, created, served_here):
         raise ListError(*problems)
     return clients
 
 
 class ClientList:
-    def __init__(self, path: Path, state: Path, journal: Journal) -> None:
+    def __init__(
+        self, path: Path, state: Path, journal: Journal, served_here: Collection[str]
+    ) -> None:
         self._path = path
         self._kept = state / KEPT
         self._journal = journal
+        self._served_here = served_here
         self._lock = state / LOCK
         self._said: tuple[str, ...] = ()
 
@@ -66,15 +71,18 @@ class ClientList:
         with self._held():
             created = read_created(self._journal)
             # The list is judged without the new record, so a refusal is the record's, not its.
-            if problems := held_twice(self._in_use(created), {**created, name: record}):
+            recorded = {**created, name: record}
+            if problems := held_twice(self._in_use(created), recorded, self._served_here):
                 raise JournalError(f"a create can't be recorded: {'; '.join(problems)}")
             self._journal.write_created(name, dict(record))
 
     def change(self, given: bytes) -> bool:
         """Puts the list `given` in place when all of it is good; whether it's another one than was
-        there. `ListError` names every problem, and an `OSError` is a list not put in place."""
+        there. `ListError` names every problem, and an `OSError`, or a `JournalError` for one that
+        can't be kept, is a list not put in place."""
         with self._held():
-            good_clients(given, read_created(self._journal))
+            good_clients(given, read_created(self._journal), self._served_here)
+            self._keep(given)
             if self._path.exists() and self._path.read_bytes() == given:
                 return False
             replace_file(self._path, given)
@@ -111,7 +119,7 @@ class ClientList:
             # Not swallowed: `_take` logged it, and the last good list stays in use.
             in_place = error
         try:
-            return good_clients(read_list(self._kept), created)
+            return good_clients(read_list(self._kept), created, self._served_here)
         except ListError:
             raise ListError("there's no good list to use", *in_place.problems) from None
 
@@ -120,7 +128,7 @@ class ClientList:
         it isn't what was logged last."""
         try:
             given = read_list(self._path)
-            clients = good_clients(given, created)
+            clients = good_clients(given, created, self._served_here)
         except ListError as error:
             if error.problems != self._said:
                 log("the list in place is bad, and isn't used", problems=list(error.problems))

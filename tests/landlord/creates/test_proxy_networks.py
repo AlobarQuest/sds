@@ -27,7 +27,7 @@ def docker(creating):
 
 def hold(creating):
     path, journal = creating.paths["clients"], creating.launches.journal
-    clients = ClientList(path, path.parent / "state", journal)
+    clients = ClientList(path, path.parent / "state", journal, ())
     hold_everywhere(creating.launches.docker, PROXY, clients)
 
 

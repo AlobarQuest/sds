@@ -7,7 +7,9 @@ import threading
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_launch import START_PATH
+from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.__main__ import landlord_from, schedules
 from sds.landlord.launch_network import (
     CONNECTED,
@@ -33,6 +35,7 @@ def ready(landlord):
 
 def test_before_the_first_probe_it_isnt_ready(landlord):
     given = {"status": "not ready", "firewall": "couldn't check", "list": "passed", "age_s": None}
+    given["coolify"] = "passed"
     assert ready(landlord) == (503, given)
 
 
@@ -40,6 +43,7 @@ def test_a_probe_that_passes_is_ready_with_its_age_and_leaves_nothing(landlord, 
     probe_on_schedule(landlord.launches)
     landlord.launches.now.move(42)
     given = {"status": "ready", "firewall": "passed", "list": "passed", "age_s": 42}
+    given["coolify"] = "passed"
     assert ready(landlord) == (200, given)
     assert (docker.containers_, docker.networks_) == ({}, {})
 
@@ -101,10 +105,16 @@ def test_a_starts_own_probe_is_the_last_result_too(landlord, docker):
     assert ready(landlord)[1]["firewall"] == "failed"
 
 
-def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docker, tmp_path):
+def test_a_landlord_schedules_the_reaper_the_probe_the_proxy_and_coolifys_version(
+    landlord, docker, tmp_path
+):
+    token = tmp_path / "coolify-token"
+    token.write_text("made-up-coolify-token")
+    token.chmod(0o400)
     given = GOOD | {
         "SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"]),
         "SDS_LANDLORD_STATE": str(tmp_path / "state"),
+        "SDS_LANDLORD_COOLIFY_TOKEN_FILE": str(token),
     }
     settings = settings_from(given)
     landlord.paths["clients"].write_text(HOSTED_LIST)
@@ -115,13 +125,14 @@ def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docke
     stop = threading.Event()
     # Each runs one pass, and stops.
     stop.set()
-    served = landlord_from(settings, FakeSender(), docker)
+    served = landlord_from(settings, FakeSender(Reply(200, b"4.7.13")), docker)
     served.launches.now = landlord.launches.now
     served.launches.journal = landlord.launches.journal
     for schedule in schedules(settings, served, stop):
         schedule()
     assert launch not in docker.containers_
     assert served.launches.probed is not None
+    assert served.coolifys_version.look().answer is Answer.PASSED
     assert set(docker.others[settings.proxy].addresses) == set(SUBNETS)
 
 

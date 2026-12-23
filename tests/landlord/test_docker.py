@@ -14,7 +14,7 @@ from ipaddress import IPv4Address
 import pytest
 
 from sds.landlord.docker import API, ERRORS_CAP, Docker
-from sds.landlord.vendors import Executed, PastCap, PathKind, VendorFailed
+from sds.landlord.vendors import Executed, NewContainer, PastCap, PathKind, VendorFailed
 from tests.landlord.conftest import PINNED_IMAGE
 
 
@@ -235,3 +235,12 @@ def test_a_streamed_exec_past_its_time_limit_fails(docker_api, monkeypatch):
     monkeypatch.setattr("sds.landlord.docker.time.monotonic", lambda: next(clock))
     with pytest.raises(VendorFailed, match="time limit"):
         Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], io.BytesIO(), 30, 12)
+
+
+def test_a_launchs_or_a_probes_container_drops_every_capability(docker_api):
+    docker_api.replies.append((201, b'{"Id": "abc"}'))
+    new = NewContainer(PINNED_IMAGE, ("sleep", "9"), {}, "launch-x", 500, 256, "/work")
+    Docker(docker_api.path).create_container("launch-x", new)
+    host = json.loads(docker_api.asked[0][2])["HostConfig"]
+    assert (host["CapDrop"], host["SecurityOpt"]) == (["ALL"], ["no-new-privileges"])
+    assert not {"CapAdd", "Privileged"} & host.keys()

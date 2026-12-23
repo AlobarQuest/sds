@@ -153,11 +153,14 @@ or isn't valid TOML, when the lock isn't version 1, when a table isn't the shape
 
 The image pins check fails when an image that a Dockerfile under `images/` pulls, by `FROM` or
 `COPY --from=`, isn't pinned by a sha256 digest, or when an action that a workflow under
-`.github/workflows/` uses isn't pinned by its full commit id. A finding names the file and the
-line. It gives couldn't check when there's no Dockerfile or no workflow, or a file can't be read.
+`.github/workflows/` uses isn't pinned by its full commit id. It fails, too, when an `image:` in a
+workflow or a compose file has no digest, when a deploy kit or a runbook names an SDS image by a tag,
+when a Dockerfile's `ADD` from an address has no checksum, and when a Dockerfile installs what no lock
+file pins. A finding names the file and the line. It gives couldn't check when there's no Dockerfile or no workflow, or a file can't be read.
 A Dockerfile may take an image of `images/base/Dockerfile` as a build argument with no default.
 
-- `src/sds/checks/image_pins_check.py` says what it reads.
+- `src/sds/checks/image_pins_check.py`, `image_names.py`, and `dockerfile_fetches.py` beside it say
+  what it reads.
 
 The exception text check fails on code that reads meaning out of an exception's text, by comparing
 it, matching its start or end, or running a pattern over it. A line that has to is excused only by a

@@ -130,6 +130,7 @@ def test_a_containers_details_are_what_it_runs_as(docker_api, server):
         frozenset(),
         frozenset({"one", "two"}),
         True,
+        False,
     )
     assert server.details("gone") is None
 
@@ -166,3 +167,28 @@ def test_a_container_that_keeps_failing_at_its_start_isnt_running(docker_api, se
     state = {"State": {"Running": True, "Restarting": True}}
     docker_api.replies = [(200, body(CONTAINER | state))]
     assert server.details("made-up").running is False
+
+
+LEAST = {"ReadonlyRootfs": True, "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"]}
+
+
+@pytest.mark.parametrize(
+    ("changed", "least"),
+    [
+        ({}, True),
+        ({"ReadonlyRootfs": False}, False),
+        ({"CapDrop": None}, False),
+        ({"CapAdd": ["SYS_ADMIN"]}, False),
+        ({"SecurityOpt": ["seccomp=unconfined"]}, False),
+        ({"SecurityOpt": None}, False),
+        ({"SecurityOpt": ["no-new-privileges", "seccomp=unconfined"]}, False),
+        ({"SecurityOpt": ["no-new-privileges"]}, True),
+        ({"Privileged": True}, False),
+    ],
+)
+def test_a_container_has_the_least_access_only_when_every_part_of_it_says_so(
+    docker_api, server, changed, least
+):
+    host = CONTAINER["HostConfig"] | LEAST | changed
+    docker_api.replies = [(200, body(CONTAINER | {"HostConfig": host}))]
+    assert server.details("made-up").least_access is least

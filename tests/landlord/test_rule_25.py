@@ -14,13 +14,19 @@ from sds.landlord.clients import Repository
 from sds.landlord.coolify import Coolify
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.launches import EXPIRES_LABEL, KIND_LAUNCH, KIND_PROBE, LABEL
+from sds.landlord.members_code import GitHubCode
 from sds.landlord.reaper import reap
 from sds.landlord.vendors import NewContainer
+from tests.fakes.github.conftest import archive_of
 from tests.landlord.conftest import (
     COMMIT,
     PINNED_IMAGE,
+    REPOSITORY,
+    FakeGitHubCode,
     FakeSender,
+    FakeTokens,
     Placed,
+    json_reply,
     log_lines,
     made_up_token,
     outbound,
@@ -46,6 +52,27 @@ def test_rule_25_a_token_is_asked_for_the_one_repository_with_the_least_a_round_
         Repository("made-up-owner/a-web", 101)
     )
     assert json.loads(sender.sent[0].body) == {"repositories": ["a-web"], "permissions": LEAST}
+
+
+def test_rule_25_a_token_to_read_with_is_asked_to_read_and_nothing_else(app_key):
+    least = {"contents": "read", "metadata": "read"}
+    sender = FakeSender(github_reply(made_up_token(), permissions=least))
+    now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
+    github = GitHubApp("12345", Placed(app_key[0]), outbound(sender), now=lambda: now)
+    github.read_token_for(Repository("made-up-owner/a-web", 101))
+    assert json.loads(sender.sent[0].body) == {"repositories": ["a-web"], "permissions": least}
+
+
+def test_rule_25_the_landlords_own_reads_of_a_members_code_ask_only_to_read():
+    tokens = FakeTokens()
+    files = {".gitattributes": ("100644", b"a export-ignore\n"), "a": ("100644", b"a\n")}
+    github = FakeGitHubCode(files, archive_of({".gitattributes": files[".gitattributes"]}))
+    code = GitHubCode(tokens, outbound(github))
+    assert code.contents(REPOSITORY, COMMIT, code.tree(REPOSITORY, COMMIT)).keys() == files.keys()
+    compared = {"status": "identical", "merge_base_commit": {"sha": COMMIT}}
+    sender = FakeSender(json_reply(200, compared))
+    assert GitHubCode(tokens, outbound(sender)).is_on_branch(REPOSITORY, "main", COMMIT)
+    assert tokens.asked == tokens.reads and len(tokens.reads) == 3
 
 
 def test_rule_25_a_deploy_and_a_set_reach_the_one_application_named():

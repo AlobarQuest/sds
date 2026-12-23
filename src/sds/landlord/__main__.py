@@ -20,6 +20,7 @@ from sds.landlord.asks import Landlord
 from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
 from sds.landlord.coolify import Coolify
+from sds.landlord.coolify_version import READ_EVERY_S, CoolifysVersion
 from sds.landlord.docker import Docker
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.journal import Journal
@@ -64,14 +65,17 @@ def schedules(
     settings: Settings, landlord: Landlord, stop: threading.Event
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
-    the firewall's probe, and the proxy's place on each client's networks."""
+    the firewall's probe, the proxy's place on each client's networks, and the read of Coolify's
+    version until it's a tested one."""
     launches = landlord.launches
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
+    version = landlord.coolifys_version.look_on_schedule
     return (
         partial(reap_every, launches, stop),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
         partial(every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", holds),
+        partial(every, READ_EVERY_S, stop, "a read of Coolify's version failed", version),
     )
 
 
@@ -98,16 +102,19 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             private_target=Target(settings.private_address, settings.private_port),
             dns=settings.launch_dns,
             probe_image=settings.probe_image,
+            launch_images=settings.launch_images,
             read_caps=settings.read_caps,
         ),
         now=lambda: datetime.now(UTC),
     )
+    hosting = Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound)
     backups = settings.backups
     return Landlord(
-        clients=ClientList(settings.clients, settings.state, journal),
+        clients=ClientList(settings.clients, settings.state, journal, settings.served_here),
         hashes=settings.hashes,
         tokens=tokens,
-        hosting=Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound),
+        hosting=hosting,
+        coolifys_version=CoolifysVersion(hosting.version),
         launches=launches,
         logs_caps=settings.logs_caps,
         served_here=settings.served_here,

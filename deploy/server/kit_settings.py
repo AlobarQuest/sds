@@ -142,6 +142,11 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
         "record_owner_password": _ID,
     },
 }
+# Where a person reads what the kit can't learn by itself, for a setting that's bad or missing.
+WHERE_ITS_GIVEN: Final = dict.fromkeys(
+    (f"images.{part}" for part in (LANDLORD, INSTANCE, CHANGE_MANAGER)),
+    "; the job summary of the `Images` workflow's run for its commit gives it, with its digest",
+)
 # The tables whose settings a part's own reader reads.
 PARTS_TABLES: Final = (LANDLORD, INSTANCE, CHANGE_MANAGER)
 TABLES: Final = frozenset({*READERS, *PARTS_TABLES, "limits", "share"})
@@ -208,6 +213,7 @@ def _read(name: str, given: object, problems: list[str]) -> dict[str, Any]:
     read = {key: reader(table.get(key)) for key, reader in readers.items()}
     problems += [
         f"{name}.{key}: it's {'of the wrong shape' if key in table else 'missing'}"
+        f"{WHERE_ITS_GIVEN.get(f'{name}.{key}', '')}"
         for key, value in read.items()
         if value is None
     ]

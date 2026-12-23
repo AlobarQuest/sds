@@ -190,16 +190,32 @@ def test_rule_18_an_unfinished_create_never_takes_a_resource_of_its_name_from_an
 )
 def test_rule_18_a_list_that_gives_two_clients_one_resource_is_refused_by_key(old, new, key):
     with pytest.raises(ListError) as refused:
-        good_clients(HOSTED_LIST.replace(old, new).encode(), {})
+        good_clients(HOSTED_LIST.replace(old, new).encode(), {}, ())
     [problem] = refused.value.problems
     assert problem.startswith(f"clients.client-b.{key}: ")
     assert new not in problem
 
 
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("change-manager-b.example.test", "public_names.change_manager"),
+        ("web-b.example.test", "public_names.apps"),
+    ],
+)
+def test_rule_18_a_name_this_servers_own_containers_call_is_never_a_clients(name, key):
+    served_here = ("id.example.test", name)
+    with pytest.raises(ListError) as refused:
+        good_clients(HOSTED_LIST.encode(), {}, served_here)
+    [problem] = refused.value.problems
+    assert problem.startswith(f"clients.client-b.{key}: ")
+    assert "SDS_LANDLORD_SERVED_HERE" in problem and name not in problem
+
+
 def test_rule_18_a_server_and_a_github_app_are_shared_and_one_client_may_name_its_own_twice():
     twice = 'a-web-app = "appuuida1"\na-web-again = "appuuida1"'
     listed = HOSTED_LIST.replace('a-web-app = "appuuida1"', twice)
-    assert set(good_clients(listed.encode(), {})) == {"client-a", "client-b"}
+    assert set(good_clients(listed.encode(), {}, ())) == {"client-a", "client-b"}
 
 
 @pytest.mark.parametrize(
@@ -216,7 +232,7 @@ def test_rule_18_a_server_and_a_github_app_are_shared_and_one_client_may_name_it
 def test_rule_18_the_list_and_the_created_records_are_counted_together(name, client, uuid):
     created = {name: created_record(client, DATABASE, uuid, 1, 1)}
     with pytest.raises(ListError) as refused:
-        good_clients(HOSTED_LIST.encode(), created)
+        good_clients(HOSTED_LIST.encode(), created, ())
     [problem] = refused.value.problems
     assert problem.startswith("clients.client-b.apps.b-web-app: ")
     assert f"the landlord's record of {name}, for {client}" in problem

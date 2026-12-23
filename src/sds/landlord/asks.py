@@ -53,6 +53,7 @@ from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
 from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import NOBODYS, Client, ListError
+from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.on_branch import on_branch
@@ -64,8 +65,9 @@ from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 @dataclass(frozen=True)
 class Landlord:
     """What the asks are served from: the clients' list, the hashes' path, the vendors, the
-    launches, the caps on a read of logs, the public names served on this server that SDS's own
-    containers call, and what a backup needs, none when backups aren't set."""
+    launches, the caps on a read of logs, what was found of Coolify's version, the public names
+    served on this server that SDS's own containers call, and what a backup needs, none when backups
+    aren't set."""
 
     clients: ClientList
     hashes: Path
@@ -73,6 +75,7 @@ class Landlord:
     hosting: Hosting
     launches: Launches
     logs_caps: LogsCaps
+    coolifys_version: CoolifysVersion
     served_here: tuple[str, ...]
     backups: Backups | None = None
     migrations: MigrationSettings | None = None

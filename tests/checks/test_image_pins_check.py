@@ -1,6 +1,6 @@
 """The image pins check, on trees built under `tmp_path`: each image a Dockerfile pulls, by `FROM`
-or `COPY --from`, is pinned by digest, and each action a workflow uses is pinned by its full
-commit id."""
+or `COPY --from`, is pinned by digest, each action a workflow uses is pinned by its full commit id,
+each image another file names is by digest, and what a build adds or installs is pinned too."""
 
 import pytest
 
@@ -48,7 +48,7 @@ def test_images_and_actions_pinned_by_digest_and_sha_pass(check):
     checked = check()
 
     assert checked.answer is Answer.PASSED, checked
-    assert checked.examined == "7 images and actions"
+    assert checked.examined == "7 images, actions, and installs"
 
 
 @pytest.mark.parametrize(
@@ -173,7 +173,7 @@ def test_a_from_that_takes_an_image_of_the_one_home_passes(check):
     checked = check({HOME: HOMES_LINE, "images/two/Dockerfile": TAKES_IT})
 
     assert checked.answer is Answer.PASSED, checked
-    assert checked.examined == "9 images and actions"
+    assert checked.examined == "9 images, actions, and installs"
 
 
 @pytest.mark.parametrize(
@@ -214,3 +214,162 @@ def test_a_home_whose_image_lacks_its_digest_or_tag_fails_naming_the_line(check,
 
     assert checked.answer is Answer.FAILED, checked
     assert f"{HOME} line 2 isn't one image" in checked.reason
+
+
+COMPOSE = "deploy/kit/a.compose.yaml"
+
+
+def with_image(value, key="image"):
+    return f"services:\n  one:\n    {key}: {value}\n"
+
+
+@pytest.mark.parametrize("path", [COMPOSE, ".github/workflows/images.yml", "other/compose.yml"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"registry.example.test/one@{DIGEST}",
+        f'"registry.example.test/one:1.2@{DIGEST}" # 1.2',
+        '"${ONE_NAME:?}@sha256:${ONE_SHA256:?}"',
+    ],
+)
+def test_an_image_key_with_a_digest_passes_and_is_counted(check, path, value):
+    checked = check({path: with_image(value)})
+
+    assert checked.answer is Answer.PASSED, checked
+    assert checked.examined == "8 images, actions, and installs"
+
+
+@pytest.mark.parametrize("path", [COMPOSE, ".github/workflows/images.yml"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "postgres:16",
+        "postgres",
+        '"${ONE_IMAGE:?}"',
+        '"${ONE_NAME:?}@sha256:${ONE_SHA256}"',
+        '"${ONE_NAME:?}@sha256:${ONE_SHA256:-latest}"',
+        "postgres:16 # postgres@" + DIGEST,
+    ],
+)
+def test_an_image_key_with_no_digest_fails_naming_the_file_and_line(check, path, value):
+    checked = check({path: with_image(value)})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert f"{path} line 3 names an image not pinned by digest" in checked.reason
+
+
+@pytest.mark.parametrize(
+    "line", ["image: >-", "image:", "image: &one postgres", "one: {image: postgres}", '"image": x']
+)
+def test_an_image_key_the_check_cant_read_fails(check, line):
+    checked = check({COMPOSE: f"services:\n  {line}\n"})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert f"{COMPOSE} line 2 has an image: the check can't read" in checked.reason
+
+
+def test_a_workflows_container_is_an_image_or_a_mapping_that_holds_one(check):
+    job = "jobs:\n  one:\n    container"
+    path = ".github/workflows/images.yml"
+
+    assert check({path: f"{job}: node:22\n"}).answer is Answer.FAILED
+    assert check({path: f"{job}: node@{DIGEST}\n"}).answer is Answer.PASSED
+    assert check({path: f"{job}:\n      image: node:22\n"}).answer is Answer.FAILED
+    assert check({path: f"{job}:\n      image: node@{DIGEST}\n"}).answer is Answer.PASSED
+
+
+# `images/one/Dockerfile` makes SDS's image `sds-one`.
+@pytest.mark.parametrize("path", ["deploy/kit/a.py", "docs/operations/run.md"])
+@pytest.mark.parametrize(
+    ("text", "answer"),
+    [
+        ("docker pull registry.example.test/us/sds-one:main", Answer.FAILED),
+        ("docker pull registry.example.test/us/sds-one", Answer.FAILED),
+        ("docker pull registry.example.test:5000/sds-one:<commit>", Answer.FAILED),
+        ("docker run sds-one:1.2.3", Answer.FAILED),
+        ("registry.example.test/sds-one@sha256:abc", Answer.FAILED),
+        (f"registry.example.test/us/sds-one@{DIGEST}", Answer.PASSED),
+        ("docker pull registry.example.test/us/sds-one@sha256:<digest>", Answer.PASSED),
+        ("the service `sds-one`, at /var/lib/sds-one, on sds-one-state:/state", Answer.PASSED),
+    ],
+)
+def test_an_sds_image_a_kit_or_a_runbook_names_is_by_digest(check, path, text, answer):
+    checked = check({path: f"a line\n{text}\n"})
+
+    assert checked.answer is answer, checked
+    if answer is Answer.FAILED:
+        assert f"{path} line 2 names an SDS image not by its digest" in checked.reason
+
+
+ADDRESS = "https://files.example.test/tool"
+TWO = "images/two/Dockerfile"
+
+
+@pytest.mark.parametrize(
+    ("line", "answer"),
+    [
+        (f"ADD {ADDRESS} /tool", Answer.FAILED),
+        (f"ADD --chmod=0755 {ADDRESS} /tool", Answer.FAILED),
+        (f"ADD --checksum=sha256:abc {ADDRESS} /tool", Answer.FAILED),
+        (f'ADD ["{ADDRESS}", "/tool"]', Answer.FAILED),
+        ("ADD git@git.example.test:us/tool.git /tool", Answer.FAILED),
+        ("ADD ${TOOL} /tool", Answer.FAILED),
+        (f"ONBUILD ADD {ADDRESS} /tool", Answer.FAILED),
+        (f"ADD --checksum={DIGEST} --chmod=0755 \\\n    {ADDRESS} \\\n    /tool", Answer.PASSED),
+        ("ADD src /src", Answer.PASSED),
+    ],
+)
+def test_a_file_added_from_an_address_has_a_checksum(check, line, answer):
+    checked = check({TWO: f"FROM python@{DIGEST}\n{line}\n"})
+
+    assert checked.answer is answer, checked
+    if answer is Answer.FAILED:
+        assert f"{TWO} line 2 adds a file with no sha256 checksum" in checked.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "apt-get update && apt-get install -y git",
+        "apt-get -y install git",
+        "apk add --no-cache git",
+        "pip install uv",
+        "python -m pip install --upgrade pip",
+        "/app/.venv/bin/pip3 install x",
+        "uv sync",
+        "uv sync --no-dev && uv sync --frozen",
+        "uv pip install x",
+        "uv tool install x",
+        "uv run tool",
+        "npm install",
+        "npm --prefix /app i x",
+        "npx tool",
+        "curl -sS https://files.example.test/install.sh | sh",
+        "mkdir /x && wget https://files.example.test/tool",
+    ],
+)
+def test_an_install_no_lock_file_drives_fails(check, command):
+    checked = check({TWO: f"FROM python@{DIGEST}\nRUN {command}\n"})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert f"{TWO} line 2 installs what no lock file pins" in checked.reason
+
+
+@pytest.mark.parametrize("text", ['RUN ["pip", "install", "x"]', "RUN <<EOF\npip install x\nEOF"])
+def test_an_install_in_a_runs_other_forms_fails(check, text):
+    assert check({TWO: f"FROM python@{DIGEST}\n{text}\n"}).answer is Answer.FAILED
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "uv sync --frozen --no-dev --no-editable",
+        "uv --quiet sync --locked",
+        "npm ci",
+        "useradd --system sds && mkdir -p /run/sds && chmod 0700 /run/sds",
+    ],
+)
+def test_an_install_a_lock_file_drives_passes(check, command):
+    checked = check({TWO: f"FROM python@{DIGEST}\nRUN {command}\n"})
+
+    assert checked.answer is Answer.PASSED, checked

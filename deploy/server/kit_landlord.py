@@ -19,6 +19,7 @@ from kit_derived import (
 )
 from kit_networks import HERE, join
 from kit_run import PYTHON, Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
+from kit_server import Details
 from kit_settings import LANDLORD
 
 from sds.checks.json_object import object_from
@@ -26,6 +27,8 @@ from sds.checks.result import Answer
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import PLACED
 from sds.landlord.client_list import KEPT
+from sds.landlord.clients import Share
+from sds.landlord.coolify import DIGEST
 
 COMPOSE: Final = "landlord.compose.yaml"
 # The network of the destination every Coolify server starts with, where the service's record goes.
@@ -86,8 +89,10 @@ def landlord(kit: Kit) -> bool:
     coolify, server, settings = kit.coolify, kit.server, kit.settings
     limits, image = settings.limits[LANDLORD], settings.images[LANDLORD]
     environment = landlords_environment(settings)
+    image_name, image_sha256 = image.split(DIGEST)
     variables = environment | {
-        "SDS_LANDLORD_IMAGE": image,
+        "SDS_LANDLORD_IMAGE_NAME": image_name,
+        "SDS_LANDLORD_IMAGE_SHA256": image_sha256,
         "SDS_LANDLORD_CPUS": f"{limits.cpu_millicores / 1000:g}",
         "SDS_LANDLORD_MEMORY": f"{limits.memory_mib}m",
         "SDS_DOCKER_SOCKET_GID": str(_sockets_group(kit)),
@@ -114,7 +119,7 @@ def landlord(kit: Kit) -> bool:
 
     standing = server.details(kit.landlord)
     if standing is not None:
-        check_runs_as_given(standing, image, limits)
+        _check_runs_as_given(standing, image, limits)
     if on_these_settings() is None:
         changed = True
         coolify.set_service_variables(service, variables)
@@ -125,8 +130,16 @@ def landlord(kit: Kit) -> bool:
         kit.until("the landlord on its settings", on_these_settings)
         started = server.details(kit.landlord)
         if started is not None:
-            check_runs_as_given(started, image, limits)
+            _check_runs_as_given(started, image, limits)
     return changed
+
+
+def _check_runs_as_given(found: Details, image: str, limits: Share) -> None:
+    """Stops, too, when the landlord's container has more access than its compose file gives it, by
+    an earlier kit's file or by Coolify: before its secrets are placed there."""
+    check_runs_as_given(found, image, limits)
+    if not found.least_access:
+        raise failed(f"{found.name} has more access than {COMPOSE} gives; it's left as it is")
 
 
 def _sockets_group(kit: Kit) -> int:
