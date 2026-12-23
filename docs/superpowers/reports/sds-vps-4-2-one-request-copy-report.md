@@ -13,7 +13,10 @@ The fault was confirmed on `main` (24f566c) first: a test that copies 3,000 file
 - **Start's time limit:** `START_TIMEOUT`, 2,400 s. Its expiry is checked against when the reply came, because a slow start's launch would otherwise look as if it outlived its limit.
 
 ## Checks
-- `make check`: PENDING
+- `make check`: **not green here.** It ended `all checks: couldn't check: tests`: pytest ran past its 1,500 s limit on a machine shared with other workers. Every other check passed.
+- The same commit's whole suite, run in four parts: 20,904 passed, 2 failed. Neither is in code this changes. The full check still has to pass in CI.
+  - `test_a_callback_giving_an_error_is_refused_and_says_nothing_of_it` fails only when `end_to_end` runs before `change_manager`, an order `make check` doesn't use. `change_manager` alone passes.
+  - `test_rule_25_a_wrong_typed_id_deletes_nothing` failed once, then passed in four reruns. Its `rows` helper sorts by a column that's the same in every row, so the order isn't fixed.
 - The archive reader against real `git archive` output: this repository's 2,176 files all matched; in a made-up one (a 100 MiB file, long and non-ASCII paths and links), only the files its `.gitattributes` changes differed.
 - `/code-review` (medium): 6 findings. Five fixed; the sixth is the 32-file cap, under Concerns.
 - `code-standards risk`: `high-risk` (secrets area), so `vendor-review` ran: Claude and Codex finished, agy off by configuration. 3 findings: two fixed (expiry checked too loosely; no test for a wrong blob), the third is the 32-file cap. I didn't write separate reproductions; each fix has a test. The review wasn't run again after those fixes.
