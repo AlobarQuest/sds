@@ -11,8 +11,8 @@ This branch holds all of #341 (`7c50e7e1`) and `main` with #340, and this change
 - **The alert book** (`alert_book.py`) takes resolved alerts. One that isn't taken is tried in every pass until it is. Firing and resolved alerts on one key reach alert-hub in the order they were raised, so an app that goes down again before its resolve arrived still notifies, and an outage that ended before its alert arrived is still told.
 
 ## Checks
-- **The tests** in `tests/instance/run/down_apps/` run the lane and the runner, with the sender's real body, over a made-up alert-hub that keeps which alerts are open. They cover each case in the handoff, and three more: a restart between two looks, a second outage before the resolve arrived, and an outage that ended before its alert arrived.
-- **The second-outage tests fail on `7c50e7e1`**, with house rule 4 on and off, and with the instance restarted between. In all, 8 of the 11 fail there. The other 3 hold there too: still down, couldn't check, and a restart between two looks.
+- **The tests** in `tests/instance/run/down_apps/` run the lane and the runner, with the sender's real body, over a made-up alert-hub that keeps which alerts are open. They cover each case in the handoff, and four more: a restart between two looks, a second outage before the resolve arrived, and one or two outages that ended before their alerts arrived.
+- **The second-outage tests fail on `7c50e7e1`**, with house rule 4 on and off, and with the instance restarted between. In all, 9 of the 12 fail there. The other 3 hold there too: still down, couldn't check, and a restart between two looks.
 RESULTS
 
 ## Concerns

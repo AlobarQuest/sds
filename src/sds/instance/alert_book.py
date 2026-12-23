@@ -126,7 +126,8 @@ class AlertBook:
             if kept is not None and kept.alert.status != alert.status:
                 # The condition ended or opened again, so this is another alert, after that one.
                 if kept.taken is None:
-                    before = (*before, kept)
+                    # The new one holds the whole order, so each is sent once.
+                    before, kept.before = (*before, kept), ()
                 kept = None
             if kept is not None and kept.taken is None and kept.tried is not None:
                 kept.closed = over

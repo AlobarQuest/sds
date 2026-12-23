@@ -110,3 +110,15 @@ def test_an_outage_that_ended_before_its_alert_was_sent_is_still_told_then_resol
 
     assert hub.took == [FIRING, RESOLVED]
     assert len(hub.outages()) == 1
+
+
+def test_two_outages_that_ended_before_their_alerts_were_sent_are_each_told_once(down_app, hub):
+    hub.unreachable = True
+    for up in (False, True, False, True):
+        down_app.look(up=up)
+    hub.unreachable = False
+
+    down_app.look(up=True)
+
+    assert hub.took == [FIRING, RESOLVED, FIRING, RESOLVED]
+    assert len(hub.outages()) == 2
