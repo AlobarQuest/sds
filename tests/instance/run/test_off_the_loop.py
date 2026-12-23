@@ -354,6 +354,20 @@ def test_a_slow_alert_is_known_to_be_sent_once_its_taken_and_isnt_sent_twice(hel
     assert hub.sent == [ALERT, ALERT]
 
 
+def test_a_slow_alerts_answer_isnt_given_once_another_alert_took_its_key(held):
+    hub = Hub()
+    sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
+    another = replace(ALERT, message="another")
+    sender.send(ALERT)
+    held.finish()
+    sender.send(another)
+    held.finish()
+
+    assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    held.finish()
+    assert hub.sent == [ALERT, another, ALERT]
+
+
 def test_a_slow_alert_that_alert_hub_refused_is_never_known_to_be_sent(held):
     class Refuses:
         def send(self, alert):

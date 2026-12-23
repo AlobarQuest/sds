@@ -160,6 +160,17 @@ def test_rule_21_an_alert_about_the_lock_that_couldnt_be_sent_is_tried_again(
     assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 3
 
 
+def test_rule_21_an_alert_about_the_lock_is_tried_again_while_another_runner_holds_it(
+    wired, clock, sender, hub
+):
+    hub.raises = OSError("made-up")
+    lock = Answers(OperationalError("made-up", None, Exception("zz-secret")), False)
+
+    waiting(wired, clock, sender, lock, poll=float(wired.every)).run(PassesTime(4))
+
+    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 4
+
+
 def test_rule_21_a_wait_for_another_runner_is_raised_only_once_its_long(wired, clock, sender, hub):
     waiting(wired, clock, sender, Answers(False), poll=LONG_WAIT / 4).run(PassesTime(4))
     assert hub.sent == []

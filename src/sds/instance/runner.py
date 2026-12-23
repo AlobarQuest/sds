@@ -92,6 +92,8 @@ LOG = structlog.get_logger(__name__)
 GOING_ON: Final = frozenset({StepKind.MOVED, StepKind.RAN, StepKind.REPLIED})
 MOST_STEPS: Final = 100
 EXPIRY_NOT_RAISED: Final = "the proposal version expired, and alert-hub hasn't its alert yet"
+# The conditions the alarm reads from the record, whatever the step said.
+FROM_THE_RECORD: Final = frozenset({Condition.PAST_LIMIT, Condition.LAUNCH_LEFT})
 # The parts of a pass whose alerts the book is told of, beside each lane, work, step, and read.
 A_PASS: Final = "pass"
 THE_STOP: Final = "stop"
@@ -199,16 +201,21 @@ class Runner:
 
     def _alarm_answered(self, work: str, answers: Sequence[WorkAnswer], step: Step | None) -> None:
         """Tell the book which of the work's conditions are open, and raise what the alarm couldn't
-        raise itself: a work it couldn't check, or an alert it had no key for. A step that raised,
-        or that the stop held, says nothing of the condition an earlier one gave."""
-        keys = [answer.key for answer in answers if answer.key is not None]
+        raise itself: a work it couldn't check, or an alert it had no key for. Some conditions are
+        read from the record, and the others are what a step said: one that raised, or that the stop
+        held, says nothing of the condition an earlier one gave."""
+        keyed = [(answer.key, answer.condition) for answer in answers if answer.key is not None]
+        stands = [key for key, condition in keyed if condition in FROM_THE_RECORD]
+        said = [key for key, condition in keyed if condition not in FROM_THE_RECORD]
         unraised = [
             answer
             for answer in answers
             if answer.key is None and answer.answer is not Answer.NOTHING_TO_RAISE
         ]
-        whole = not unraised and step is not None and step.kind is not StepKind.HELD
-        self._wired.sender.now_open(("work", work), keys, whole=whole)
+        whole = not unraised
+        self._wired.sender.now_open(("stands", work), stands, whole=whole)
+        whole = whole and step is not None and step.kind is not StepKind.HELD
+        self._wired.sender.now_open(("said", work), said, whole=whole)
         key = alarm_key(self._wired.instance, work)
         for answer in unraised:
             message = f"The work alarm has no answer for {work}: {answer.reason}."
@@ -300,6 +307,9 @@ class Runner:
                 step = self._wired.orchestrator.step(work, self._clock())
                 if step.kind is StepKind.EXPIRED:
                     self._expiries_to_raise.add(work)
+                if step.kind in GOING_ON:
+                    # The work went on, so what an earlier step said of it isn't so any more.
+                    self._wired.sender.now_open(("said", work), (), whole=True)
                 if step.kind not in GOING_ON or self._ending.is_set():
                     break
         except Exception as error:

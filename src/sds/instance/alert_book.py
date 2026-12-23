@@ -11,6 +11,8 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
 - **Closed.** `now_open` says which conditions a part of a pass found open. One that's no longer
   open is forgotten, so it's sent at once when it opens again. Its alert is still tried until
   alert-hub takes it.
+- **Refused.** An alert refused as it's written, such as one too long, would be refused every time.
+  So `INSTEAD`, in fixed words, goes in its place on the same key, and the log says why.
 - **After a restart** nothing here is known, so each condition that's still open is sent again:
   twice is better than never. An alert raised for something that happened once, and that alert-hub
   never took, ends with the process, and its log line stays.
@@ -25,7 +27,7 @@ The runner's loop calls everything here but `owe` and `path`, which any thread m
 
 import threading
 from collections.abc import Callable, Collection, Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -49,6 +51,11 @@ ALERT_AGAIN_AFTER: Final = WholeNumber(
     default=6 * 60 * 60,
 )
 
+REFUSED_TITLE: Final = "An alert was refused as it was written"
+INSTEAD: Final = (
+    "The alert on this key was refused, so this one goes in its place. The log says why."
+)
+
 PATH_CHECK: Final = "alerts reach alert-hub"
 NOT_CHECKED: Final = "nothing has been sent to alert-hub since this process started"
 NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instance's log says why"
@@ -57,12 +64,14 @@ NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instanc
 @dataclass
 class _Kept:
     """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
-    while it hasn't. `closed` says the condition isn't open any more, or never stays open."""
+    while it hasn't, and `failed` says it had one in any pass. `closed` says the condition isn't
+    open any more, or never stays open."""
 
     alert: Alert
     taken: SendAnswer | None = None
     at: datetime | None = None
     tried: SendAnswer | None = None
+    failed: bool = False
     closed: bool = False
 
 
@@ -118,7 +127,7 @@ class AlertBook:
         """Try `alert`, for something that happened once, in every pass until alert-hub takes
         it."""
         with self._lock:
-            self._kept[alert.key] = _Kept(alert, closed=True)
+            self._kept[alert.key] = _Kept(alert, failed=True, closed=True)
 
     def end_of_pass(self) -> None:
         """Try each alert not taken that this pass didn't try, and check the path when the last
@@ -145,7 +154,9 @@ class AlertBook:
 
     def _path(self) -> Found:
         last = self._last
-        if self._not_taken() or (last is not None and last.answer is not Send.SENT):
+        if any(kept.failed for kept in self._not_taken()) or (
+            last is not None and last.answer is not Send.SENT
+        ):
             return Found(1, "path to alert-hub", problems=(NOT_TAKEN,))
         if last is None:
             raise CouldntCheckError(NOT_CHECKED)
@@ -162,9 +173,13 @@ class AlertBook:
     def _try(self, kept: _Kept) -> SendAnswer:
         alert = kept.alert
         answer = self._ask(alert)
+        if answer.answer is Send.REFUSED and alert.title != REFUSED_TITLE:
+            LOG.error("an alert was refused as it was written", key=alert.key, reason=answer.reason)
+            kept.alert = replace(alert, title=REFUSED_TITLE, message=INSTEAD)
+            answer = self._ask(kept.alert)
         with self._lock:
             if answer.answer is not Send.SENT:
-                kept.tried = answer
+                kept.tried, kept.failed = answer, True
                 return answer
             kept.taken, kept.at = answer, self._clock()
             if kept.closed and self._kept.get(alert.key) is kept:

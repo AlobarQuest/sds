@@ -131,3 +131,38 @@ def test_a_server_errors_alert_that_isnt_taken_is_sent_by_a_later_pass(book, mad
     book.end_of_pass()
     book.end_of_pass()
     assert made_up.sent.count(ALERT) == 1
+
+
+def test_an_alert_refused_as_its_written_goes_as_a_fixed_one_on_the_same_key(book, made_up):
+    """Such as one too long: sent again unchanged, it would be refused every time."""
+
+    class Refuses(Hub):
+        def send(self, alert):
+            super().send(alert)
+            if alert.message == "m":
+                return SendAnswer(Send.REFUSED, reason="made-up")
+            return SendAnswer(Send.SENT, outcome="created")
+
+    hub = Refuses()
+    book._sender = hub
+    assert book.send(ALERT).answer is Send.SENT
+    book.end_of_pass()
+
+    first, instead = hub.sent
+    assert first == ALERT
+    assert (instead.key, instead.severity, instead.status) == ("k", "critical", "firing")
+    assert ALERT.message not in (instead.title, instead.message)
+    assert book.path().answer is Answer.PASSED
+
+
+def test_an_alert_thats_being_sent_now_doesnt_fail_the_path(clock):
+    class Asks(Hub):
+        def send(self, alert):
+            self.during = book.path().answer
+            return super().send(alert)
+
+    hub = Asks()
+    book = AlertBook(hub, clock, EVERY, CHECK)
+    book.end_of_pass()
+    book.send(ALERT)
+    assert hub.during is Answer.PASSED

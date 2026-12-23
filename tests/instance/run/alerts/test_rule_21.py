@@ -222,3 +222,21 @@ def test_rule_21_a_report_that_couldnt_check_doesnt_hide_the_missed_backup(wired
     [unread] = titled(hub, RunnerAlert.REPORT_COULDNT_CHECK.title)
     [missed] = titled(hub, RunnerAlert.BACKUP_MISSED.title)
     assert unread["key"] != missed["key"]
+
+
+def test_rule_21_a_condition_that_closed_and_opened_again_in_one_pass_is_sent_at_once(
+    quiet, arrived, passes, hub
+):
+    class InTurn(StepsRaise):
+        kinds = (StepKind.REFUSED, StepKind.RAN, StepKind.REFUSED, StepKind.REFUSED)
+
+        def step(self, work, now):
+            kind, *self.kinds = self.kinds
+            return Step(kind, "made-up")
+
+    arrived("work-a", Stage.MAKE)
+
+    passes(replace(quiet, orchestrator=InTurn(quiet.orchestrator, None))).run(3)
+
+    sent = [alert for alert in hub.sent if alert["title"].startswith("Work refused")]
+    assert len(sent) == 2

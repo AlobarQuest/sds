@@ -96,7 +96,7 @@ class OneRunner:
             pass
 
     def _taken(self, ending: threading.Event) -> bool:
-        waited, raise_at = 0.0, LONG_WAIT
+        waited, raise_at, try_at = 0.0, LONG_WAIT, 0.0
         while not ending.is_set():
             pause = self._poll
             try:
@@ -117,6 +117,9 @@ class OneRunner:
                 LOG.error("the record's lock couldn't be asked for", error=type(error).__name__)
                 self._alert(f"the record couldn't be asked: {named(error)}")
                 pause = self.wired.every
+            if waited >= try_at:
+                try_at = waited + self.wired.every
+                self._alerts.end_of_pass()
             waited += pause
             ending.wait(pause)
         return False
@@ -128,4 +131,3 @@ class OneRunner:
             RunnerAlert.LOCK_NOT_TAKEN,
             f"The instance's runner can't take the record's lock, so no work moves: {why}.",
         )
-        self._alerts.end_of_pass()

@@ -98,4 +98,7 @@ def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -
         f" Raised {report.number} times until the client marks it rotated in Change Manager."
     )
     key = exposure_key(instance, report.work)
-    return send_alert(sender, key, RunnerAlert.EXPOSED_CREDENTIAL, message)
+    sent = send_alert(sender, key, RunnerAlert.EXPOSED_CREDENTIAL, message)
+    if sent:
+        LOG.info("an alert was sent", key=key)
+    return sent
