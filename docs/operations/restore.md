@@ -13,7 +13,9 @@ makes one. Before writing anything it refuses:
 - **a database that holds anything.**
 
 It refuses a live record's container only once the landlord's list
-[names the record](landlord-backups.md#what-the-landlord-does). Until then, check the container yourself.
+[names the record](landlord-backups.md#what-the-landlord-does). Until then, and after
+any run of the server kit that took that table off, check the container yourself. It also can't know the
+container of a database whose create was left unfinished.
 
 ## What must exist first
 
@@ -90,7 +92,7 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
 3. **Take the record off the landlord's list**, if it's there: remove the client's `record` table, and
    nothing else, by [Changing the landlord's list](server-run.md#changing-the-landlords-list). Keep a copy
    of the table. Until this is done the restore refuses the record's container, because the list says it's
-   live. Don't run the server kit again until step 6.
+   live. Don't run the server kit again until the last step is done.
 4. **Make an empty database beside it**, and **restore into it**. Check first that the container is this
    client's: with the record off the list, nothing else does.
 
@@ -114,7 +116,8 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
    Both names change, or neither does (`-1`). If there was no `sds_record`, leave out the first `-c`.
    A rename is refused while anything is connected to the database.
 6. **Put the record back on the landlord's list**: the same table, with the uuid of the database server
-   it's on now. Until then its backups are refused.
+   it's on now. Until then its backups are refused. A later run of the server kit can take it off again
+   ([The landlord's backups](landlord-backups.md#what-the-landlord-does)).
 7. **If the instance is a later version than the one that wrote the backup**, apply its migrations
    before it starts, with `sds-migrate-record`, which is safe to run again
    (`src/sds/instance/migrate_record.py`). An instance whose migrations aren't applied isn't ready.

@@ -35,16 +35,20 @@ database = "sds_record"
 - `database` is the database's name inside PostgreSQL. The landlord reads it from the list, never from an
   ask.
 - Neither the name nor the uuid may be anything else's: another resource on the list, another client's
-  record, or something the landlord created. A client with no such table has no record to back up, and an
+  record, or something the landlord created. The list's `standing` table may use the same name, since it
+  gives only the container's limits. A client with no such table has no record to back up, and an
   ask for one is refused like any name not on its list.
 - Being a record opens the backup ask alone. Every other ask that takes a name refuses it.
 
 [Changing the landlord's list](server-run.md#changing-the-landlords-list) says how to change it. The
-server kit doesn't write this table yet, and nothing asks for a record's backup on a schedule yet.
+server kit doesn't write this table yet, and where it writes the list, each run of it takes the table
+off: put it back after every run. Until it's back, the record isn't backed up, and the restore command
+doesn't know its container is live. Nothing asks for a record's backup on a schedule yet.
 
 When the list names a record that's also something the landlord created, every client's ask is couldn't
 check until it's mended, and the log line's `reason` names both. The command that changes the list
-doesn't catch this one, so read the log after adding a record.
+doesn't catch this one, and the landlord still says it's ready, so after adding a record ask for a
+backup of it, and read the log if it's refused or couldn't check.
 
 A record's backup has a manifest beside it, `<name>/<UTC time>.<ask id>.manifest.json`: the dump's size
 and SHA-256, and each table's row count and newest row's key and time, all from the dump's own moment.

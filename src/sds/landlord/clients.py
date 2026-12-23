@@ -10,8 +10,9 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.record]`: the client's own record, which its instance may ask to have backed up
   and nothing else: the landlord's `name` for it, its Coolify database's `uuid`, and its
   `database`'s name inside PostgreSQL. It's apart from the client's databases, so nothing that takes
-  one of those reaches it, and its name and uuid are given nowhere else on the list. A client with
-  none listed has no record to back up.
+  one of those reaches it, and its name and uuid are no other resource's on the list; `standing`
+  may give its container's limits under the same name. A client with none listed has no record to
+  back up.
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
   `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
   creates nothing.
