@@ -20,9 +20,9 @@ into it in `landlord_launch_write`.
   another shape is refused, `not_a_name`, as for every ask.
 - `200`: started. Exactly `{"launch", "work", "round", "number", "expires_at"}`: the launch is the
   landlord's name for it (`RESOURCE_NAME`); the work, round, and number are the ones asked; the
-  expiry is ISO 8601 with a zone, after the time asked and no later than the time limit plus
-  `EXPIRY_ALLOWANCE` after the launch is made, which is at most `START_TIMEOUT` after it's asked
-  for. Asking again for the same work, round, and number answers the same
+  expiry is ISO 8601 with a zone, after the reply and no later than the time limit plus
+  `EXPIRY_ALLOWANCE` after it, since the limit runs from when the launch is made. Asking
+  again for the same work, round, and number answers the same
   launch, started, while it stands (rule 21).
 - `410`: ended. Exactly the work, round, and number asked: that launch was started and has since
   been removed, by a remove or its time limit, and the landlord never starts it again. The caller
@@ -229,15 +229,13 @@ def is_the_launch(given: Mapping[str, object], asked: StartAsk) -> bool:
     )
 
 
-def expiry_fault(
-    expiry: datetime, now: datetime, asked: StartAsk, *, start_took: float = 0.0
-) -> str | None:
-    """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, or None:
-    it has expired, or it outlives the time limit asked plus the allowance. `start_took` is the
-    most seconds after `now` the launch can have been made: none, for a `now` after the reply."""
+def expiry_fault(expiry: datetime, now: datetime, asked: StartAsk) -> str | None:
+    """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, a time
+    no earlier than the reply, or None: it has expired, or it outlives the time limit asked plus
+    the allowance."""
     if expiry <= now:
-        return "the launch expires at or before the time asked"
-    if expiry - now > timedelta(seconds=asked.time_limit_s + start_took) + EXPIRY_ALLOWANCE:
+        return "the launch expired by the time of the reply"
+    if expiry - now > timedelta(seconds=asked.time_limit_s) + EXPIRY_ALLOWANCE:
         return "the launch outlives the time limit asked, plus the allowance"
     return None
 
@@ -262,7 +260,7 @@ def remove_body(launch: str) -> dict[str, str]:
 
 
 def start_answer_from(status: int, body: bytes, asked: StartAsk, now: datetime) -> StartAnswer:
-    """The answer the landlord's reply gives to the start `asked`, asked at `now`."""
+    """The answer the landlord's reply gives to the start `asked`, received at `now`."""
     parsed = object_from(body)
     if status == START_STATUS:
         return _started(parsed, asked, now)
@@ -312,7 +310,7 @@ def _started(parsed: dict[str, object] | None, asked: StartAsk, now: datetime) -
     expiry = zoned_time(parsed[EXPIRES_AT])
     if expiry is None:
         return couldnt_start("the landlord's expiry isn't an ISO 8601 time with a zone")
-    fault = expiry_fault(expiry, now, asked, start_took=START_TIMEOUT)
+    fault = expiry_fault(expiry, now, asked)
     if fault is not None:
         return couldnt_start(fault)
     return StartAnswer(Start.STARTED, launch=launch, expires_at=expiry)

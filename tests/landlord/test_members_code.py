@@ -134,6 +134,14 @@ def test_the_few_files_a_gitattributes_leaves_out_or_rewrites_are_fetched_alone(
     assert len(github.sent) == 3 + MOST_FETCHED_ALONE
 
 
+def test_a_file_fetched_alone_must_be_the_blob_the_tree_names():
+    files = with_attributes(1)
+    github = FakeGitHubCode(files, archive_of({".gitattributes": files[".gitattributes"]}))
+    github.blobs = dict.fromkeys(github.blobs, b"other")
+    with pytest.raises(VendorFailed, match="isn't the one asked"):
+        copied(github)
+
+
 def test_more_files_than_the_cap_left_out_refuse_the_copy_and_none_is_fetched_alone():
     files = with_attributes(MOST_FETCHED_ALONE + 1)
     github = FakeGitHubCode(files, archive_of({".gitattributes": files[".gitattributes"]}))
