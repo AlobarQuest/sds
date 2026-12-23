@@ -11,6 +11,7 @@ from email.message import Message
 
 import pytest
 
+from sds.identity_and_secrets import https_sender
 from sds.identity_and_secrets.https_sender import (
     LARGEST_BODY,
     BodyTooLarge,
@@ -74,7 +75,8 @@ def test_a_redirect_is_never_followed(status):
     reply = sender_over(network)(
         "GET", "https://api.example.test/a", {"Authorization": "Bearer made-up"}, None, 4.0
     )
-    assert reply.status == status
+    assert (reply.status, reply.location) == (status, "https://elsewhere.example/x")
+    assert "elsewhere" not in repr(reply)
     assert len(network.sent) == 1
 
 
@@ -136,10 +138,19 @@ def test_a_body_at_a_callers_cap_is_read_whole():
     assert reply == Reply(404, b"x" * 10)
 
 
-def test_a_caller_cant_raise_the_cap():
+def test_a_caller_can_ask_for_a_larger_body_than_the_senders_own_cap():
     network = FakeHttps(200, b"x" * (LARGEST_BODY + 1))
+    reply = sender_over(network)(
+        "GET", "https://api.example.test/a", {}, None, 4.0, LARGEST_BODY + 1
+    )
+    assert len(reply.body) == LARGEST_BODY + 1
+
+
+def test_a_caller_cant_raise_the_cap_past_the_most_it_can_ask_for(monkeypatch):
+    monkeypatch.setattr(https_sender, "LARGEST_ASKED", 10)
+    network = FakeHttps(200, b"x" * 11)
     with pytest.raises(BodyTooLarge):
-        sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, LARGEST_BODY + 1)
+        sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, 11)
 
 
 @pytest.mark.parametrize("status", [200, 500])

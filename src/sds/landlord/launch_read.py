@@ -47,6 +47,7 @@ from sds.identity_and_secrets.landlord_launch_read import (
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, couldnt_check
 from sds.landlord.clients import Client
+from sds.landlord.commit_archive import SYMLINK_MODE
 from sds.landlord.ignored import GITIGNORE, Ignored
 from sds.landlord.launches import (
     COMMIT_LABEL,
@@ -57,7 +58,6 @@ from sds.landlord.launches import (
     owned,
     unsettled,
 )
-from sds.landlord.members_code import SYMLINK_MODE
 from sds.landlord.vendors import TreeEntry, VendorFailed
 from sds.modules.github.branch_writer import blob_id
 

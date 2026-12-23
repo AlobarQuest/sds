@@ -21,7 +21,8 @@ into it in `landlord_launch_write`.
 - `200`: started. Exactly `{"launch", "work", "round", "number", "expires_at"}`: the launch is the
   landlord's name for it (`RESOURCE_NAME`); the work, round, and number are the ones asked; the
   expiry is ISO 8601 with a zone, after the time asked and no later than the time limit plus
-  `EXPIRY_ALLOWANCE` after it. Asking again for the same work, round, and number answers the same
+  `EXPIRY_ALLOWANCE` after it, since the limit runs from when the launch is made. Asking again
+  for the same work, round, and number answers the same
   launch, started, while it stands (rule 21).
 - `410`: ended. Exactly the work, round, and number asked: that launch was started and has since
   been removed, by a remove or its time limit, and the landlord never starts it again. The caller
@@ -32,6 +33,11 @@ into it in `landlord_launch_write`.
 - `403`, for either: the landlord's one refusal, as for every ask: a repository not on the client's
   list, or a launch the landlord didn't create for this client.
 - Anything else couldn't check, and the landlord's text never reaches a reason.
+
+The landlord answers a start only once it has fetched the commit and pulled the image, which takes
+far longer than any other launch ask. So a start waits for `START_TIMEOUT`, not the caller's own
+timeout. The landlord's area can't be imported here, so its tests hold it above the landlord's
+limits. A start that got no answer in it is asked again, which is safe (rule 21).
 """
 
 import re
@@ -76,8 +82,12 @@ STARTED_KEYS: Final = frozenset({LAUNCH_KEY, *NAME_KEYS, EXPIRES_AT})
 MOST_CPU_MILLICORES: Final = 64_000
 MOST_MEMORY_MIB: Final = 65_536
 LONGEST_TIME_LIMIT_S: Final = 86_400
-# The landlord's clock and the instance's may differ; a minute more allows for that.
-EXPIRY_ALLOWANCE: Final = timedelta(seconds=60)
+# Seconds: the landlord's most for the image's pull (600) and for the commit's archive, tried three
+# times (360), and the rest for its small requests to GitHub and Docker.
+START_TIMEOUT: Final = 1800.0
+# A launch's limit runs from when it's made, up to a whole start after it's asked for. The
+# landlord's clock and the instance's may differ too; a minute more allows for that.
+EXPIRY_ALLOWANCE: Final = timedelta(seconds=START_TIMEOUT + 60)
 _COMPONENT: Final = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 _HOST_PART: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 PINNED_IMAGE: Final = re.compile(

@@ -1,13 +1,16 @@
 """A landlord served on a real local socket, with fake vendors: no test makes a network call
 beyond 127.0.0.1. Every credential and token is made when the tests run, so no file holds one."""
 
+import gzip
 import http.client
 import http.server
+import io
 import json
 import secrets
 import shutil
 import socket
 import socketserver
+import tarfile
 import tempfile
 import threading
 import time
@@ -366,9 +369,77 @@ class FakeCode:
             path: TreeEntry(mode, blob_id(content)) for path, (mode, content) in self.files.items()
         }
 
-    def contents(self, repository, blobs):
-        by_blob = {blob_id(content): content for _, content in self.files.values()}
-        return {blob: by_blob[blob] for blob in blobs}
+    def contents(self, repository, commit, tree):
+        return {path: self.files[path][1] for path in tree}
+
+
+REPOSITORY = Repository("made-up-owner/a-web", 101)
+ARCHIVE_FOLDER = "made-up-owner-a-web-0123456"
+ARCHIVE_TOKEN = "made-up-archive-token"
+ARCHIVE_ADDRESS = (
+    f"https://codeload.github.com/made-up-owner/a-web/legacy.tar.gz/{COMMIT}?token={ARCHIVE_TOKEN}"
+)
+
+
+def archive_entry(path, mode="100644", content=b"", **changed):
+    """One entry of GitHub's archive for a file, a symlink, or, for the mode `040000`, a folder."""
+    member = tarfile.TarInfo(f"{ARCHIVE_FOLDER}/{path}")
+    if mode == "040000":
+        member.type = tarfile.DIRTYPE
+    elif mode == "120000":
+        member.type, member.linkname = tarfile.SYMTYPE, content.decode()
+    else:
+        member.size, member.mode = len(content), 0o664
+    for name, value in changed.items():
+        setattr(member, name, value)
+    return member, content if member.isreg() else b""
+
+
+def archive_of(files, *more):
+    """GitHub's archive of `files`, each path's mode and content, with the entries `more` added:
+    the commit's id in a global header, then one folder that holds each file."""
+    entries = [archive_entry("", "040000", name=ARCHIVE_FOLDER)]
+    entries += [archive_entry(path, mode, content) for path, (mode, content) in files.items()]
+    packed = io.BytesIO()
+    with tarfile.open(
+        fileobj=packed, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": COMMIT}
+    ) as tar:
+        for member, content in [*entries, *more]:
+            tar.addfile(member, io.BytesIO(content))
+    return gzip.compress(packed.getvalue(), compresslevel=1)
+
+
+def tree_reply(files):
+    tree = [
+        {"path": p, "mode": m, "type": "blob", "sha": blob_id(c), "size": len(c)}
+        for p, (m, c) in files.items()
+    ]
+    return json_reply(200, {"tree": tree, "truncated": False})
+
+
+class FakeGitHubCode:
+    """GitHub's git API and its archive host for one commit's `files`, answered by each request's
+    address and recorded in `sent`. `archive` and `redirect` stand in for its own replies."""
+
+    def __init__(self, files, archive=None, redirect=None):
+        self.files = files
+        self.archive = Reply(200, archive_of(files) if archive is None else archive)
+        self.redirect = redirect or Reply(302, b"", ARCHIVE_ADDRESS)
+        self.sent = []
+        self.caps = {}
+        self.blobs = {blob_id(content): content for _, content in files.values()}
+
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
+        self.sent.append(Sent(method, url, dict(headers), body or b""))
+        self.caps[url] = largest_body
+        if "/git/trees/" in url:
+            return tree_reply(self.files)
+        if "/git/blobs/" in url:
+            return Reply(200, self.blobs[url.rsplit("/", 1)[1]])
+        if url == f"https://api.github.com/repos/{REPOSITORY.full_name}/tarball/{COMMIT}":
+            return self.redirect
+        assert url == ARCHIVE_ADDRESS, "nothing else is asked for"
+        return self.archive
 
 
 def fake_launches(tmp_path, docker=None, code=None, clock=None):
