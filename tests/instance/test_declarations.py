@@ -3,7 +3,7 @@ import dataclasses
 import pytest
 
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import DeclarationRefusedError, SecretName, Switch
+from sds.instance.kinds import DeclarationRefusedError, SecretName, Switch, WholeNumber
 
 
 def switch(name="restarts", meaning="Whether it restarts."):
@@ -42,6 +42,13 @@ def test_a_name_of_sixty_letters_is_the_longest():
 def test_a_declaration_without_a_meaning_is_refused(meaning):
     with pytest.raises(DeclarationRefusedError, match="restarts"):
         switch(meaning=meaning)
+
+
+@pytest.mark.parametrize("default", [0, 6, True, "3"])
+def test_a_default_the_setting_doesnt_allow_is_refused(default):
+    limits = {"lowest": 1, "highest": 5, "zero_allowed": False}
+    with pytest.raises(DeclarationRefusedError, match="limit: its default"):
+        WholeNumber(name="limit", meaning="How many.", **limits, default=default)
 
 
 def test_a_declaration_cannot_be_changed():

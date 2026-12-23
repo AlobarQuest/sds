@@ -9,7 +9,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.stop import Switch
 from sds.propose.dependency import NO_NEW_VERSION
 from sds.record.member_entries import Reported
-from tests.intake.npm.conftest import NAMED, NOW
+from tests.intake.npm.conftest import EVERY, NAMED, NOW
 
 FIXED = Vulnerability.of(("1096302",), "<1.3.1", "1.3.1")
 
@@ -20,7 +20,7 @@ def test_a_known_vulnerability_starts_a_security_patch(reporter, registry, works
     assert answer.answer.taken is Taken.STORED
     [first] = works.entries(answer.answer.work)
     assert (first.kind, first.by.kind) == (SECURITY_PATCH.name, ActorKind.MODULE)
-    [fact] = member_record.entries(NAMED)
+    [_, fact] = member_record.entries(NAMED)
     assert type(fact) is Reported
     assert fact.kind == NPM_KNOWN_VULNERABILITY.name
     assert dict(fact.values) == {
@@ -38,7 +38,7 @@ def test_with_no_published_fix_it_still_starts_work_whose_fix_is_none(
     registry.vulnerabilities["left-pad"] = Vulnerability.of(("7",), "*", None)
     [answer] = reporter.report(NOW)
     assert works.entries(answer.answer.work)[0].kind == SECURITY_PATCH.name
-    [fact] = member_record.entries(NAMED)
+    [_, fact] = member_record.entries(NAMED)
     assert dict(fact.values)["fixed"] == NO_NEW_VERSION
 
 
@@ -53,7 +53,7 @@ def test_a_newer_release_and_a_vulnerability_start_one_work_each(reporter, regis
 def test_the_same_vulnerability_reported_again_finds_its_one_work(reporter, registry, works):
     registry.vulnerabilities["left-pad"] = FIXED
     [first] = reporter.report(NOW)
-    [again] = reporter.report(NOW)
+    [again] = reporter.report(NOW + EVERY)
     assert again.answer.work == first.answer.work
     assert len(works.kept) == 1
 

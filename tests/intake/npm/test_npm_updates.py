@@ -26,7 +26,7 @@ def test_a_newer_release_within_its_major_starts_work(reporter, registry, works,
         WITHIN_ITS_MAJOR_VERSION.name,
     )
     assert first.by.kind is ActorKind.MODULE
-    [fact] = member_record.entries(NAMED)
+    [_, fact] = member_record.entries(NAMED)
     assert type(fact) is Reported
     assert fact.kind == NPM_NEWER_VERSION.name
     assert dict(fact.values) == {"dependency": "left-pad", "locked": "1.3.0", "latest": "1.4.0"}
@@ -41,7 +41,8 @@ def test_a_newer_major_release_starts_work_to_a_new_major(reporter, registry, wo
 def test_the_same_version_reports_nothing(reporter, works, member_record):
     assert reporter.report(NOW) == ()
     assert works.kept == []
-    assert member_record.entries(NAMED) == ()
+    # The read itself, which has no kind, so it starts nothing.
+    assert [entry.kind for entry in member_record.entries(NAMED)] == [None]
 
 
 def test_an_older_release_reports_nothing(reporter, registry, works):

@@ -95,6 +95,7 @@ from sds.intake.exposure_settings import (
 )
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
+from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
 from sds.intake.restart_lane import RestartLane, RestartReport
 from sds.intake.restart_settings import (
@@ -168,6 +169,7 @@ from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE, is_a_member_checks_read
 from sds.verify.stage import VerifyStage
 from sds.watch_and_report.read_pause import READ_PAUSE
+from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY, SlowerReads
 from sds.watch_and_report.stage import WatchAndReportStage
 from sds.watch_and_report.wait import WAIT
 
@@ -279,6 +281,12 @@ def wire(
     )
     model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
     background = Background()
+    limits = TimeLimits(
+        {
+            stage: timedelta(seconds=settings.value_of(setting))
+            for stage, setting in TIME_LIMIT_SETTING_OF.items()
+        }
+    )
     sender = SenderOffTheLoop(outside.sender, background)
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
@@ -313,18 +321,15 @@ def wire(
                 clock=clock,
                 timeout=timeout,
                 read_pause=settings.value_of(READ_PAUSE),
+                slower_reads=timedelta(seconds=settings.value_of(SLOWER_READ_EVERY)),
+                limits=limits,
                 member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
                 deploy_pause=settings.value_of(DEPLOY_PAUSE),
             ),
         ),
         stop=outside.stop,
         budget=the_budget(settings),
-        limits=TimeLimits(
-            {
-                stage: timedelta(seconds=settings.value_of(setting))
-                for stage, setting in TIME_LIMIT_SETTING_OF.items()
-            }
-        ),
+        limits=limits,
         size_limit=settings.value_of(SIZE_LIMIT),
         wait=settings.value_of(WAIT),
         decide_reminder_after=timedelta(seconds=settings.value_of(DECIDE_REMINDER_AFTER)),
@@ -350,6 +355,7 @@ def wire(
         works=outside.record,
         members=outside.members,
         stop=outside.stop,
+        every=timedelta(seconds=settings.value_of(NPM_READ_EVERY)),
     )
     return Wired(
         orchestrator=orchestrator,
@@ -521,14 +527,18 @@ def module_stations(
     clock: Callable[[], datetime],
     timeout: float,
     read_pause: int,
+    slower_reads: timedelta,
+    limits: TimeLimits,
     member_checks_pause: int,
     deploy_pause: int,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
-    read waits `read_pause` seconds before it's read, each try of Verify's member's checks read
-    `member_checks_pause`, and each try of Release's deploy ask after the first `deploy_pause`
-    (`PausedReads`). `background` runs each call that reaches outside the instance off the loop, its
-    pause's look at the clock included, so a call that's under way never starts its pause again."""
+    read waits `read_pause` seconds before it's read, and one that waits at Watch and report past
+    its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of Verify's
+    member's checks read waits `member_checks_pause`, and each try of Release's deploy ask after the
+    first `deploy_pause` (`PausedReads`). `background` runs each call that reaches outside the
+    instance off the loop, its pause's look at the clock included, so a call that's under way never
+    starts its pause again."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -543,13 +553,17 @@ def module_stations(
     def each_members(build: Callable[[RepositoryToken], Station]) -> Station:
         return EachMembersStation(build, outside.record, outside.repositories, secret_store, clock)
 
+    running_commit = RunningCommitStation(
+        Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+    )
     reaches_outside: dict[str, Station] = {
         HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
-        RUNNING_COMMIT: PausedReads(
-            RunningCommitStation(
-                Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
-            ),
-            pause=read_pause,
+        RUNNING_COMMIT: SlowerReads(
+            running_commit,
+            PausedReads(running_commit, pause=read_pause, clock=clock),
+            every=slower_reads,
+            limits=limits,
+            record=outside.record,
             clock=clock,
         ),
         GITHUB: PausedReads(

@@ -2,7 +2,8 @@
 report's, after the release and in a rollback (rule 21).
 
 The wiring wraps the running-commit station in `sds.orchestrator.paused_reads.PausedReads`, so each
-try of a read waits this pause from when it was first asked.
+try of a read waits this pause from when it was first asked. Two reads at Watch and report don't
+(`slower_reads`): one that waits past the time limit, and the first after the Warden's retry.
 
 It has no default: an instance doesn't start without it (rule 20). Zero reads at once. Its ceiling
 is ten minutes, so a value can't hold a read back for longer than that (rule 32).
