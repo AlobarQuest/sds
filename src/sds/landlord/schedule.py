@@ -1,7 +1,8 @@
 """What the landlord does on a schedule, each on a thread of its own: the time limit's reaper
 (`reaper`), the firewall's probe (`launch_network`), the proxy's place on each client's networks
-(`proxy_networks`), and the read of Coolify's version (`coolify_version`). A pass that fails is
-logged, and the next tries again (rule 21).
+(`proxy_networks`), the read of Coolify's version (`coolify_version`), the asks of whether Docker
+and Coolify reply (`health_checks`), and the heartbeat (`heartbeat`). A pass that fails is logged,
+and the next tries again (rule 21).
 """
 
 import threading
@@ -14,18 +15,26 @@ from sds.landlord.vendors import VendorFailed
 
 
 def every(
-    seconds: float, stop: threading.Event, failed: str, *passes: Callable[[], object]
+    seconds: float,
+    stop: threading.Event,
+    failed: str,
+    *passes: Callable[[], object],
+    finished: Callable[[], object] = lambda: None,
 ) -> None:
     """Runs each of `passes` now, and again every `seconds`, until `stop` is set; `failed` is the
-    log line of one that raises."""
+    log line of one that raises, and `finished` is called after a round in which none did."""
     while True:
+        raised = False
         for each in passes:
             try:
                 each()
             except Exception as error:
                 # Not swallowed: logged, and the next pass tries again, so no error ends the
                 # schedule.
+                raised = True
                 log(failed, **why(error))
+        if not raised:
+            finished()
         if stop.wait(seconds):
             return
 

@@ -31,7 +31,7 @@ from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.landlord.client_list import good_clients
 from sds.landlord.clients import ListError, read_list
-from sds.landlord.settings import OPTIONAL, SettingError, settings_from
+from sds.landlord.settings import DEFAULT_HEARTBEAT_FILE, OPTIONAL, SettingError, settings_from
 from sds.landlord.settings import READERS as LANDLORDS
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 
@@ -126,6 +126,7 @@ def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
         "SDS_LANDLORD_PROBE_IMAGE": settings.images[PROBE],
         "SDS_LANDLORD_LAUNCH_IMAGES": json.dumps([NPM_LAUNCH_IMAGE]),
         "SDS_LANDLORD_PROXY": server["proxy"],
+        "SDS_LANDLORD_HEARTBEAT_FILE": DEFAULT_HEARTBEAT_FILE,
     }
 
 

@@ -21,6 +21,7 @@ project, which it only reads).
 |---|---|---|---|---|
 | `landlord-github-app-key` | `sds-landlord` | The GitHub App's private key, PEM | The landlord, at each GitHub ask | File `/run/sds/github-app-key` in the landlord's container (`SDS_LANDLORD_GITHUB_APP_KEY_FILE`), by the kit |
 | `landlord-coolify-token` | `sds-landlord` | A dev Coolify API token with read, `read:sensitive`, write, and deploy | The landlord, at each Coolify ask | File `/run/sds/coolify-token` in the landlord's container (`SDS_LANDLORD_COOLIFY_TOKEN_FILE`), by the kit |
+| None: Healthchecks makes it | None: a person copies it from Healthchecks | The landlord's heartbeat's ping address, whole | The landlord, at each heartbeat | File `/run/sds/heartbeat-address` in the landlord's container (`SDS_LANDLORD_HEARTBEAT_FILE`), by a person: [how](server-run.md#the-landlords-health-and-heartbeat) |
 | `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, placed by the kit |
 | The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container, by the kit |
 | `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
@@ -80,6 +81,12 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_BACKUP_BYTES` | `"268435456"` | The most bytes one database's dump may be; the default when unset |
 | `SDS_LANDLORD_BACKUP_SECONDS` | `"900"` | The time limit on one dump, in seconds; the default when unset |
 | `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | `"14"` | How many days a backup is kept in R2; the default when unset |
+| `SDS_LANDLORD_CHECK_SECONDS` | `"60"` | How often Docker and Coolify are each asked whether they reply, in seconds, from 10 to 120; the default when unset |
+| `SDS_LANDLORD_STALE_SECONDS` | `"300"` | The age past which their last answer couldn't check, in seconds, from 300 to 900; the default when unset |
+| `SDS_LANDLORD_REAPER_SECONDS` | `"300"` | The time within which the reaper must have finished a pass, in seconds, from 60 to 900; the default when unset |
+| `SDS_LANDLORD_DISK_FREE_MIB` | `"5120"` | The free disk Docker's storage must have, in MiB, from 1024 to 1048576; the default when unset |
+| `SDS_LANDLORD_HEARTBEAT_SECONDS` | `"60"` | How often the landlord sends a heartbeat, in seconds, from 30 to 300; the default when unset |
+| `SDS_LANDLORD_HEARTBEAT_FILE` | `"/run/sds/heartbeat-address"` | Where a person places the heartbeat's address: [how](server-run.md#the-landlords-health-and-heartbeat). With no file there, none is sent |
 | `SDS_LANDLORD_MIGRATION_CPU_MILLICORES` | unset | The CPU limit on one migration's build and on its run, in millicores, at most 64000; set all three migration settings or none, with no default. Unset, a migrate ask is couldn't check |
 | `SDS_LANDLORD_MIGRATION_MEMORY_MIB` | unset | The memory limit on one migration's build and on its run, in MiB, at most 262144; set with the other two |
 | `SDS_LANDLORD_MIGRATION_SECONDS` | unset | The time limit on one migration's build and on its run, each, in seconds, at most 1800; set with the other two |

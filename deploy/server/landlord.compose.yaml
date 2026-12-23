@@ -9,7 +9,8 @@
 # It has the least access it runs with: its image by digest, a read-only root file system, no
 # capability, and no way to gain one. What's written goes to two volumes: its state, and `/run/sds`,
 # where the kit places its secrets, since Docker puts no file in a read-only container but on a
-# volume. The kit checks that Coolify kept this, before it places a secret there.
+# volume. The kit checks that Coolify kept this, before it places a secret there. The state volume is
+# in Docker's own storage, so the landlord reads that storage's free disk there, with no other mount.
 # `tests/landlord/server_kit/test_landlord_compose.py` checks it against the landlord's reader.
 services:
   landlord:
@@ -58,6 +59,12 @@ services:
       SDS_LANDLORD_BACKUP_BYTES: "${SDS_LANDLORD_BACKUP_BYTES:?}"
       SDS_LANDLORD_BACKUP_SECONDS: "${SDS_LANDLORD_BACKUP_SECONDS:?}"
       SDS_LANDLORD_BACKUP_RETENTION_DAYS: "${SDS_LANDLORD_BACKUP_RETENTION_DAYS:?}"
+      SDS_LANDLORD_CHECK_SECONDS: "${SDS_LANDLORD_CHECK_SECONDS:?}"
+      SDS_LANDLORD_STALE_SECONDS: "${SDS_LANDLORD_STALE_SECONDS:?}"
+      SDS_LANDLORD_REAPER_SECONDS: "${SDS_LANDLORD_REAPER_SECONDS:?}"
+      SDS_LANDLORD_DISK_FREE_MIB: "${SDS_LANDLORD_DISK_FREE_MIB:?}"
+      SDS_LANDLORD_HEARTBEAT_SECONDS: "${SDS_LANDLORD_HEARTBEAT_SECONDS:?}"
+      SDS_LANDLORD_HEARTBEAT_FILE: "${SDS_LANDLORD_HEARTBEAT_FILE:?}"
       SDS_LANDLORD_R2_HOST: "${SDS_LANDLORD_R2_HOST:-}"
       SDS_LANDLORD_BACKUP_BUCKETS: "${SDS_LANDLORD_BACKUP_BUCKETS:-}"
       SDS_LANDLORD_MIGRATION_CPU_MILLICORES: "${SDS_LANDLORD_MIGRATION_CPU_MILLICORES:-}"

@@ -23,9 +23,27 @@ from sds.landlord.schedule import every
 from sds.landlord.settings import settings_from
 from sds.landlord.vendors import VendorFailed
 from tests.fakes.docker.conftest import FakeProxy
-from tests.landlord.conftest import FakeSender, log_lines, start_body, started
+from tests.landlord.conftest import (
+    FakeSender,
+    check_all_but_the_firewall,
+    log_lines,
+    start_body,
+    started,
+)
 from tests.landlord.creates.conftest import HOSTED_LIST, SUBNETS
 from tests.landlord.test_settings import GOOD
+
+# What the health answer gives beside the firewall's.
+OTHERS = {
+    **dict.fromkeys(("list", "coolify", "docker_replies", "coolify_replies"), "passed"),
+    **dict.fromkeys(("reaper", "disk"), "passed"),
+    "heartbeat": "not set up",
+}
+
+
+@pytest.fixture(autouse=True)
+def the_other_checks_passed(landlord):
+    check_all_but_the_firewall(landlord.served)
 
 
 def ready(landlord):
@@ -34,16 +52,14 @@ def ready(landlord):
 
 
 def test_before_the_first_probe_it_isnt_ready(landlord):
-    given = {"status": "not ready", "firewall": "couldn't check", "list": "passed", "age_s": None}
-    given["coolify"] = "passed"
+    given = OTHERS | {"status": "not ready", "firewall": "couldn't check", "age_s": None}
     assert ready(landlord) == (503, given)
 
 
 def test_a_probe_that_passes_is_ready_with_its_age_and_leaves_nothing(landlord, docker):
     probe_on_schedule(landlord.launches)
     landlord.launches.now.move(42)
-    given = {"status": "ready", "firewall": "passed", "list": "passed", "age_s": 42}
-    given["coolify"] = "passed"
+    given = OTHERS | {"status": "ready", "firewall": "passed", "age_s": 42}
     assert ready(landlord) == (200, given)
     assert (docker.containers_, docker.networks_) == ({}, {})
 
