@@ -8,7 +8,9 @@ holds a switch's ask before the switch is asked for, so a put-back that has the 
 ask is done before any switch begins.
 
 A place that got no answer may still be under way at the landlord. So after a put-back's, no switch
-takes the turn until `SETTLES` seconds have passed, longer than the landlord can take over one.
+takes the turn until `SETTLES` seconds have passed, longer than the landlord can take over one. The
+process before this one may have stopped in the middle of a put-back's place, so this process's
+first switch waits as long too, from when it's first asked.
 
 `SwitchInTurn` stands in front of the secret store station and gives a rotation's switch no reply
 yet while it isn't its turn. The conveyor asks again at a later step, where it reads the Warden's
@@ -36,6 +38,7 @@ class PlacingTurn:
     def __init__(self, now: Callable[[], float] = time.monotonic) -> None:
         self._now = now
         self._lock = threading.Lock()
+        # None until this process first asks for a switch, or for a place that gets no answer.
         self._settled_at: float | None = None
 
     @contextmanager
@@ -48,11 +51,12 @@ class PlacingTurn:
     def for_a_switch(self) -> Iterator[bool]:
         """Whether the turn is the switch's, for as long as the `with` lasts."""
         with self._taken() as taken:
-            settled = self._settled_at is None or self._now() >= self._settled_at
-            yield taken and settled
+            if self._settled_at is None:
+                self.unanswered()
+            yield taken and self._settled_at is not None and self._now() >= self._settled_at
 
     def unanswered(self) -> None:
-        """The put-back whose turn it is placed a value and got no answer."""
+        """A place asked for by now may still be under way."""
         self._settled_at = self._now() + SETTLES
 
     @contextmanager

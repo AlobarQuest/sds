@@ -91,7 +91,8 @@ A put-back (`put_back`) of Change Manager's credential, when the instance refuse
 Manager holds, takes the client's store, the record's works, the landlord's place ask, Change
 Manager's own check, and the Warden's stop. It places the store's value again and gives what the
 fresh check then came to, or why it didn't, in fixed words and never a value. `placing_turn` keeps
-it and a rotation's switch apart: a switch gets no reply yet while a put-back is under way.
+it and a rotation's switch apart: a switch gets no reply yet while a put-back is under way, for
+three minutes after a place that got no answer, and for three from a process's first switch.
 
 The secret inventory (`inventory`) is the one list of the instance's secrets: each one's name, its
 kind, whether the store reads it by name or the landlord places it, the modules that use it, and

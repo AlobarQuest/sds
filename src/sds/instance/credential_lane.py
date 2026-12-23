@@ -4,10 +4,11 @@ only failed, puts the credential back (`sds.identity_and_secrets.put_back`), so 
 hosting replaced works again with no person. Couldn't check places nothing.
 
 A put-back that didn't end with a passed check is reported to be raised at once, and tried again at
-the next run. A check that hasn't passed for longer than `time_limit`, because it couldn't check or
-a rotation is under way, is reported too, so it never waits silently (rule 21). The Warden's stop
-isn't a failure: the runner starts no run under it, and a run it holds right before the place
-reports only that. How long a check hasn't passed is kept in memory, so a new process counts again.
+the next run. A check that hasn't passed for `time_limit`, with nothing raised, because it couldn't
+check or a rotation is under way, is reported too, so it never waits silently (rule 21). The
+Warden's stop isn't a failure: the runner starts no run under it, and a run it holds right before
+the place reports only that. How long a check hasn't passed is kept in memory, so a new process
+counts again.
 
 An asked-for check is a read, so it adds nothing to the record; each place is in the log.
 """
@@ -42,6 +43,9 @@ class CredentialReport:
     raise_it: str | None = None
 
 
+LATE: Final = CredentialReport(works=False, raise_it=NOT_IN_TIME)
+
+
 @dataclass(kw_only=True)
 class CredentialLane:
     """`check` gives Change Manager's answer to a check begun after the ask."""
@@ -51,25 +55,29 @@ class CredentialLane:
     every: timedelta
     time_limit: timedelta
     _last: datetime | None = field(default=None, init=False)
-    _not_passed_since: datetime | None = field(default=None, init=False)
+    # Since when the check hasn't passed and nothing was raised for it.
+    _waits_since: datetime | None = field(default=None, init=False)
 
     def report(self, now: datetime) -> tuple[CredentialReport, ...]:
         if self._last is not None and now < self._last + self.every:
-            return ()
+            return (LATE,) if self._is_late(now) else ()
         self._last = now
-        return (self._report(now),)
+        # Cleared before the run: one that raises is raised as that, and isn't late beside it.
+        waits_since, self._waits_since = self._waits_since, None
+        return (self._report(now, waits_since),)
 
-    def _report(self, now: datetime) -> CredentialReport:
+    def _report(self, now: datetime, waits_since: datetime | None) -> CredentialReport:
         checked = self.check()
         came_to = self.put_back() if checked is Answer.FAILED else None
         if checked is Answer.PASSED or came_to is PutBackAnswer.BACK:
-            self._not_passed_since = None
             return CredentialReport(works=True)
         if came_to is PutBackAnswer.HELD:
             return CredentialReport(works=False)
-        if self._not_passed_since is None:
-            self._not_passed_since = now
         if came_to in RAISED:
             return CredentialReport(works=False, raise_it=came_to.value)
-        late = now - self._not_passed_since > self.time_limit
-        return CredentialReport(works=False, raise_it=NOT_IN_TIME if late else None)
+        self._waits_since = now if waits_since is None else waits_since
+        return LATE if self._is_late(now) else CredentialReport(works=False)
+
+    def _is_late(self, now: datetime) -> bool:
+        """Looked at in every pass, so the limit never waits for the next check."""
+        return self._waits_since is not None and now - self._waits_since >= self.time_limit

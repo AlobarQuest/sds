@@ -8,7 +8,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_replies import MODULE
-from sds.identity_and_secrets.placing_turn import PlacingTurn, SwitchInTurn
+from sds.identity_and_secrets.placing_turn import SETTLES, PlacingTurn, SwitchInTurn
 from sds.identity_and_secrets.put_back import PutBack
 from sds.identity_and_secrets.values import SecretValue
 from sds.orchestrator.actors import Actor, ActorKind
@@ -69,6 +69,13 @@ class Scene:
         self.world.change_manager.placed = WRONG
 
 
+def settled(turn, seconds):
+    """Nothing an earlier process asked can land any more."""
+    with turn.for_a_switch() as its_turn:
+        assert not its_turn
+    seconds.now += SETTLES
+
+
 @pytest.fixture
 def scene(world):
     """`checks` gives the fresh check's answers in turn, in place of the real one's, while it holds
@@ -76,6 +83,7 @@ def scene(world):
     flow, seconds, checks = RotationFlow(world), Seconds(), []
     flow.report(WhyRotate.EXPOSED)
     turn, stop = PlacingTurn(seconds), Stop(world.vault)
+    settled(turn, seconds)
     flow.modules = {MODULE: SwitchInTurn(flow.modules[MODULE], turn)}
 
     def taken():

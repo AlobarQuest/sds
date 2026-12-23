@@ -3,12 +3,14 @@ container replaced right after the new value was placed fails the switch, and th
 back in the new container, so Change Manager works. Once a rotation is done, a put-back places its
 new value."""
 
+from sds.identity_and_secrets.placing_turn import SETTLES
 from sds.identity_and_secrets.rotation_call import Why
 from sds.instance.credential_lane import CredentialLane
 from sds.instance.credential_settings import CREDENTIAL_CHECK_EVERY
 from sds.instance.instance_secrets import client_of
 from sds.instance.runner import Runner
 from sds.intake.rotation_lane import RotationLane
+from sds.orchestrator.conveyor import StepKind
 from tests.instance.run.conftest import MADE_UP_CREDENTIAL
 from tests.instance.run.test_rotation_wired import DueAges, held, switches
 from tests.instance.run.test_rotation_wired import run as rotate
@@ -54,4 +56,30 @@ def test_after_a_rotation_a_replaced_container_gets_the_new_value(
     Runner(wired, clock).one_pass()
 
     assert landlord.places[before:] == [new]
+    assert container.file.read_text() == new
+
+
+def test_a_rotation_and_a_put_back_never_place_at_once(
+    joined, settings, clock, landlord, container, bitwarden
+):
+    """The rotation's work steps on while the landlord is placing the older value again: its switch
+    waits, and the rotation still ends with the new value placed."""
+    lanes = (RotationLane, CredentialLane)
+    wired = joined(lanes, ages=DueAges(client_of(settings), clock()))
+    during = []
+
+    def steps_meanwhile():
+        if not during:
+            clock.later(SETTLES)
+            [work] = wired.works.works()
+            during.extend(wired.orchestrator.step(work, clock()).kind for _ in range(60))
+
+    landlord.after = steps_meanwhile
+
+    _work, finished = rotate(wired, clock, settings)
+
+    assert finished
+    assert during[-1] is StepKind.WAITING
+    new = held(settings, bitwarden).reveal()
+    assert landlord.places == [MADE_UP_CREDENTIAL, new]
     assert container.file.read_text() == new

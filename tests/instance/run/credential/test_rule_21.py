@@ -3,20 +3,28 @@ made for too long, are each raised once while they're open, tried again at the n
 once the check passes."""
 
 import threading
+from datetime import timedelta
 from functools import partial
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_replies import REFUSED_KEY, REFUSED_STATUS, Refusal
 from sds.identity_and_secrets.put_back import PutBackAnswer
 from sds.instance import wiring
-from sds.instance.credential_lane import NOT_IN_TIME
+from sds.instance.credential_lane import NOT_IN_TIME, CredentialLane, CredentialReport
+from sds.instance.credential_settings import CREDENTIAL_CHECK_EVERY
 from sds.instance.off_the_loop import Background
 from sds.instance.runner_alerts import RunnerAlert
 from sds.instance.runner_health import LaneState, RunnerState
 from tests.identity_and_secrets.landlord.conftest import reply
 from tests.instance.run.alerts.conftest import titled
-from tests.instance.run.conftest import MADE_UP_CREDENTIAL, let_the_work_off_the_loop_finish
+from tests.instance.run.conftest import (
+    MADE_UP_CREDENTIAL,
+    START,
+    let_the_work_off_the_loop_finish,
+    unwrapped,
+)
 
 TITLE = RunnerAlert.CREDENTIAL_NOT_KNOWN_TO_WORK.title
 REFUSED = reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
@@ -72,7 +80,7 @@ def test_rule_21_a_check_that_couldnt_check_past_its_limit_is_raised_once(
     container.place(container.file.name, MADE_UP_CREDENTIAL)
     change_manager.down = True
     once = run(joined())
-    for _ in range(4):
+    for _ in range(3):
         once()
     assert titled(hub, TITLE) == []
     once()
@@ -84,9 +92,22 @@ def test_rule_21_a_check_that_couldnt_check_past_its_limit_is_raised_once(
     change_manager.down = False
     once()
     change_manager.down = True
-    for _ in range(5):
+    for _ in range(4):
         once()
     assert len(titled(hub, TITLE)) == 2
+
+
+def test_rule_21_the_limit_doesnt_wait_for_the_next_check():
+    lane = CredentialLane(
+        check=lambda: Answer.COULDNT_CHECK,
+        put_back=lambda: pytest.fail("couldn't check put it back"),
+        every=timedelta(hours=1),
+        time_limit=timedelta(minutes=1),
+    )
+    assert lane.report(START) == (CredentialReport(works=False),)
+    assert lane.report(START + timedelta(seconds=59)) == ()
+    late = CredentialReport(works=False, raise_it=NOT_IN_TIME)
+    assert lane.report(START + timedelta(seconds=60)) == (late,)
 
 
 def test_rule_21_an_open_alert_isnt_closed_by_a_check_that_couldnt_check(
@@ -126,3 +147,34 @@ def test_rule_21_a_check_that_hangs_holds_up_no_pass_and_the_heartbeat_covers_it
         gate.set()
         let_the_work_off_the_loop_finish()
     assert wired.health.look().lanes[name] is LaneState.IN_TIME
+
+
+def test_rule_21_a_run_that_raised_stays_raised_until_a_run_finishes(
+    joined, passes, clock, settings, change_manager, hub
+):
+    """The limit, looked at between two checks, says nothing of the run that raised."""
+    change_manager.down = True
+    wired = joined()
+    [lane] = [unwrapped(each) for each in wired.reporters]
+    runner = passes(wired)
+    check, every = lane.check, settings.value_of(CREDENTIAL_CHECK_EVERY)
+    runner.run()
+
+    def raises():
+        raise OSError("made-up")
+
+    for _ in range(4):
+        lane.check = raises
+        clock.later(every)
+        runner.run()
+        clock.later(1)
+        runner.run()
+    assert len(titled(hub, RunnerAlert.REPORTER_RAISED.title)) == 1
+
+    lane.check = check
+    clock.later(every)
+    runner.run()
+    lane.check = raises
+    clock.later(every)
+    runner.run()
+    assert len(titled(hub, RunnerAlert.REPORTER_RAISED.title)) == 2

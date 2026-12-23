@@ -4,7 +4,7 @@ afresh, and nothing is placed while a rotation of it may be switching."""
 import pytest
 
 from sds.checks.result import Answer
-from sds.identity_and_secrets.placing_turn import SETTLES
+from sds.identity_and_secrets.placing_turn import SETTLES, PlacingTurn, SwitchInTurn
 from sds.identity_and_secrets.put_back import PutBackAnswer
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.stages import Stage
@@ -66,6 +66,31 @@ def test_a_rotation_that_hasnt_asked_for_its_switch_holds_nothing_back(scene):
 
     assert scene.put_back.run() is PutBackAnswer.BACK
     assert scene.placed == OLD
+
+
+def test_nothing_is_placed_while_a_switch_has_the_turn(scene):
+    """Even with no switch in the record: the record can say that the work ended before the switch
+    it asked for has."""
+    with scene.turn.for_a_switch() as its_turn:
+        assert its_turn
+        assert scene.put_back.run() is PutBackAnswer.ROTATING
+    assert scene.places == []
+
+
+def test_a_new_process_holds_its_first_switch_until_an_earlier_ones_place_cant_land(scene):
+    """The process before it may have stopped while the landlord was placing the older value."""
+    after_a_start = PlacingTurn(scene.seconds)
+    [(module, in_turn)] = scene.flow.modules.items()
+    scene.flow.modules = {module: SwitchInTurn(in_turn, after_a_start)}
+
+    assert scene.flow.run().kind is StepKind.WAITING
+    scene.seconds.now += SETTLES - 1
+    assert scene.flow.run().kind is StepKind.WAITING
+    assert scene.places == []
+
+    scene.seconds.now += 1
+    assert scene.flow.run().kind is StepKind.FINISHED
+    assert scene.placed == NEW
 
 
 def asked_for_its_switch(scene):

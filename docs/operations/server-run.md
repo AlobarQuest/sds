@@ -320,10 +320,12 @@ the instance takes the credential it holds:
   placed.
 
 It places nothing while the Warden's stop holds, or from a rotation's switch of this credential until
-that rotation ends. It makes no new value: only a rotation does.
+that rotation ends. It makes no new value: only a rotation does. A place the landlord didn't answer may
+still land, so a switch waits three minutes after one, and so does the first after the instance starts.
 
-One alert, `Change Manager's credential isn't known to work`, says which of these it is, and stays open
-until the check passes. The instance tries again at each check:
+An alert, `Change Manager's credential isn't known to work`, says which of these it is. There's one for
+each, and all stay open until the check passes, so act on the latest. The instance tries again at each
+check:
 
 | The alert says | What to do |
 |---|---|
@@ -331,7 +333,7 @@ until the check passes. The instance tries again at each check:
 | The store didn't give its value | Look at Bitwarden, and the instance's token |
 | It's placed again, and the instance still refuses it | The store's value isn't the one the instance started with. Start the instance again |
 | It's placed again, and the check couldn't check | Look at Change Manager's log |
-| Its check hasn't passed within its time limit, `credential_check_time_limit` | Run the kit, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended |
+| Its check hasn't passed within its time limit, `credential_check_time_limit` | Run the kit, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
 
 Each place, and its answer, is a line in the instance's log, with no value in it.
 
