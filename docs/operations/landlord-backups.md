@@ -187,7 +187,9 @@ is as old as its time says, so then compare it with what exists, for each client
    its uuid.
 3. **In the journal**, if there is one,
    `docker exec <landlord> sh -c 'head -n 99 /var/lib/sds-landlord/created/*.json'` prints each
-   resource the landlord knows of, by its name, with its uuid.
+   resource the landlord knows of, with its uuid. Each file is named `<client>.<resource>.json`, or
+   `<resource>.json` when an earlier version wrote it. An earlier version can't read the first form:
+   before going back to one, rename each such file to `<resource>.json`.
 
 A resource in the first two lists and not in the third was made after the copy, and the landlord doesn't
 know of it. Never repeat a create for it, and don't delete it: tell the Warden which they are. With no

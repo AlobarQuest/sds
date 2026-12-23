@@ -30,7 +30,8 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from sds.checks.pytest_check import NOT_TEST_FILES
+from sds.checks.pytest_answer import NOT_TEST_FILES
+from sds.checks.pytest_check import SIDE_BY_SIDE
 from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.recorded_failures import read_recorded_failures
 from sds.checks.rule_names import EVERY_RULE
@@ -68,7 +69,16 @@ COULDNT = "couldn't check"
 MAKE_ERROR = re.compile(
     r"^make(?:\[\d+\])?: \*\*\* \[(?:Makefile:\d+: )?check\] Error (\d+)$", re.M
 )
-CALLERS = ("GIT_", "MAKE", "MFLAGS", "PYTEST_", "PYTHON", "UV_PROJECT", "VIRTUAL_ENV")
+CALLERS = (
+    "GIT_",
+    "MAKE",
+    "MFLAGS",
+    "PYTEST_",
+    "PYTHON",
+    SIDE_BY_SIDE,
+    "UV_PROJECT",
+    "VIRTUAL_ENV",
+)
 
 
 def clean_environment():
@@ -339,7 +349,8 @@ class Checked:
 
 
 def test_the_clean_tree_is_passed(whole_copy):
-    checked = Checked(whole_copy)
+    # Its tests are nearly the whole suite's, so they run side by side where the caller's do.
+    checked = Checked(whole_copy, **{SIDE_BY_SIDE: os.environ.get(SIDE_BY_SIDE, "1")})
     checked.assert_answers(0, "passed")
     assert re.match(r"passed \([1-9]\d* tests collected", checked.line("tests"))
     assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
@@ -418,9 +429,9 @@ def test_no_venv_is_couldnt_check(copy):
     ("tool", "names"),
     [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
 )
-def test_a_missing_tool_is_couldnt_check(copy, tool, names):
-    (copy / ".venv" / "bin" / tool).unlink()
-    checked = Checked(copy)
+def test_a_missing_tool_is_couldnt_check(stand_in_copy, tool, names):
+    (stand_in_copy / ".venv" / "bin" / tool).unlink()
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
     for name in names:
         assert f"{tool} is missing" in checked.line(name)
@@ -430,13 +441,13 @@ def test_a_missing_tool_is_couldnt_check(copy, tool, names):
     ("tool", "names"),
     [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
 )
-def test_a_tool_that_cannot_start_is_couldnt_check(copy, tool, names):
-    path = copy / ".venv" / "bin" / tool
+def test_a_tool_that_cannot_start_is_couldnt_check(stand_in_copy, tool, names):
+    path = stand_in_copy / ".venv" / "bin" / tool
     # uv can hard-link a tool to its cache, so writing into the file would break every .venv.
     path.unlink()
     path.write_text("#!/no/such/interpreter\n")
     path.chmod(0o755)
-    Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+    Checked(stand_in_copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
 
 
 def test_a_file_that_pyright_passes_over_is_couldnt_check(copy):

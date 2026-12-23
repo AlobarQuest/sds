@@ -10,6 +10,7 @@ from dataclasses import replace
 import pytest
 
 from sds.identity_and_secrets.landlord_launch_read import READ_PATH
+from sds.landlord import launch_read
 from sds.landlord.reaper import reap
 from tests.landlord.conftest import log_lines, started
 from tests.landlord.isolation.conftest import answered_soon, start_for_b
@@ -63,6 +64,33 @@ def test_files_past_the_cap_on_bytes_together_are_couldnt_check(landlord, docker
     for name in ("one", "two"):
         (docker.containers_[launch].root / f"work/{name}.log").write_bytes(b"x" * 1000)
     assert "more than 1500 bytes in all" in reason_of_the_read(landlord, launch, capfd)
+
+
+@pytest.mark.parametrize("kind", ["file", "folder", "link"])
+def test_paths_names_count_against_the_cap_on_bytes(landlord, docker, capfd, kind):
+    launch = started(landlord)
+    work = docker.containers_[launch].root / "work"
+    capped(landlord, most_bytes=3000)
+    assert landlord.ask(READ_PATH, {"launch": launch})[0] == 200
+    for number in range(20):
+        path = work / f"{number:0200}"
+        if kind == "file":
+            path.write_bytes(b"")
+        elif kind == "folder":
+            path.mkdir()
+        else:
+            (work / str(number)).symlink_to("t" * 200)
+    assert "more than 3000 bytes in all" in reason_of_the_read(landlord, launch, capfd)
+
+
+def test_changed_paths_names_count_against_the_answers_cap(landlord, docker, capfd, monkeypatch):
+    launch = started(landlord)
+    monkeypatch.setattr(launch_read, "MOST_READ_BYTES", 1000)
+    work = docker.containers_[launch].root / "work"
+    (work / ("a" * 200)).write_bytes(b"x" * 700)
+    assert landlord.ask(READ_PATH, {"launch": launch})[0] == 200
+    (work / ("b" * 200)).write_bytes(b"")
+    assert "more than 1000 bytes" in reason_of_the_read(landlord, launch, capfd)
 
 
 def test_entries_past_the_cap_are_couldnt_check_folders_among_them(landlord, docker, capfd):

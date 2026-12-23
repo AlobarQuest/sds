@@ -151,6 +151,7 @@ make_launch_cpu_millicores = 500
 make_launch_memory_mib = 1024
 make_launch_time_limit = 1800
 make_install_time_limit = 600
+make_step_ask_pause = 30
 
 # Each stage's time limit (rule 21), and Decide's reminder.
 intake_time_limit = 3600

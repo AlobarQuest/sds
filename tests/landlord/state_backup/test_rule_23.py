@@ -33,7 +33,7 @@ def test_rule_23_no_placed_secret_is_copied_wherever_it_sits(copying, capfd):
         assert value not in said
     for pair in copying.backing.credentials.values():
         assert pair[1].encode() not in everything
-    assert "state/created/a-database.json" in copying.held(key)
+    assert "state/created/client-a.a-database.json" in copying.held(key)
 
 
 def _point_to(copying, placed, path):

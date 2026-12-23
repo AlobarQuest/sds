@@ -132,6 +132,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `make_launch_memory_mib` | `1024` | Memory for each launch |
 | `make_launch_time_limit` | `1800` | Seconds a launch may last |
 | `make_install_time_limit` | `600` | Seconds the install may run, below the launch's limit |
+| `make_step_ask_pause` | `30` | Seconds each ask after the first of an install or a round's write still running waits, from 0 to 300; 6 of them must be below `make_time_limit`, and with `make_install_time_limit` below `make_launch_time_limit` |
 | `intake_time_limit` | `3600` | Intake's time limit |
 | `propose_time_limit` | `3600` | Propose's time limit |
 | `decide_time_limit` | `86400` | Decide's time limit, when the proposal version expires |

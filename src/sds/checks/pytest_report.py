@@ -1,31 +1,35 @@
-"""A pytest plugin that writes what happened to each test.
+"""A pytest plugin that runs one part of the tests and writes what happened to each.
 
 pytest's exit code is 0 when tests are skipped, expected to fail, or filtered out, and 1 for a
 crash as well as for a failing test. This file says which.
 """
 
-import json
 from pathlib import Path
 
 import pytest
 
-from sds.checks.pytest_check import REPORT_OPTION
+from sds.checks.parts import Part, read_seconds, share_of
+from sds.checks.pytest_check import PART_OPTION, REPORT_OPTION
+from sds.checks.tests_report import Report
 
 
-class Report:
-    def __init__(self, path: Path) -> None:
+class Reporter:
+    def __init__(self, path: Path, part: Part) -> None:
         self.path = path
-        self.collected: list[str] = []
-        self.collection_errors: dict[str, str] = {}
-        self.outcomes: dict[str, list[str]] = {}
-        self.details: dict[str, str] = {}
+        self.report = Report(part, collected=[])
 
     def pytest_itemcollected(self, item: pytest.Item) -> None:
-        self.collected.append(item.nodeid)
+        self.report.collected.append(item.nodeid)
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         if report.outcome != "passed":
-            self.collection_errors[report.nodeid] = report.longreprtext
+            self.report.collection_errors[report.nodeid] = report.longreprtext
+
+    def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
+        """The part is cut from every test collected, before any filter, so each part's cut is the
+        same."""
+        part = share_of(self.report.part, self.report.collected, read_seconds())
+        items[:] = [item for item in items if item.nodeid in part]
 
     @pytest.hookimpl(trylast=True)
     def pytest_runtest_teardown(self, item: pytest.Item) -> None:
@@ -34,22 +38,21 @@ class Report:
         The mark is read after the test ran, so a mark the test added counts too.
         """
         if any(item.iter_markers("xfail")):
-            self.outcomes.setdefault(item.nodeid, []).append("expected failure")
+            self._add(item.nodeid, "expected failure")
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
-        self.outcomes.setdefault(report.nodeid, []).append(_outcome(report))
+        self._add(report.nodeid, _outcome(report))
+        seconds = self.report.seconds
+        seconds[report.nodeid] = seconds.get(report.nodeid, 0.0) + report.duration
         if report.outcome == "failed":
-            self.details[report.nodeid] = "\n".join([report.longreprtext, report.capstdout])
+            self.report.details[report.nodeid] = "\n".join([report.longreprtext, report.capstdout])
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self) -> None:
-        contents = {
-            "collected": self.collected,
-            "collection_errors": self.collection_errors,
-            "outcomes": self.outcomes,
-            "details": self.details,
-        }
-        self.path.write_text(json.dumps(contents))
+        self.path.write_text(self.report.written())
+
+    def _add(self, test: str, outcome: str) -> None:
+        self.report.outcomes.setdefault(test, []).append(outcome)
 
 
 def _outcome(report: pytest.TestReport) -> str:
@@ -64,8 +67,10 @@ def _outcome(report: pytest.TestReport) -> str:
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(REPORT_OPTION, required=True, help="where to write the report")
+    parser.addoption(PART_OPTION, required=True, help="the part of the tests to run, such as 2/4")
 
 
 def pytest_configure(config: pytest.Config) -> None:
     path = Path(str(config.getoption(REPORT_OPTION)))
-    config.pluginmanager.register(Report(path))
+    part = Part.named(str(config.getoption(PART_OPTION)))
+    config.pluginmanager.register(Reporter(path, part))

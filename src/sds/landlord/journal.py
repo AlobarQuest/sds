@@ -9,8 +9,10 @@ A launch's record is `{"client", "work", "round", "number", "ended", "steps"}`, 
 step's number as text to the status, body, and reason of its one answer, and `"unknown": true`
 for a step whose effect on the launch is unknown.
 
-A created resource's record is in `created/`, named by the landlord's name for it, as `created`
-states it: written once before Coolify is asked, and again with the uuid Coolify gave, so a create
+A created resource's record is in `created/`, named by the client and the landlord's name for it,
+`<client>.<name>` (each a lowercase DNS label), as `created` states it, so a damaged one still says
+whose it is. One written before the client was in the name is `<name>` alone, and keeps that name.
+It's written once before Coolify is asked, and again with the uuid Coolify gave, so a create
 asked again is never a second resource (rule 21). It's removed only when the create made nothing,
 which frees the name and the share it held.
 
@@ -43,6 +45,7 @@ that returned outlives a crash of the server. One that can't be read or written 
 """
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -71,6 +74,17 @@ class JournalError(Exception):
     """A launch's record can't be read or written. The message says which, never its content."""
 
 
+@dataclass(frozen=True)
+class CreatedFile:
+    """One file in `created/`: the resource's name, and its client, None when the file's name
+    doesn't give one; and what it holds, or, when that can't be read, None and the problem."""
+
+    name: str
+    client: str | None
+    record: dict[str, Any] | None
+    problem: str = ""
+
+
 class Journal:
     def __init__(self, folder: Path) -> None:
         self._folder = folder
@@ -97,44 +111,47 @@ class Journal:
         """Replaces the launch's record whole, so a reader sees the old one or the new one."""
         _replace(self._folder / f"{launch}.json", record, "a launch's record")
 
-    def read_created(self) -> dict[str, dict[str, Any]]:
-        """Each created resource's record, by the landlord's name for it."""
-        records = {}
+    def created_files(self) -> list[CreatedFile]:
+        """Each file in `created/`, a damaged one among them. `JournalError` when they can't be
+        listed."""
         try:
             # `iterdir`, not `glob`, which passes over a folder it can't list as if it were empty.
             paths = sorted((self._folder / CREATED).iterdir())
         except FileNotFoundError:
             # Not swallowed: no folder is a landlord that has created nothing yet.
-            return records
+            return []
         except OSError as error:
             raise JournalError(
                 f"the created resources' records can't be listed: {type(error).__name__}"
             ) from None
-        try:
-            for path in (each for each in paths if each.suffix == ".json"):
-                record = object_from(path.read_text())
-                if record is None:
-                    raise JournalError("a created resource's record isn't one JSON object")
-                records[path.stem] = record
-        except (OSError, UnicodeDecodeError) as error:
-            raise JournalError(
-                f"a created resource's record can't be read: {type(error).__name__}"
-            ) from None
-        return records
+        return [_created_file(path) for path in paths if path.suffix == ".json"]
 
     def write_created(self, name: str, record: dict[str, Any]) -> None:
-        """Replaces the created resource's record whole."""
-        self._write_in(CREATED, name, record, "a created resource's record")
+        """Replaces the created resource's record, which names its client, whole."""
+        stem = self._created_stem(record[CLIENT], name)
+        self._write_in(CREATED, stem, record, "a created resource's record")
 
-    def remove_created(self, name: str) -> None:
-        """Removes the created resource's record, for a create that made nothing; a record not
-        there is already removed."""
+    def remove_created(self, client: str, name: str) -> None:
+        """Removes `client`'s created resource's record, for a create that made nothing; a record
+        not there is already removed."""
+        stem = self._created_stem(client, name)
         try:
-            (self._folder / CREATED / f"{name}.json").unlink(missing_ok=True)
+            (self._folder / CREATED / f"{stem}.json").unlink(missing_ok=True)
         except OSError as error:
             raise JournalError(
                 f"a created resource's record can't be removed: {type(error).__name__}"
             ) from None
+
+    def _created_stem(self, client: str, name: str) -> str:
+        """What the record's file is named: the name alone for one that's there under it already,
+        so a resource never has two."""
+        try:
+            older = (self._folder / CREATED / f"{name}.json").exists()
+        except OSError as error:
+            raise JournalError(
+                f"a created resource's record can't be looked for: {type(error).__name__}"
+            ) from None
+        return name if older else f"{client}.{name}"
 
     def read_restart(self, client: str, ask_id: str) -> tuple[str, bool] | None:
         """The app `client`'s ask `ask_id` was for, and whether the hosting started its restart,
@@ -223,6 +240,18 @@ class Journal:
         except OSError as error:
             raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
         _replace(folder / f"{name}.json", record, what)
+
+
+def _created_file(path: Path) -> CreatedFile:
+    client, dot, name = path.stem.partition(".")
+    if not dot:
+        client, name = None, path.stem
+    try:
+        record = object_from(path.read_text())
+    except (OSError, UnicodeDecodeError) as error:
+        # Not swallowed: the reader of the records gives the problem as couldn't check.
+        return CreatedFile(name, client, None, f"can't be read: {type(error).__name__}")
+    return CreatedFile(name, client, record, "isn't one JSON object" if record is None else "")
 
 
 def _replace(path: Path, record: dict[str, Any], what: str) -> None:

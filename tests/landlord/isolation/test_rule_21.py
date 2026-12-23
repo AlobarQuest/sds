@@ -1,19 +1,22 @@
 """Rule 21, the reaper's part: work never waits silently on one client's launch. A pass goes on past
-a container it can't remove, a record it can't read, and a launch or a client whose lock is taken,
-logs each by its name, and the next pass tries it again. While one client's container can't be
-removed, or its record is damaged, a second client's ask is answered."""
+a container it can't remove, and a launch or a client whose lock is taken, logs each by its name,
+and the next pass tries it again. An expired launch whose record is damaged is removed, and a
+container that fails the reaper's own check is left and logged. While one client's container can't
+be removed, or its record is damaged, a second client's ask is answered."""
 
 import pytest
 
+from sds.identity_and_secrets.landlord_launch import START_PATH
 from sds.landlord.launches import CLIENT_LABEL, COMMIT_LABEL, EXPIRES_LABEL, KIND_LAUNCH, LABEL
 from sds.landlord.left_images import reap_left_images
 from sds.landlord.migrations import run_image, run_name
 from sds.landlord.reaper import reap
-from tests.landlord.conftest import COMMIT, log_lines, started
+from tests.landlord.conftest import COMMIT, log_lines, start_body, started
 from tests.landlord.isolation.conftest import (
     answered_soon,
     failing_to_remove,
     held,
+    labelled_as_the_landlords,
     start_for_b,
 )
 
@@ -49,13 +52,36 @@ def test_rule_21_a_container_that_cant_be_removed_is_logged_and_tried_again(
     assert reap(landlord.launches) == [first]
 
 
-def test_rule_21_a_damaged_record_is_logged_and_never_ends_the_pass(
-    landlord, two_expired, tmp_path, capfd
+@pytest.mark.parametrize("damaged", [b"made up, not JSON", b"\xff", b'{"client": "client-a"}'])
+def test_rule_21_an_expired_launch_whose_record_is_damaged_is_removed_and_never_made_again(
+    landlord, docker, two_expired, tmp_path, capfd, damaged
 ):
     first, second = two_expired
-    (tmp_path / "state" / f"{first}.json").write_text("made up, not JSON")
-    assert reap(landlord.launches) == [second]
-    assert "isn't one JSON object" in logged_for(capfd, first)["reason"]
+    (tmp_path / "state" / f"{first}.json").write_bytes(damaged)
+    assert sorted(reap(landlord.launches)) == sorted([first, second])
+    assert first not in docker.containers_ and first not in docker.networks_
+    lines = [line for line in log_lines(capfd.readouterr()) if line.get("name") == first]
+    assert any("record is damaged" in line["event"] and line["reason"] for line in lines)
+    assert landlord.ask(START_PATH, start_body(time_limit_s=60))[0] == 410
+    assert first not in docker.containers_
+
+
+@pytest.mark.parametrize("wrong", ["name", "expiry"])
+def test_rule_21_a_container_that_fails_the_reapers_check_is_left_and_logged(
+    landlord, docker, tmp_path, capfd, wrong
+):
+    labels = {LABEL: KIND_LAUNCH, CLIENT_LABEL: "client-a"}
+    if wrong == "name":
+        name, event = "made-up-app", "it's labelled as the landlord's and isn't named so"
+        labels[EXPIRES_LABEL] = "2026-12-15T19:00:00+00:00"
+    else:
+        name, event = "launch-" + "a" * 32, "its time limit can't be read"
+    labelled_as_the_landlords(docker, name, labels)
+    record = tmp_path / "state" / f"{name}.json"
+    record.write_text("made up, not JSON")
+    assert reap(landlord.launches) == []
+    assert name in docker.containers_ and record.read_text() == "made up, not JSON"
+    assert logged_for(capfd, name)["event"].startswith(event)
 
 
 def test_rule_21_an_unexpected_error_is_logged_by_its_type_and_never_ends_the_pass(

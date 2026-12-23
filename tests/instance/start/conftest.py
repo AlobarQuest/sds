@@ -63,6 +63,7 @@ from sds.make.launch_settings import (
     LAUNCH_MEMORY,
     LAUNCH_TIME_LIMIT,
 )
+from sds.make.step_ask_pause import STEP_ASK_PAUSE
 from sds.modules.bitwarden.settings import (
     API_SERVER,
     CLIENT_PROJECT,
@@ -97,6 +98,7 @@ def values():
         READ_PAUSE.name: "0",
         MEMBER_CHECKS_PAUSE.name: "0",
         DEPLOY_PAUSE.name: "0",
+        STEP_ASK_PAUSE.name: "0",
         RAISE_HELD_AGAIN_AFTER.name: "3600",
         LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',
         PUBLISHED_KEYS.name: '"https://id.example.test/application/o/sds/jwks/"',

@@ -137,6 +137,7 @@ from sds.make.launch_settings import (
 )
 from sds.make.model_loop import ModelLoop
 from sds.make.stage import MakeStage
+from sds.make.step_ask_pause import STEP_ASK_PAUSE, is_a_later_ask_of_a_step
 from sds.members_and_directives.footprint import (
     ReadsDatabases,
     ReadsMakeParts,
@@ -356,6 +357,7 @@ def wire(
                 limits=limits,
                 member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
                 deploy_pause=settings.value_of(DEPLOY_PAUSE),
+                step_ask_pause=settings.value_of(STEP_ASK_PAUSE),
                 turn=turn,
             ),
         ),
@@ -628,13 +630,15 @@ def module_stations(
     limits: TimeLimits,
     member_checks_pause: int,
     deploy_pause: int,
+    step_ask_pause: int,
     turn: PlacingTurn,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
     read waits `read_pause` seconds before it's read, and one that waits at Watch and report past
     its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of Verify's
-    member's checks read waits `member_checks_pause`, and each try of Release's deploy ask after the
-    first `deploy_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`).
+    member's checks read waits `member_checks_pause`, each try of Release's deploy ask after the
+    first `deploy_pause`, and each ask after the first of a step still running at Make
+    `step_ask_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`).
     `background` runs each call that reaches outside the instance off the loop, its pause's look at
     the clock included, so a call that's under way never starts its pause again."""
     outbound = outside.outbound
@@ -651,6 +655,11 @@ def module_stations(
     def each_members(build: Callable[[RepositoryToken], Station]) -> Station:
         return EachMembersStation(build, outside.record, outside.repositories, secret_store, clock)
 
+    def later_asks_paused(station: Station) -> Station:
+        return PausedReads(
+            station, pause=step_ask_pause, clock=clock, pausing=is_a_later_ask_of_a_step
+        )
+
     running_commit = RunningCommitStation(
         Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
     )
@@ -664,18 +673,22 @@ def module_stations(
             record=outside.record,
             clock=clock,
         ),
-        GITHUB: PausedReads(
-            each_members(github),
-            pause=member_checks_pause,
-            clock=clock,
-            pausing=is_a_member_checks_read,
+        GITHUB: later_asks_paused(
+            PausedReads(
+                each_members(github),
+                pause=member_checks_pause,
+                clock=clock,
+                pausing=is_a_member_checks_read,
+            )
         ),
         TOOLCHAIN: each_members(toolchain),
-        SECRET_STORE: PausedReads(
-            SwitchInTurn(secret_store, turn),
-            pause=deploy_pause,
-            clock=clock,
-            pausing=is_a_later_deploy_try,
+        SECRET_STORE: later_asks_paused(
+            PausedReads(
+                SwitchInTurn(secret_store, turn),
+                pause=deploy_pause,
+                clock=clock,
+                pausing=is_a_later_deploy_try,
+            )
         ),
     }
     return {
