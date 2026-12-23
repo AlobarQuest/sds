@@ -38,6 +38,8 @@ from sds.landlord.reaper import reap_every
 from sds.landlord.schedule import every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import SettingError, Settings, settings_from
+from sds.landlord.state_copy import COPY_EVERY_S, StateCopies
+from sds.landlord.state_files import StateFiles
 
 # Every address: the instances reach it over the network it shares with them.
 ALL_ADDRESSES = "0.0.0.0"
@@ -70,8 +72,9 @@ def schedules(
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
     the firewall's probe, the proxy's place on each client's networks, the read of Coolify's
-    version until it's a tested one, the asks of whether Docker and Coolify reply, and the
-    heartbeat. Each has a thread of its own, so none waits for a vendor another asks."""
+    version until it's a tested one, the asks of whether Docker and Coolify reply, the heartbeat,
+    and, when backups are set, the copy of its own state. Each has a thread of its own, so none
+    waits for a vendor another asks."""
     launches, checks = landlord.launches, landlord.checks
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
@@ -81,7 +84,15 @@ def schedules(
     def beat() -> None:
         landlord.heartbeat.beat(readiness_of(landlord).whole)
 
+    copies = landlord.state_copies
+    failed = "a copy of the landlord's state failed"
+    copying = (
+        ()
+        if copies is None
+        else (partial(every, COPY_EVERY_S, stop, failed, copies.copy_when_due),)
+    )
     return (
+        *copying,
         partial(reap_every, launches, stop, checks.reaper.finished),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
         partial(every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", holds),
@@ -121,7 +132,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         now=lambda: datetime.now(UTC),
     )
     hosting = Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound)
-    backups = settings.backups
+    backups = _backups_from(settings, outbound)
     return Landlord(
         clients=ClientList(settings.clients, settings.state, journal, settings.served_here),
         hashes=settings.hashes,
@@ -138,14 +149,33 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             disk=partial(free_disk, settings.state, settings.disk_free_mib),
         ),
         heartbeat=Heartbeat(PlacedFile(settings.heartbeat_file), outbound),
-        backups=None
-        if backups is None or settings.r2_host is None
-        else Backups(
-            storage=R2(settings.r2_host, outbound, now=lambda: datetime.now(UTC)),
-            settings=backups,
-            dumps=settings.state / DUMPS,
-        ),
+        backups=backups,
         migrations=settings.migrations,
+        state_copies=None
+        if backups is None
+        else StateCopies(_state_files(settings, backups), backups, launches),
+    )
+
+
+def _backups_from(settings: Settings, outbound: Outbound) -> Backups | None:
+    if settings.backups is None or settings.r2_host is None:
+        return None
+    return Backups(
+        storage=R2(settings.r2_host, outbound, now=lambda: datetime.now(UTC)),
+        settings=settings.backups,
+        dumps=settings.state / DUMPS,
+    )
+
+
+def _state_files(settings: Settings, backups: Backups) -> StateFiles:
+    placed = {settings.github_app_key, settings.coolify_token, settings.heartbeat_file}
+    return StateFiles(
+        state=settings.state,
+        clients=settings.clients,
+        hashes=settings.hashes,
+        buckets=backups.settings.buckets,
+        dumps=backups.dumps,
+        secrets=frozenset(placed),
     )
 
 

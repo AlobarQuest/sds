@@ -8,7 +8,8 @@ being the authority (`landlord_backup`).
   for by the landlord's name for it, and its database's name there is the list's, never the ask's.
 - Asked again with an ask id whose backup was stored, it gives the first reply and dumps nothing
   (rule 21); an ask id stored for another database is `400`. One backup runs at a time across every
-  client, so their dumps never share the server's memory, processor, and disk; one that can't start
+  client, and the copy of the landlord's own state (`state_copy`) is one of them, so they never
+  share the server's memory, processor, and disk; one that can't start
   within `WAIT_SECONDS` is couldn't check, with nothing done. So one ask id asked twice at once
   dumps once. A backup that failed recorded no reply, so asking again tries it whole again: one that
   failed after its upload, at its manifest or the record, leaves what it stored, which retention
@@ -28,8 +29,6 @@ A body not of its contract is `400`. A list, a buckets file, a record, a vendor,
 own folder that fails is `503`, with its reason logged; no reason holds a credential or the dump.
 """
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Final
 
@@ -42,7 +41,6 @@ from sds.identity_and_secrets.landlord_backup import (
     SHA256_KEY,
     SIZE_KEY,
     TIME_KEY,
-    key_time,
     object_key,
 )
 from sds.identity_and_secrets.landlord_replies import (
@@ -60,22 +58,18 @@ from sds.landlord.backup_settings import (
     read_buckets,
     read_storage_credential,
 )
+from sds.landlord.backup_turns import ANOTHER_RUNS, a_turn, delete_old
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.dumps import DumpFailed, Source, dump_file, dump_into
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
-from sds.landlord.logs import log
-from sds.landlord.record_manifest import Manifest, dump_key_of, manifest_key
-from sds.landlord.vendors import PastCap, Storage, StorageCredential, VendorFailed
+from sds.landlord.record_manifest import Manifest, manifest_key
+from sds.landlord.vendors import PastCap, StorageCredential, VendorFailed
 
 # Coolify's `database_type` for a Postgres database.
 POSTGRES: Final = "standalone-postgresql"
 NO_BACKUPS: Final = "the landlord has no backups set"
 NO_BUCKET: Final = "the buckets file gives the client no bucket"
-ANOTHER_RUNS: Final = "another backup is running; ask again"
-LOCK: Final = "backups"
-# How long a backup waits for the one before it. The caller waits for this too (`BACKUP_TIMEOUT`).
-WAIT_SECONDS: Final = 120.0
 
 
 def answer_backup_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -120,18 +114,6 @@ def back_up(landlord: Landlord, source: Source, ask_id: str) -> Answer:
         return couldnt_check(resource, str(error))
 
 
-@contextmanager
-def _turn(launches: Launches) -> Iterator[bool]:
-    """Holds the one lock on every backup, and gives whether it's held."""
-    lock = launches.lock(LOCK)
-    held = lock.acquire(timeout=WAIT_SECONDS)
-    try:
-        yield held
-    finally:
-        if held:
-            lock.release()
-
-
 def _stored(launches: Launches, source: Source, ask_id: str) -> Answer | None:
     """The first reply to `ask_id`, when its backup was stored."""
     stored = launches.journal.read_backup(source.client, ask_id)
@@ -152,7 +134,7 @@ def _back_up(landlord: Landlord, backups: Backups, source: Source, ask_id: str) 
     credential = read_storage_credential(bucket)
     if isinstance(credential, str):
         return couldnt_check(resource, credential)
-    with _turn(launches) as mine:
+    with a_turn(launches) as mine:
         if not mine:
             return couldnt_check(resource, ANOTHER_RUNS)
         # Again, since the backup it waited for may have been this one.
@@ -201,25 +183,3 @@ def _store(
 
 def _refused(resource: str, refusal: Refusal) -> Answer:
     return Answer(REFUSED_STATUS, {REFUSED_KEY: refusal.value}, resource)
-
-
-def delete_old(
-    storage: Storage,
-    bucket: Bucket,
-    credential: StorageCredential,
-    client: str,
-    resource: str,
-    before: datetime,
-) -> None:
-    """Deletes each backup of `resource` in `bucket` begun before `before`, its dump and any
-    manifest, naming each in a log line before it's deleted (rule 25)."""
-    try:
-        for key in storage.keys(bucket.name, credential, f"{resource}/"):
-            began = key_time(resource, dump_key_of(key))
-            if began is not None and began < before:
-                log("deleting an old backup", client=client, resource=resource, key=key)
-                storage.delete(bucket.name, credential, key)
-    except VendorFailed as error:
-        # Not swallowed: the backup is stored and stands; the old ones are left to the next
-        # backup, and the reason, which holds no secret, is logged.
-        log("old backups not deleted", client=client, resource=resource, reason=str(error))

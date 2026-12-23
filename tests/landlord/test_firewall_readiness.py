@@ -38,6 +38,7 @@ OTHERS = {
     **dict.fromkeys(("list", "coolify", "docker_replies", "coolify_replies"), "passed"),
     **dict.fromkeys(("reaper", "disk"), "passed"),
     "heartbeat": "not set up",
+    "state_backup": "no backup",
 }
 
 

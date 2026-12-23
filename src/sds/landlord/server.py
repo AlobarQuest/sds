@@ -6,10 +6,11 @@ request on each connection; nothing is ever redirected.
 - `GET /health/ready`: `200` when every check passed (`readiness`), or `503`: `status`, `ready` or
   `not ready`; each check's answer by its name: `firewall`, the last probe's (`launch_network`),
   `list` (`client_list`), `coolify`, its version's (`coolify_version`), and `docker_replies`,
-  `coolify_replies`, `reaper`, and `disk` (`health_checks`); `age_s`, the probe's age in seconds,
-  null before the first; and `heartbeat`, whether its address is placed (`heartbeat`), which changes
-  no status. It asks no vendor. While the list in place is bad, asks are still answered from the
-  last good one. A `503`'s reason is in the log line alone.
+  `coolify_replies`, `reaper`, and `disk` (`health_checks`); `state_backup`, the last good copy of
+  its own state (`state_copy`), or `no backup`, which changes no status; `age_s`, the probe's age in
+  seconds, null before the first; and `heartbeat`, whether its address is placed (`heartbeat`),
+  which changes no status. It asks no vendor. While the list in place is bad, asks are still
+  answered from the last good one. A `503`'s reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
@@ -50,7 +51,7 @@ from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
-from sds.landlord.readiness import readiness_of
+from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP, readiness_of
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
 __all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
@@ -189,6 +190,8 @@ def _ready(landlord: Landlord) -> Answer:
     ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
+        # Its check's answer takes this one's place once a backup is set.
+        STATE_BACKUP: NO_BACKUP,
         **{name: each.answer.value for name, each in found.checks.items()},
         "age_s": None if found.age_s is None else round(found.age_s),
         "heartbeat": landlord.heartbeat.set_up().value,
