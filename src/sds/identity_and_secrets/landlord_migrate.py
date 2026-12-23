@@ -19,12 +19,16 @@
   output, which can hold a secret (rule 23). Asked again with the same ask id, the landlord gives
   the first reply and runs nothing again (rule 21). A run's container or image the landlord
   couldn't remove afterward doesn't change its answer: the landlord logs it by name.
-- `403`: exactly one of `MIGRATE_REFUSALS`, and nothing ran: the landlord's one refusal,
-  `not_on_the_list`, the app or the database isn't on the client's list; or
-  `commit_not_on_branch`, the commit isn't on the branch the hosting deploys the app from, by
-  GitHub's compare.
-- Anything else couldn't check, and the landlord's text never reaches a reason. A run the landlord
-  started and never saw end stays couldn't check for its ask id, so it's never run twice.
+- `403`: exactly one of `MIGRATE_REFUSALS`, and no migration ran: the landlord's one refusal,
+  `not_on_the_list`, the app or the database isn't on the client's list; `commit_not_on_branch`,
+  the commit isn't on the branch the hosting deploys the app from, by GitHub's compare;
+  `wrong_database`, the app's own settings, which the run uses, name a database other than the one
+  asked; or `build_failed`, the commit's image was built and the build failed. A refusal isn't kept
+  for its ask id: asked again, the landlord checks and builds again.
+- Anything else couldn't check, and the landlord's text never reaches a reason. The landlord gives
+  no other answer when it can't tell which database the app's settings name, and for a build that
+  couldn't be started or whose end it never saw. A run the landlord started and never saw end stays
+  couldn't check for its ask id, so it's never run twice.
 
 The landlord builds the merged commit's image from the member's own Dockerfile, then runs the
 command from it (D-173), and answers only once the run has ended, which can take as long as its own
@@ -59,10 +63,18 @@ EXIT_CODE_KEY: Final = "exit_code"
 ASK_KEYS: Final = frozenset({APP_KEY, RESOURCE, COMMAND_KEY, COMMIT_KEY, ASK_ID_KEY})
 DONE_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY, EXIT_CODE_KEY})
 DONE_STATUS: Final = 200
-MIGRATE_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH})
+MIGRATE_REFUSALS: Final = frozenset(
+    {
+        Refusal.NOT_ON_THE_LIST,
+        Refusal.COMMIT_NOT_ON_BRANCH,
+        Refusal.WRONG_DATABASE,
+        Refusal.BUILD_FAILED,
+    }
+)
 EXIT_CODES: Final = range(256)
 # Seconds: the landlord's most for one build and one run (1800 each), and half an hour, for the
-# commit's copy with every request tried three times (1440) and the rest.
+# commit's copy with every request tried three times (1440), the probe of the build's network (120),
+# and the rest.
 MIGRATE_TIMEOUT: Final = 5400.0
 
 

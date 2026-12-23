@@ -1,5 +1,5 @@
-"""A launch's network of its own, cut from the launches' range (D-161), and the check that the
-server's firewall holds it before it's used.
+"""A launch's network of its own, or a migration's build's (`migrations`), cut from the launches'
+range (D-161), and the check that the server's firewall holds it before it's used.
 
 Two standing firewall rules on the server refuse a launch's new connections: to the server's own
 addresses, on its own ports and the ones Docker publishes alike (D-161), and to every address that

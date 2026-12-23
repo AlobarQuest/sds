@@ -17,6 +17,11 @@ the authority (`landlord_migrate`).
   the start was asked is tried whole again; an ask id recorded for another run is `400`
   (`journal`). One client's migrations
   take turns, so one ask id asked twice at once runs once.
+- The database the app's own settings name must be the one asked (`app_database`): the run uses the
+  settings, so it changes whichever database they name. Another is refused, `wrong_database`, and
+  settings that don't say which, or a read that fails, are couldn't check. Either way nothing is
+  fetched, built, or run, and nothing is journaled. The settings are read once, so the run has the
+  ones that were compared.
 - The build: the commit's files, in the folder the hosting builds the app from, fetched from GitHub
   by the landlord itself, by the commit, with a token from its own GitHub App for the one
   repository (D-173), never from files the instance sends. Its image is built from the member's own
@@ -24,6 +29,14 @@ the authority (`landlord_migrate`).
   tagged with the commit, never `latest`, and labelled as a migration's, with its client and
   commit, so an image a restart left is found by its label (`left_images`). The migration runs
   from the built image, not in the build (Infra Brain 6).
+- The build's network: its `RUN` steps run on a network of the build's own, named as the run is, cut
+  from the launches' range and probed as a launch's is (`launch_network`). One that can't be made or
+  proven is couldn't check, and nothing is built. It's removed as the build ends, however it ends,
+  before the migration runs; one a stopped landlord left is removed by the reaper at its time limit,
+  or by the same ask asked again.
+- A build Docker ran and says failed is refused, `build_failed`, with nothing of its output. One
+  Docker didn't start, one past its time limit, and one whose end was never seen are couldn't check.
+  None is journaled, so the same ask asked again builds again.
 - The run: one container from that image, the command alone, with the app's own settings as the
   hosting gives them, its database role among them, never the hosting's own access (D-172), on the
   client's apps network. Neither the settings nor the run's output is logged or replied (rule 23).
@@ -33,8 +46,9 @@ the authority (`landlord_migrate`).
   pass the share, or a client with no share or no hosting listed, is couldn't check. The
   container's labels give it a time limit, so a run the landlord left, by a restart, is removed by
   the reaper.
-- Afterward, also on failure, the container and the image are removed, each named in a log line
-  before it is (rule 25). A remove that fails is logged by name, and the answer stands.
+- Afterward, also on failure, the container and the image are removed, and the build's network
+  before them, each named in a log line before it is (rule 25). A remove that fails is logged by
+  name, and the answer stands.
 
 A list, a record, or a vendor that fails is `503`, with its reason logged; no reason holds a
 setting's value or the run's output.
@@ -42,7 +56,7 @@ setting's value or the run's output.
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final
@@ -59,12 +73,14 @@ from sds.identity_and_secrets.landlord_migrate import (
     EXIT_CODE_KEY,
     is_an_exit_code,
 )
-from sds.identity_and_secrets.landlord_replies import RESOURCE, is_a_name
-from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
+from sds.identity_and_secrets.landlord_replies import RESOURCE, Refusal, is_a_name
+from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused, refused_as
+from sds.landlord.app_database import is_the_apps
 from sds.landlord.asks import Landlord
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.created import is_over_share
 from sds.landlord.journal import EXIT_CODE, MIGRATION_KEYS, JournalError
+from sds.landlord.launch_network import open_network
 from sds.landlord.launches import (
     CLIENT_LABEL,
     COMMIT_LABEL,
@@ -79,7 +95,7 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import commit_tar
 from sds.landlord.on_branch import on_branch
 from sds.landlord.settings import MigrationSettings
-from sds.landlord.vendors import NewRun, VendorFailed
+from sds.landlord.vendors import AppSettings, BuildFailed, NewRun, VendorFailed
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 
 NO_MIGRATIONS: Final = "the landlord has no migration limits set"
@@ -98,16 +114,21 @@ class _Run:
     ask_id: str
     asked: dict[str, str]
     app: str
+    database: str
 
 
 @dataclass(frozen=True)
 class _Built:
-    """What the run's image is built as and from: its name, the build's context, and the
-    Dockerfile's path in it."""
+    """What the run's image is built as and from, its name, the build's context, and the
+    Dockerfile's path in it; and the app's settings the run has, which may hold secrets."""
 
     name: str
     context: bytes
     dockerfile: str
+    settings: AppSettings
+
+    def __repr__(self) -> str:
+        return f"_Built({self.name})"
 
 
 def run_name(client: str, ask_id: str) -> str:
@@ -134,13 +155,18 @@ def answer_migrate_ask(landlord: Landlord, path: str, client: str, body: bytes) 
     try:
         listed = landlord.clients.read().get(client, NOBODYS)
         app = listed.apps.get(checked[APP_KEY])
-        if app is None or listed.databases.get(checked[RESOURCE]) is None:
+        database = listed.databases.get(checked[RESOURCE])
+        if app is None or database is None:
             return refused(resource)
         if landlord.migrations is None:
             return couldnt_check(resource, NO_MIGRATIONS)
-        run = _Run(client, checked[ASK_ID_KEY], _recorded(checked), app)
+        run = _Run(client, checked[ASK_ID_KEY], _recorded(checked), app, database)
         with landlord.launches.lock(f"migrations {client}"):
             return _migrate(landlord, landlord.migrations, listed, run)
+    except BuildFailed:
+        # Not swallowed: the refusal says it, and the log line with it. Docker's own words for why
+        # can quote the member's code, so they go nowhere.
+        return refused_as(resource, Refusal.BUILD_FAILED)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no setting's
         # value and never the run's output, goes to the log line.
@@ -182,6 +208,9 @@ def _migrate(landlord: Landlord, limits: MigrationSettings, client: Client, run:
     repository = on_branch(launches.code, client, source.deployed_from, resource, commit)
     if isinstance(repository, Answer):
         return repository
+    settings = landlord.hosting.app_settings(run.app)
+    if not is_the_apps(settings, run.database, landlord.hosting.database_host(run.database)):
+        return refused_as(resource, Refusal.WRONG_DATABASE)
     name = run_name(run.client, run.ask_id)
     with launches.lock(f"client {run.client}"):
         over = _over_share(launches, run.client, client, limits)
@@ -190,8 +219,8 @@ def _migrate(landlord: Landlord, limits: MigrationSettings, client: Client, run:
         launches.migrating[name] = (run.client, limits.cpu_millicores, limits.memory_mib)
     try:
         context = commit_tar(launches.code, repository, commit, under=source.folder)
-        built = _Built(name, context, source.dockerfile)
-        code = _build_and_run(landlord, limits, client.hosting.apps_network, run, built)
+        built = _Built(name, context, source.dockerfile, settings)
+        code = _build_and_run(launches, limits, client.hosting.apps_network, run, built)
     finally:
         launches.migrating.pop(name, None)
     return _done(run, code)
@@ -208,11 +237,11 @@ def _over_share(
 
 
 def _build_and_run(
-    landlord: Landlord, limits: MigrationSettings, network: str, run: _Run, built: _Built
+    launches: Launches, limits: MigrationSettings, network: str, run: _Run, built: _Built
 ) -> int:
     """Builds the commit's image, runs the command once from it, and removes both, whatever
     happens; the run's exit code."""
-    launches, docker, name = landlord.launches, landlord.launches.docker, built.name
+    docker, name = launches.docker, built.name
     commit = run.asked["commit"]
     image = run_image(name, commit)
     if docker.inspect(name) is not None:
@@ -220,20 +249,12 @@ def _build_and_run(
         # and never started, so it's removed and made again.
         remove_run(launches, name, image, "what a migration left part way")
     try:
-        docker.build_image(
-            image,
-            built.context,
-            built.dockerfile,
-            cpu_millicores=limits.cpu_millicores,
-            memory_mib=limits.memory_mib,
-            timeout=limits.seconds,
-            labels={LABEL: KIND_MIGRATION, CLIENT_LABEL: run.client, COMMIT_LABEL: commit},
-        )
+        _build(launches, limits, run.client, commit, built)
         expiry = launches.now() + timedelta(seconds=limits.seconds)
         new = NewRun(
             image=image,
             command=MIGRATIONS[run.asked["command"]],
-            environment=landlord.hosting.app_settings(run.app),
+            environment=built.settings,
             labels={
                 LABEL: KIND_MIGRATION,
                 CLIENT_LABEL: run.client,
@@ -258,21 +279,54 @@ def _build_and_run(
     return code
 
 
+def _build(
+    launches: Launches, limits: MigrationSettings, client: str, commit: str, built: _Built
+) -> None:
+    """Builds the run's image on a proven network of the build's own, which is removed whatever
+    happens."""
+    docker, name = launches.docker, built.name
+    labels = {LABEL: KIND_MIGRATION, CLIENT_LABEL: client, COMMIT_LABEL: commit}
+    expiry = launches.now() + timedelta(seconds=limits.seconds)
+    if any(each.name == name for each in docker.networks(LABEL)):
+        _remove_network(launches, name, "what a migration left part way")
+    try:
+        unproven = open_network(launches, name, labels | {EXPIRES_LABEL: expiry.isoformat()})
+        if unproven is not None:
+            raise VendorFailed(unproven)
+        docker.build_image(
+            run_image(name, commit),
+            built.context,
+            built.dockerfile,
+            cpu_millicores=limits.cpu_millicores,
+            memory_mib=limits.memory_mib,
+            timeout=limits.seconds,
+            labels=labels,
+            network=name,
+        )
+    finally:
+        _remove_network(launches, name, "a migration's build is over")
+
+
+def _remove_network(launches: Launches, name: str, why: str) -> None:
+    _remove(launches.docker.remove_network, "build network", name, why)
+
+
 def remove_run(launches: Launches, name: str, image: str, why: str) -> None:
     """Removes the run's container, then its image, each named in a log line before it is (rule
     25). A remove that fails is logged by name, and what was asked stands."""
     docker = launches.docker
-    for what, remove, removed in (
-        ("container", docker.remove_container, name),
-        ("image", docker.remove_image, image),
-    ):
-        log(f"removing a migration's {what}: {why}", name=removed)
-        try:
-            remove(removed)
-        except VendorFailed as error:
-            # Not swallowed: the run's answer stands, and the one left is logged by name with a
-            # reason that holds no secret, for the Warden to remove.
-            log(f"a migration's {what} can't be removed", name=removed, reason=str(error))
+    _remove(docker.remove_container, "container", name, why)
+    _remove(docker.remove_image, "image", image, why)
+
+
+def _remove(remove: Callable[[str], None], what: str, name: str, why: str) -> None:
+    log(f"removing a migration's {what}: {why}", name=name)
+    try:
+        remove(name)
+    except VendorFailed as error:
+        # Not swallowed: the run's answer stands, and the one left is logged by name with a reason
+        # that holds no secret, for the reaper or the Warden to remove.
+        log(f"a migration's {what} can't be removed", name=name, reason=str(error))
 
 
 def _done(run: _Run, code: int) -> Answer:

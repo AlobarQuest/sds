@@ -1,5 +1,5 @@
-"""Work at Release whose candidate's statement names databases to migrate, for a member's app that
-deploys: the head read, each run of the member's migrations, the head read again, and the deploy,
+"""Work at Release whose candidate's statement names a database to migrate, for a member's app that
+deploys: the head read, the run of the member's migrations, the head read again, and the deploy,
 each replied to by hand on `AtRelease` with the member's footprint Make part given, or by a station
 of its own on the conveyor (`Migrating`).
 
@@ -41,8 +41,8 @@ from tests.release.conftest import (
 )
 
 FIRST, SECOND = "app-db", "app-db-audit"
-STATEMENT = ((ItemKind.DATABASE, FIRST), (ItemKind.DATABASE, SECOND))
-MIGRATIONS = Migrations(command="migrate", path="migrations", databases=(FIRST, SECOND))
+STATEMENT = ((ItemKind.DATABASE, FIRST),)
+MIGRATIONS = Migrations(command="migrate", path="migrations", databases=(FIRST,))
 MAKE_PART = MakePart(THE_MEMBER, "a-web", migrations=MIGRATIONS)
 HEAD_AGAIN = f"{HEAD}, read again before the deploy"
 
@@ -51,7 +51,7 @@ def run_name(database):
     return f"the run of the member's migrations on the database {database}"
 
 
-RUN_FIRST, RUN_SECOND = run_name(FIRST), run_name(SECOND)
+RUN_FIRST = run_name(FIRST)
 
 
 def the_run(database=FIRST, commit=COMMIT, work=WORK_NAME):
@@ -94,7 +94,7 @@ def migrating(statement=STATEMENT):
 
 
 def merged(statement=STATEMENT):
-    """Work at Release with databases to migrate, whose write's one try replied done."""
+    """Work at Release with a database to migrate, whose write's one try replied done."""
     return migrating(statement).reply(put_reply(ANSWERS["done"]))
 
 
@@ -104,18 +104,13 @@ def headed(statement=STATEMENT):
 
 
 def first_run(statement=STATEMENT):
-    """`headed`, with the first database's run done, exit code 0."""
+    """`headed`, with the database's run done, exit code 0."""
     return headed(statement).reply(run_reply(FIRST), name=RUN_FIRST)
 
 
-def both_run():
-    """`first_run`, with the second database's run done, exit code 0."""
-    return first_run().reply(run_reply(SECOND), name=RUN_SECOND)
-
-
 class Migrating(Deploying):
-    """`Deploying`, with a footprint Make part reader joined and a candidate whose statement names
-    databases. The secret store module's station answers each run done with exit code 0, unless
+    """`Deploying`, with a footprint Make part reader joined and a candidate whose statement names a
+    database. The secret store module's station answers each run done with exit code 0, unless
     `answers` holds another answer, or None, for its name, and each deploy as `Deploying` does."""
 
     def __init__(self, make_part=MAKE_PART):

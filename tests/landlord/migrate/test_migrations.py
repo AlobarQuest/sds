@@ -72,6 +72,7 @@ def test_the_build_gets_no_setting_and_no_secret(migrating):
         "memory_mib",
         "timeout",
         "labels",
+        "network",
     }
     assert VALUE_MARK.encode() not in build["context"]
     assert not any(VALUE_MARK in value for value in build["labels"].values())
@@ -84,14 +85,14 @@ def test_a_run_that_exits_non_zero_is_done_with_its_exit_code(migrating):
 
 def test_the_container_and_the_image_are_removed_after_a_run(migrating):
     migrating.ask(migrate_body())
-    assert migrating.docker.removed == [NAME, IMAGE]
+    assert migrating.docker.removed_for_the_run == [NAME, IMAGE]
     assert migrating.docker.containers_ == {} and migrating.docker.images == set()
 
 
 def test_the_container_and_the_image_are_removed_after_a_run_that_failed(migrating):
-    migrating.docker.failing.add("wait")
+    migrating.docker.failing.add("wait_run")
     assert migrating.ask(migrate_body())[0] == 503
-    assert migrating.docker.removed == [NAME, IMAGE]
+    assert migrating.docker.removed_for_the_run == [NAME, IMAGE]
 
 
 def test_the_image_is_removed_after_a_build_that_failed_and_nothing_runs(migrating):

@@ -23,7 +23,10 @@ migration run's in `landlord_migrate`.
   alone may also refuse with `{"refused": "no_id_program"}`: the container's image can't take a
   placed secret (`landlord_place`). A deploy and a migration run alone may also refuse with
   `{"refused": "commit_not_on_branch"}`: the commit isn't on the branch the hosting deploys the
-  app from (`landlord_deploy`, `landlord_migrate`).
+  app from (`landlord_deploy`, `landlord_migrate`). A migration run alone may also refuse with
+  `{"refused": "wrong_database"}`, the app's own settings name a database other than the one asked,
+  or `{"refused": "build_failed"}`, the commit's image was built and the build failed
+  (`landlord_migrate`).
 - Sending: each ask is one `POST` of its JSON body through the outbound guard to the landlord's
   container on the private network it shares with the instances (`private_hosts`), with a permit for
   its own path alone (`post_permit`), the credential only in the Authorization header
@@ -77,6 +80,8 @@ class Refusal(Enum):
     TOO_LARGE = "too_large"
     NO_ID_PROGRAM = "no_id_program"
     COMMIT_NOT_ON_BRANCH = "commit_not_on_branch"
+    WRONG_DATABASE = "wrong_database"
+    BUILD_FAILED = "build_failed"
 
 
 def is_a_name(resource: object) -> TypeGuard[str]:

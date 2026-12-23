@@ -1,7 +1,7 @@
-"""The migrations' runs on the conveyor: the conveyor passes in the member's footprint Make part at
-Release for a candidate that names a database, each run goes to the secret store module one a step,
-exit code 0 goes on to the deploy and the done line, and a run that exits otherwise gives the work
-out as stuck, with nothing deployed."""
+"""The migrations' run on the conveyor: the conveyor passes in the member's footprint Make part at
+Release for a candidate that names a database, the run goes to the secret store module, exit code 0
+goes on to the deploy and the done line, and a run that exits otherwise gives the work out as stuck,
+with nothing deployed."""
 
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.orchestrator.conveyor import StepKind
@@ -14,8 +14,6 @@ from tests.release.after_the_merge.migrate.conftest import (
     HEAD_AGAIN,
     REFUSED_RUN,
     RUN_FIRST,
-    RUN_SECOND,
-    SECOND,
     Migrating,
     exited,
     the_run,
@@ -23,7 +21,7 @@ from tests.release.after_the_merge.migrate.conftest import (
 from tests.release.conftest import COMMIT
 
 
-def test_exit_0_on_each_database_goes_on_to_the_deploy_and_the_done_line():
+def test_exit_0_goes_on_to_the_deploy_and_the_done_line():
     migrating = Migrating()
     flow = migrating.steps_to(READ)
     assert flow.step().kind is StepKind.REPLIED
@@ -33,12 +31,11 @@ def test_exit_0_on_each_database_goes_on_to_the_deploy_and_the_done_line():
         PUT,
         HEAD,
         RUN_FIRST,
-        RUN_SECOND,
         HEAD_AGAIN,
         DEPLOY,
         READ,
     ]
-    assert migrating.runs_placed() == [the_run(FIRST), the_run(SECOND)]
+    assert migrating.runs_placed() == [the_run(FIRST)]
     assert {called.call.module for called in migrating.calls() if "run of" in called.call.name} == {
         SECRET_STORE
     }
@@ -49,12 +46,12 @@ def test_exit_0_on_each_database_goes_on_to_the_deploy_and_the_done_line():
 
 def test_a_non_zero_exit_is_stuck_on_its_run_with_nothing_deployed():
     migrating = Migrating()
-    migrating.answers = {RUN_SECOND: exited(1)}
-    flow = migrating.steps_to(RUN_SECOND)
+    migrating.answers = {RUN_FIRST: exited(1)}
+    flow = migrating.steps_to(RUN_FIRST)
     assert flow.step().kind is StepKind.REPLIED
     assert flow.step().kind is StepKind.STUCK
     [stuck] = migrating.stuck()
-    assert stuck.call_name == RUN_SECOND
+    assert stuck.call_name == RUN_FIRST
     assert DEPLOY not in migrating.names()
 
 
