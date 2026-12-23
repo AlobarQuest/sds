@@ -163,7 +163,9 @@ def _change_list(kit: Kit, listed: str) -> None:
     ran = kit.server.run(["docker", "exec", "-i", kit.landlord, PYTHON, "-m", CHANGE_LIST], listed)
     if ran.code != 0:
         said = object_from((ran.output.splitlines() or [""])[-1]) or {}
-        why = "; ".join(said.get("problems") or [f"it exited {ran.code}"])
+        problems = said.get("problems")
+        named = isinstance(problems, list) and "; ".join(map(str, problems))
+        why = named or f"it exited {ran.code}"
         answer = failed if said.get("answer") == Answer.FAILED.value else couldnt_check
         raise answer(f"the landlord's list wasn't changed: {why}")
 
