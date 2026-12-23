@@ -13,26 +13,34 @@ began, so the lane run again finds the work it started and starts no other (rule
 rotation makes the next fact. A read that couldn't check, or a secret the store doesn't hold, is
 couldn't check for that secret, and starts nothing; the runner raises it as an alert (rule 21).
 
+A rotation that can't be read holds back its own secret, whose report names it, and no other. A work
+that can't be read and may be anyone's holds back none, and has a report of its own that names no
+secret. A member's work is no rotation, so one that can't be read holds back none here. The door is
+given the record without the works that can't be read.
+
 The rotation age and how often the lane runs are settings (house rule 2, `rotation_settings`); the
 code declares their defaults here, and the wiring reads the values. A report asked for before
 `every` has passed since the last run gives nothing.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, Protocol
 
 from sds.identity_and_secrets.rotation import ROTATED, check_rotated
 from sds.identity_and_secrets.rotation_record import switched_at
 from sds.identity_and_secrets.secret_ages import Changed, ReadsAges, changed_at
 from sds.intake.answers import IntakeAnswer, couldnt_check
-from sds.intake.rotation import RotationFact, RotationWorks, a_secret_to_rotate
+from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import WhyRotate
+from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
 from sds.orchestrator.place import rotation_of
+from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
 
 # The defaults of house rule 2's two settings.
 ROTATION_AGE: Final = timedelta(days=90)
@@ -48,12 +56,36 @@ def check_rotation_age(age: object) -> timedelta:
     return age
 
 
+class RecordOfWork(Record, WorkList, Protocol):
+    """The record of work, which lists every work it holds."""
+
+
 @dataclass(frozen=True)
 class RotationReport:
-    """What one secret's report came to: Intake's answer, or None when it isn't past its age."""
+    """What one secret's report came to: Intake's answer, or None when it isn't past its age. With
+    no `secret`, it's couldn't check, for works that can't be read and may be anyone's."""
 
-    secret: str
+    secret: str | None
     answer: IntakeAnswer | None
+
+
+@dataclass(frozen=True)
+class _Read:
+    """The works a run could read, each with its entries, and those it couldn't. It meets the door's
+    `RotationWorks`: it lists only the works that can be read, and reads and adds each afresh."""
+
+    record: RecordOfWork
+    whole: dict[str, tuple[Entry, ...]]
+    unread: tuple[UnreadWork, ...]
+
+    def works(self) -> Sequence[str]:
+        return tuple(self.whole)
+
+    def entries(self, work: str) -> Sequence[Entry]:
+        return self.record.entries(work)
+
+    def add(self, entry: Entry) -> None:
+        self.record.add(entry)
 
 
 @dataclass(kw_only=True)
@@ -61,7 +93,7 @@ class RotationLane:
     """`by` is the secret store module, which reports each fact."""
 
     client: Client
-    works: RotationWorks
+    works: RecordOfWork
     ages: ReadsAges
     stop: WardensStop
     by: Actor
@@ -79,14 +111,34 @@ class RotationLane:
         if self._last is not None and now < self._last + self.every:
             return ()
         self._last = now
-        return tuple(self._report(secret, now) for secret in ROTATED)
+        read = self._read()
+        reports = [self._report(secret, read, now) for secret in ROTATED]
+        of_anyone = [each for each in read.unread if each.is_anyones]
+        if of_anyone:
+            reports.append(RotationReport(None, couldnt_check(unread_reason(of_anyone))))
+        return tuple(reports)
 
-    def _report(self, secret: str, now: datetime) -> RotationReport:
+    def _read(self) -> _Read:
+        """Every work, read once for the run. Raises when the record can't be read."""
+        whole: dict[str, tuple[Entry, ...]] = {}
+        unread: list[UnreadWork] = []
+        for work in tuple(self.works.works()):
+            entries = read_work(self.works, work)
+            if isinstance(entries, UnreadWork):
+                unread.append(entries)
+            else:
+                whole[work] = entries
+        return _Read(self.works, whole, tuple(unread))
+
+    def _report(self, secret: str, read: _Read, now: datetime) -> RotationReport:
         check_rotated(secret)
         stop = read_stop(self.stop, Stage.INTAKE)
         if stop.switch is not Switch.CLEAR:
             return RotationReport(secret, couldnt_check(stop.reason))
-        switched, unswitched = self._rotations(secret)
+        unread = [each for each in read.unread if self._rotates(secret, each.opening)]
+        if unread:
+            return RotationReport(secret, couldnt_check(unread_reason(unread)))
+        switched, unswitched = self._rotations(secret, read)
         if unswitched is not None:
             said = NOT_SWITCHED.format(secret=secret, began=unswitched.isoformat())
         else:
@@ -110,17 +162,23 @@ class RotationLane:
             by=self.by,
             at=now,
         )
-        return RotationReport(secret, a_secret_to_rotate(self.works, fact))
+        return RotationReport(secret, a_secret_to_rotate(read, fact))
 
-    def _rotations(self, secret: str) -> tuple[datetime | None, datetime | None]:
+    def _rotates(self, secret: str, opening: Entry | None) -> bool:
+        """Whether the work the entry opened rotates the client's secret."""
+        return isinstance(opening, SecretToRotate) and (opening.client, opening.secret) == (
+            self.client.name,
+            secret,
+        )
+
+    def _rotations(self, secret: str, read: _Read) -> tuple[datetime | None, datetime | None]:
         """When the record's last rotation of the secret switched it, and when the latest rotation
         of it since then began that hasn't switched it; None for either when there's none."""
         switched: datetime | None = None
         began: list[datetime] = []
-        for work in tuple(self.works.works()):
-            entries = self.works.entries(work)
+        for work, entries in read.whole.items():
             rotation = rotation_of(work, entries)
-            if rotation is None or (rotation.client, rotation.secret) != (self.client.name, secret):
+            if rotation is None or not self._rotates(secret, rotation):
                 continue
             at = switched_at(work, entries)
             if at is None:

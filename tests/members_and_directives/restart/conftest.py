@@ -16,7 +16,7 @@ from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer, co
 from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
-from sds.intake.restart_lane import RestartLane
+from sds.intake.restart_lane import AppDown, RestartLane
 from sds.intake.stage import IntakeStage
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.footprint import Deploys
@@ -26,13 +26,14 @@ from sds.modules.health import call as health
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.calls import Reply
-from sds.orchestrator.entries import StageLine
+from sds.orchestrator.calls import ModuleCall, Reply
+from sds.orchestrator.entries import Called, Happened, Held, Moved, Replied, StageLine, Stuck
 from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
 from sds.propose.stage import ProposeStage
 from sds.record.member_entries import MemberName
+from sds.record.samples import BEFORE
 from sds.release.stage import ReleaseStage
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.stage import VerifyStage
@@ -46,6 +47,8 @@ CLIENT = Client(name="client-a", identification="a passkey")
 MEMBER = Member(name="member-a", client=CLIENT)
 NAME = MemberName.of(MEMBER)
 APP = "member-a-app"
+# A work of the member's that a test stands somewhere by hand.
+STANDING = "reported fact: a work of member-a"
 HOST = "member-a.example.test"
 HEALTH_PATH = "/health"
 FAILED = HealthAnswer(Answer.FAILED, reason="the app answered 503, not 200")
@@ -178,6 +181,7 @@ class RestartFlow(Flow):
         }
         self.joined.update({stage: cast(StageContract, run) for stage, run in stages.items()})
         self.lane = self.a_lane()
+        self.downs: list[AppDown] = []
 
     def a_lane(self, **changes):
         lane = RestartLane(
@@ -192,6 +196,7 @@ class RestartFlow(Flow):
             attempts=3,
             window=timedelta(hours=1),
             couldnt_check_after=timedelta(hours=1),
+            limits=self.limits,
         )
         return replace(lane, **changes)
 
@@ -207,8 +212,11 @@ class RestartFlow(Flow):
         )
 
     def report(self):
-        """One run of the lane. The work it started, if any, is the flow's work."""
-        reports = self.lane.report(self.now)
+        """One run of the lane: what it reported but the apps that are down, which `downs` holds.
+        The work it started, if any, is the flow's work."""
+        reported = self.lane.report(self.now)
+        self.downs = [each for each in reported if isinstance(each, AppDown)]
+        reports = tuple(each for each in reported if not isinstance(each, AppDown))
         for each in reports:
             if each.answer is not None and each.answer.work is not None:
                 self.work = each.answer.work
@@ -216,6 +224,39 @@ class RestartFlow(Flow):
 
     def later(self, **delta):
         self.now += timedelta(**delta)
+
+    def stands(self, *entries, kind="a security patch", stage=Stage.RELEASE):
+        """A work of the member's, of `kind`, standing at `stage`, with `entries` after it got
+        there. Gives its name."""
+        opening = Happened(
+            **self._at(Stage.INTAKE),
+            client=NAME.client,
+            member=NAME.name,
+            fact="a fact of member-a",
+            kind=kind,
+        )
+        for entry in (opening, Moved(**self._at(stage)), *entries):
+            self.record.add(entry)
+        return STANDING
+
+    def _at(self, stage):
+        by = self.module_actor if stage is Stage.INTAKE else self.instance
+        return {"work": STANDING, "stage": stage, "round": 1, "by": by, "at": self.now}
+
+    def asks(self, name="the write", stage=Stage.RELEASE):
+        call = ModuleCall(name=name, ask="{}", module="module-1", may_act_on=(NAME.name,))
+        return Called(**self._at(stage), call=call)
+
+    def answers(self, name="the write", stage=Stage.RELEASE):
+        by = self.module_actor
+        reply = Reply(by=by, data="a reply")
+        return Replied(**{**self._at(stage), "by": by}, call_name=name, reply=reply)
+
+    def is_stuck(self, name="the write", stage=Stage.RELEASE):
+        return Stuck(**self._at(stage), call_name=name)
+
+    def is_held(self):
+        return Held(**self._at(Stage.WATCH_AND_REPORT), commit=BEFORE)
 
     def works(self):
         return self.record.works()

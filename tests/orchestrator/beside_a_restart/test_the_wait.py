@@ -1,12 +1,16 @@
-"""At Release, before its first ask there, a restart waits while the member's other unfinished work
-is at Release, and other work waits while a restart of the member has asked there. Work at Make or
-Verify, another member's work, a backup, and ended work hold nothing back."""
+"""At Release, a restart waits while a deploy of the member's app is acting, and other work waits
+while a restart of it is. Work that has asked nothing, or is past its bound, another member's work,
+and a backup hold nothing back. A rollback's deploy waits until a restart that's acting reads the
+app."""
+
+from datetime import timedelta
 
 import pytest
 
 from sds.orchestrator.conveyor import NO_WORKS, StepKind
 from sds.orchestrator.entries import Moved
 from sds.orchestrator.stages import Stage
+from sds.release.restart import READ, RESTART
 from tests.orchestrator.beside_a_restart.conftest import (
     APP_DOWN,
     DEPLOY,
@@ -16,8 +20,9 @@ from tests.orchestrator.beside_a_restart.conftest import (
 )
 
 
-def test_a_restart_waits_at_release_while_the_members_other_work_is_there(flow):
+def test_a_restart_waits_at_release_while_the_members_deploy_is_acting(flow):
     flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+    flow.asks(DEPLOY_WORK)
     flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
 
     step = flow.step_of(RESTART_WORK)
@@ -29,6 +34,7 @@ def test_a_restart_waits_at_release_while_the_members_other_work_is_there(flow):
 
 def test_the_restart_goes_on_once_the_other_work_leaves_release(flow):
     flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+    flow.asks(DEPLOY_WORK)
     flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
     flow.step_of(RESTART_WORK)
     flow.record.add(
@@ -51,7 +57,9 @@ def test_the_members_work_away_from_release_holds_no_restart_back(flow, stage):
 
 def test_another_members_work_and_a_backup_at_release_hold_no_restart_back(flow):
     flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE, member="member-2")
+    flow.asks(DEPLOY_WORK)
     flow.at("backup-1", DUMP, Stage.RELEASE)
+    flow.asks("backup-1")
     flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
 
     assert flow.step_of(RESTART_WORK).kind is StepKind.RAN
@@ -69,12 +77,57 @@ def test_a_deploy_waits_at_release_while_a_restart_that_asked_is_there(flow):
     assert not flow.released(DEPLOY_WORK)
 
 
-def test_beside_a_restart_that_hasnt_asked_the_deploy_goes_on_and_the_restart_waits(flow):
+def test_of_a_restart_and_a_deploy_that_havent_asked_the_first_to_ask_goes_first(flow):
     flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
     flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
 
     assert flow.step_of(DEPLOY_WORK).kind is StepKind.RAN
     assert flow.step_of(RESTART_WORK).kind is StepKind.WAITING
+
+
+def test_a_deploy_past_its_bound_lets_the_restart_go_and_then_waits_for_it(flow):
+    flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+    flow.asks(DEPLOY_WORK)
+    flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
+    flow.now += flow.limits.of(Stage.RELEASE)
+    assert flow.step_of(RESTART_WORK).kind is StepKind.WAITING
+
+    flow.now += timedelta(seconds=1)
+    assert flow.step_of(RESTART_WORK).kind is StepKind.RAN
+
+    assert flow.step_of(DEPLOY_WORK).kind is StepKind.WAITING
+
+
+def test_a_stuck_deploy_the_warden_retries_waits_for_the_restart_that_went_on(flow):
+    flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+    flow.asks(DEPLOY_WORK)
+    flow.is_stuck(DEPLOY_WORK)
+    flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
+    assert flow.step_of(RESTART_WORK).kind is StepKind.RAN
+
+    flow.retries(DEPLOY_WORK)
+
+    assert flow.step_of(DEPLOY_WORK).kind is StepKind.WAITING
+
+
+def test_a_stuck_restart_holds_no_deploy_back(flow):
+    flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
+    flow.asks(RESTART_WORK)
+    flow.is_stuck(RESTART_WORK)
+    flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+
+    assert flow.step_of(DEPLOY_WORK).kind is StepKind.RAN
+
+
+def test_a_rollbacks_deploy_waits_until_a_restart_thats_acting_reads_the_app(flow):
+    flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
+    flow.asks(RESTART_WORK, RESTART)
+    flow.at(DEPLOY_WORK, DEPLOY, Stage.WATCH_AND_REPORT)
+
+    assert RESTART_WORK in flow.why_the_rollback_waits(DEPLOY_WORK)
+
+    flow.asks(RESTART_WORK, READ)
+    assert flow.why_the_rollback_waits(DEPLOY_WORK) is None
 
 
 def test_work_that_has_asked_at_release_goes_on_beside_anything(flow):
@@ -102,5 +155,4 @@ def test_two_restarts_of_the_member_dont_wait_on_each_other(flow):
     flow.at("restart-2", APP_DOWN, Stage.RELEASE)
 
     assert flow.step_of(RESTART_WORK).kind is StepKind.RAN
-    flow.asks(RESTART_WORK)
     assert flow.step_of("restart-2").kind is StepKind.WAITING

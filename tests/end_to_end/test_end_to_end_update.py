@@ -95,7 +95,9 @@ def test_an_update_approved_in_change_manager_runs_through_all_seven_stages(star
     assert merged in lines[6].line
     assert running.coolify.deployed == [(APP_UUID, merged)]
     assert running.app.commit == merged
+    # House rule 4's lane reads first, and then the update's own stages.
     assert running.app.read == [
+        (HEALTH_PATH, made.candidate.base),
         (HEALTH_PATH, made.candidate.base),
         (VERSION_PATH, merged),
         (VERSION_PATH, merged),

@@ -111,13 +111,11 @@ class Beside:
         )
         return work
 
-    def asks(self, work):
+    def asks(self, work, name="an ask of the module"):
         """The other work's ask at Release, with no reply yet."""
         flow = self.flow
         [first, *_] = flow.record.entries(work)
-        call = ModuleCall(
-            name="an ask of the module", ask="{}", module="module-1", may_act_on=(first.member,)
-        )
+        call = ModuleCall(name=name, ask="{}", module="module-1", may_act_on=(first.member,))
         flow.record.add(
             Called(
                 work=work,
