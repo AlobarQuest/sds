@@ -29,7 +29,8 @@ from sds.change_manager.settings import read_change_managers_settings
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
-from sds.landlord.clients import ListError, read_clients
+from sds.landlord.client_list import good_clients
+from sds.landlord.clients import ListError, read_list
 from sds.landlord.settings import OPTIONAL, SettingError, settings_from
 from sds.landlord.settings import READERS as LANDLORDS
 
@@ -104,8 +105,7 @@ def read_settings(path: Path) -> KitSettings:
 
 
 def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
-    server, coolify, hosts = settings.server, settings.coolify, settings.client["app_hosts"]
-    names = {"change_manager": [change_managers_host(settings)], "apps": list(hosts)}
+    server, coolify = settings.server, settings.coolify
     return {
         "SDS_LANDLORD_CLIENTS": CLIENTS_FILE,
         "SDS_LANDLORD_CREDENTIAL_HASHES": HASHES_FILE,
@@ -123,7 +123,6 @@ def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
         "SDS_LANDLORD_LAUNCH_DNS": json.dumps(server["launch_dns"]),
         "SDS_LANDLORD_SERVED_HERE": json.dumps(server["served_here"]),
         "SDS_LANDLORD_PROBE_IMAGE": settings.images[PROBE],
-        "SDS_LANDLORD_CLIENT_NAMES": json.dumps({settings.name: names}),
         "SDS_LANDLORD_PROXY": server["proxy"],
     }
 
@@ -162,8 +161,9 @@ def change_managers_settings(settings: KitSettings) -> str:
 
 def landlords_list(settings: KitSettings, project: str, destinations: Mapping[str, str]) -> str:
     """The landlord's list, with the client on it: its resources, its share, SDS's containers that
-    stand for it (Change Manager is the landlord's to create, so it's counted there), and where its
-    new resources go, by Coolify's uuids of its `project` and of each network's destination."""
+    stand for it (Change Manager is the landlord's to create, so it's counted there), where its new
+    resources go, by Coolify's uuids of its `project` and of each network's destination, and its
+    public names."""
     names, images = Names(settings.name), settings.images
     standing = {
         LANDLORD_NAME: settings.limits[LANDLORD],
@@ -188,6 +188,10 @@ def landlords_list(settings: KitSettings, project: str, destinations: Mapping[st
         "share": asdict(settings.share),
         "standing": {name: asdict(limits) for name, limits in standing.items()},
         "hosting": hosting,
+        "public_names": {
+            "change_manager": [change_managers_host(settings)],
+            "apps": list(settings.client["app_hosts"]),
+        },
     }
     return _toml({"clients": {settings.name: client}})
 
@@ -246,7 +250,8 @@ def _change_managers_problems(settings: KitSettings) -> tuple[str, ...]:
 def _lists_problems(settings: KitSettings) -> tuple[str, ...]:
     names = Names(settings.name)
     destinations = {names.apps_network: NOT_YET, names.instance_network: NOT_YET}
-    return _problems_in(landlords_list(settings, NOT_YET, destinations), read_clients)
+    listed = landlords_list(settings, NOT_YET, destinations)
+    return _problems_in(listed, lambda path: good_clients(read_list(path), {}))
 
 
 def _problems_in(text: str, reads: Callable[[Path], object]) -> tuple[str, ...]:
@@ -259,7 +264,7 @@ def _problems_in(text: str, reads: Callable[[Path], object]) -> tuple[str, ...]:
         except SettingsRefusedError as refusal:
             return refusal.problems
         except ListError as error:
-            return (str(error),)
+            return error.problems
     return ()
 
 

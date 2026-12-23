@@ -54,7 +54,6 @@ from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check
 from sds.landlord.asks import Landlord
 from sds.landlord.clients import NOBODYS, Client, ListError
-from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launch_read import read_out
 from sds.landlord.launch_start import start
@@ -79,7 +78,7 @@ def answer_launch_ask(landlord: Landlord, path: str, client: str, body: bytes) -
         # text can repeat the value, so it isn't kept.
         return Answer(MALFORMED)
     try:
-        clients = listed_clients(landlord.clients, landlord.launches.journal)
+        clients = landlord.clients.read()
         return act(landlord.launches, client, clients.get(client, NOBODYS), ask)
     except (ListError, VendorFailed, JournalError) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,

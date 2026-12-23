@@ -10,10 +10,19 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.client_list import good_clients
+from sds.landlord.clients import ListError
 from sds.landlord.create_asks import SETTLE
+from sds.landlord.created import APP, DATABASE, created_record
 from sds.landlord.vendors import NewResource
 from tests.landlord.conftest import COMMIT
-from tests.landlord.creates.conftest import ASKS, Created, app_body, change_manager_body
+from tests.landlord.creates.conftest import (
+    ASKS,
+    HOSTED_LIST,
+    Created,
+    app_body,
+    change_manager_body,
+)
 
 REFUSAL = {"refused": "not_on_the_list"}
 
@@ -162,3 +171,71 @@ def test_rule_18_an_unfinished_create_never_takes_a_resource_of_its_name_from_an
     record = creating.launches.journal.read_created()["a-new-app"]
     assert record["uuid"] != "someoneelses1"
     assert [each.new.project for each in hosting.created] == ["projectb", "projecta"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "key"),
+    [
+        ("appuuidb1", "appuuida1", "apps.b-web-app"),
+        ("made-up-owner/b-web", "made-up-owner/a-web", "repositories.b-web.repository"),
+        ("made-up-owner/b-web", "Made-Up-Owner/A-Web.git", "repositories.b-web.repository"),
+        ("projectb", "projecta", "hosting.project"),
+        ("destinationb1", "destinationa1", "hosting.apps_destination"),
+        ("destinationb1", "destinationa2", "hosting.apps_destination"),
+        ("destinationb2", "destinationa1", "hosting.instance_destination"),
+        ("client-b-apps", "client-a-apps", "hosting.apps_network"),
+        ("web-b.example.test", "web-a.example.test", "public_names.apps"),
+        ("web-b.example.test", "change-manager-a.example.test", "public_names.apps"),
+    ],
+)
+def test_rule_18_a_list_that_gives_two_clients_one_resource_is_refused_by_key(old, new, key):
+    with pytest.raises(ListError) as refused:
+        good_clients(HOSTED_LIST.replace(old, new).encode(), {})
+    [problem] = refused.value.problems
+    assert problem.startswith(f"clients.client-b.{key}: ")
+    assert new not in problem
+
+
+def test_rule_18_a_server_and_a_github_app_are_shared_and_one_client_may_name_its_own_twice():
+    twice = 'a-web-app = "appuuida1"\na-web-again = "appuuida1"'
+    listed = HOSTED_LIST.replace('a-web-app = "appuuida1"', twice)
+    assert set(good_clients(listed.encode(), {})) == {"client-a", "client-b"}
+
+
+@pytest.mark.parametrize(
+    ("name", "client", "uuid"),
+    [
+        # Another client's app by its uuid, recorded as finished, for a client off the list too.
+        ("made-earlier", "client-a", "appuuidb1"),
+        ("made-earlier", "client-gone", "appuuidb1"),
+        # A name the list gives, whether the create is finished or not.
+        ("b-web-app", "client-a", "someuuid1"),
+        ("b-web-app", "client-a", None),
+    ],
+)
+def test_rule_18_the_list_and_the_created_records_are_counted_together(name, client, uuid):
+    created = {name: created_record(client, DATABASE, uuid, 1, 1)}
+    with pytest.raises(ListError) as refused:
+        good_clients(HOSTED_LIST.encode(), created)
+    [problem] = refused.value.problems
+    assert problem.startswith("clients.client-b.apps.b-web-app: ")
+    assert f"the landlord's record of {name}, for {client}" in problem
+
+
+def test_rule_18_a_created_record_that_would_name_another_clients_app_isnt_written(creating):
+    creating.hosting._create = lambda kind, new, *given: "appuuidb1"
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    deploy = {"resource": "a-new-app", "commit": COMMIT}
+    assert creating.ask(DEPLOY_PATH, deploy)[0] == 403
+    # The other client isn't held up by it.
+    deploy = {"resource": "b-web-app", "commit": COMMIT}
+    assert creating.ask(DEPLOY_PATH, deploy, client="client-b")[0] == 202
+
+
+def test_rule_18_an_unfinished_create_is_never_finished_with_another_clients_app(creating):
+    unfinished = created_record("client-a", APP, None, 1, 1)
+    creating.launches.journal.write_created("a-new-app", unfinished)
+    creating.hosting.app_named = lambda *given: "appuuidb1"
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.launches.journal.read_created()["a-new-app"] == unfinished

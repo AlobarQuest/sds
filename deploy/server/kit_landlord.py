@@ -14,14 +14,14 @@ from kit_derived import (
     GITHUB_APP_KEY,
     LANDLORD_NAME,
     LAUNCHES_FOLDER,
-    STATE,
     landlords_environment,
     landlords_list,
 )
 from kit_networks import HERE, join
-from kit_run import Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
+from kit_run import PYTHON, Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
 from kit_settings import LANDLORD
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import PLACED
 
@@ -29,7 +29,9 @@ COMPOSE: Final = "landlord.compose.yaml"
 # The network of the destination every Coolify server starts with, where the service's record goes.
 COOLIFYS_NETWORK: Final = "coolify"
 SECRET_MODE: Final = 0o400
-STATE_MODE: Final = 0o600
+CHANGE_LIST: Final = "sds.landlord.change_list"
+# What it exits with when the list isn't good.
+LIST_REFUSED: Final = 1
 
 
 def nobody_elses(kit: Kit) -> bool:
@@ -144,13 +146,11 @@ def landlords_files(kit: Kit) -> bool:
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
         changed = True
-    listed = landlords_list(kit.settings, kit.project, kit.destinations).encode()
+    listed = landlords_list(kit.settings, kit.project, kit.destinations)
     held = server.read_file(container, CLIENTS_FILE)
-    if held != listed:
+    if held != listed.encode():
         _check_nobody_elses(kit.settings.name, held)
-        folder, _, name = CLIENTS_FILE.rpartition("/")
-        owner = server.owner(container, STATE)
-        server.write_file(container, folder, name, listed, STATE_MODE, owner)
+        _change_list(kit, listed)
         changed = True
     for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
         changed = place(kit, container, name, kit.secrets[secret].reveal()) or changed
@@ -158,9 +158,19 @@ def landlords_files(kit: Kit) -> bool:
     return changed
 
 
+def _change_list(kit: Kit, listed: str) -> None:
+    """Puts `listed` in place by the landlord's own command, which checks it whole first."""
+    ran = kit.server.run(["docker", "exec", "-i", kit.landlord, PYTHON, "-m", CHANGE_LIST], listed)
+    if ran.code != 0:
+        said = object_from((ran.output.splitlines() or [""])[-1]) or {}
+        why = "; ".join(said.get("problems") or [f"it exited {ran.code}"])
+        answer = failed if ran.code == LIST_REFUSED else couldnt_check
+        raise answer(f"the landlord's list wasn't changed: {why}")
+
+
 def landlords_readiness(kit: Kit) -> bool:
-    """Waits until the landlord's own probe has shown the firewall's rules in place: until then it
-    refuses every launch."""
+    """Waits until the landlord's own probe has shown the firewall's rules in place, until when it
+    refuses every launch, and its list in place is good."""
     kit.answers(kit.landlord, f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready")
     return False
 

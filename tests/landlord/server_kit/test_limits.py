@@ -7,7 +7,7 @@ import pytest
 from kit_derived import read_settings
 from kit_settings import PARTS, total
 
-from sds.landlord.clients import Share, read_clients
+from sds.landlord.clients import Share, clients_from
 from sds.landlord.launch_network import PROBE_CPU_MILLICORES, PROBE_MEMORY_MIB
 from tests.landlord.server_kit.conftest import EXAMPLE, PROXY
 from tests.landlord.server_kit.test_rule_20 import refused
@@ -43,12 +43,11 @@ def test_every_container_the_kit_makes_has_its_limits(world):
     assert "--cpus" in migrate and "--memory" in migrate
 
 
-def test_every_part_counts_toward_the_clients_share_in_the_landlords_list(world, tmp_path):
+def test_every_part_counts_toward_the_clients_share_in_the_landlords_list(world):
     world.run()
     [landlord] = world.server.named("landlord-")
-    path = tmp_path / "clients.toml"
-    path.write_bytes(world.server.boxes[landlord].files["/var/lib/sds-landlord/clients.toml"][0])
-    client = read_clients(path)["testclient"]
+    listed = world.server.boxes[landlord].files["/var/lib/sds-landlord/clients.toml"][0]
+    client = clients_from(listed)["testclient"]
     limits = world.kit.settings.limits
     assert client.share == world.kit.settings.share
     # Change Manager's count from the landlord's own record of creating it.

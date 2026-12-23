@@ -18,6 +18,7 @@ from sds.identity_and_secrets.private_hosts import Private
 from sds.landlord import vendors
 from sds.landlord.asks import Landlord
 from sds.landlord.backup_settings import Backups
+from sds.landlord.client_list import ClientList
 from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
 from sds.landlord.github_app import GitHubApp
@@ -66,7 +67,7 @@ def schedules(
     the firewall's probe, and the proxy's place on each client's networks."""
     launches = landlord.launches
     probes = partial(probe_on_schedule, launches)
-    holds = partial(hold_everywhere, launches.docker, settings.proxy, settings.clients)
+    holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
     return (
         partial(reap_every, launches, stop),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
@@ -84,10 +85,11 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         outbound,
         now=lambda: datetime.now(UTC),
     )
+    journal = Journal(settings.state)
     launches = Launches(
         docker=docker,
         code=GitHubCode(tokens, outbound),
-        journal=Journal(settings.state),
+        journal=journal,
         settings=LaunchSettings(
             launch_range=settings.launch_range,
             server=settings.server_address,
@@ -102,13 +104,12 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
     )
     backups = settings.backups
     return Landlord(
-        clients=settings.clients,
+        clients=ClientList(settings.clients, settings.state, journal),
         hashes=settings.hashes,
         tokens=tokens,
         hosting=Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound),
         launches=launches,
         logs_caps=settings.logs_caps,
-        client_names=settings.client_names,
         served_here=settings.served_here,
         backups=None
         if backups is None or settings.r2_host is None

@@ -10,10 +10,9 @@ never an ask's (rule 18).
 """
 
 from ipaddress import IPv4Address, IPv4Network
-from pathlib import Path
 from typing import Final
 
-from sds.landlord.clients import read_clients
+from sds.landlord.client_list import ClientList
 from sds.landlord.logs import log
 from sds.landlord.schedule import why
 from sds.landlord.vendors import Docker, VendorFailed
@@ -50,10 +49,10 @@ def hold(docker: Docker, proxy: str, network: str) -> bool:
     return True
 
 
-def hold_everywhere(docker: Docker, proxy: str, clients: Path) -> None:
-    """Holds the proxy's address on both networks of each client on the list at `clients`. One
+def hold_everywhere(docker: Docker, proxy: str, clients: ClientList) -> None:
+    """Holds the proxy's address on both networks of each client on the list in use. One
     network that can't be done is logged, and the rest go on."""
-    listed = read_clients(clients).values()
+    listed = clients.read().values()
     for network in [each for one in listed if one.hosting for each in one.hosting.networks()]:
         try:
             if hold(docker, proxy, network):
