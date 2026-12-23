@@ -20,6 +20,12 @@ def test_every_test_is_in_one_part(total, measured):
     assert sorted(test for part in parts for test in part) == sorted(TESTS)
 
 
+@pytest.mark.parametrize("slow", [TESTS[0], TESTS[20], TESTS[-1]])
+@pytest.mark.parametrize("total", [2, 16, len(TESTS)])
+def test_no_part_is_empty_however_slow_one_test_is(total, slow):
+    assert all(cut(total, TESTS, {slow: 1000.0}))
+
+
 def test_the_order_tests_are_collected_in_changes_nothing():
     assert cut(3, TESTS[::-1], {}) == cut(3, TESTS, {})
 

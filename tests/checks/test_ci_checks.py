@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from sds.checks import ci_checks
-from sds.checks.ci_checks import OTHERS_FILE, check_combined, check_others, check_part
+from sds.checks.ci_checks import JOBS_BEFORE, OTHERS_FILE, check_combined, check_others, check_part
 from sds.checks.own_checks import CHECKS, TESTS
 from sds.checks.parts import Part
 from sds.checks.pytest_check import TEST_DATABASE
@@ -175,6 +175,13 @@ def test_another_check_missing_from_the_results_is_couldnt_check(results):
     answer, reasons = combined(results)
     assert answer is Answer.COULDNT_CHECK
     assert [name for name, reason in reasons.items() if reason] == ["words"]
+
+
+@pytest.mark.parametrize("name", JOBS_BEFORE)
+def test_a_job_that_isnt_named_is_couldnt_check(results, name):
+    answer, reasons = combined(results, {job: ENDED[job] for job in ENDED if job != name})
+    assert answer is Answer.COULDNT_CHECK
+    assert f"the {name} job ended as None" in reasons["jobs"]
 
 
 @pytest.mark.parametrize("jobs", ["", "{}", "[]", '{"tests": "success"}'])

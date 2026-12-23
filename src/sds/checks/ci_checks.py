@@ -27,6 +27,8 @@ OTHERS_FILE = "other-checks.json"
 PART_FILES = "tests-part-*.json"
 # The variable that holds GitHub's `needs`: how each job before the last one ended.
 JOBS = "SDS_JOBS"
+# The jobs it has to name, as `check.yml` does.
+JOBS_BEFORE = ("tests", "others")
 
 
 def check_part(directory: Path, part: Part) -> Iterator[Result]:
@@ -87,7 +89,7 @@ def _jobs_ended(jobs: str) -> Found:
     results = {name: job.get("result") for name, job in ended.items() if isinstance(job, dict)}
     unchecked = tuple(
         f"the {name} job ended as {results.get(name)}"
-        for name in ended
+        for name in dict.fromkeys((*JOBS_BEFORE, *ended))
         if results.get(name) != "success"
     )
     return Found(len(ended), "jobs", unchecked=unchecked)

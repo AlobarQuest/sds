@@ -49,12 +49,17 @@ WHOLE = Part(1, 1)
 
 
 def share_of(part: Part, tests: Iterable[str], measured: Mapping[str, float]) -> set[str]:
-    """The tests that `part` runs. A test is in the part that the middle of its time falls in."""
+    """The tests that `part` runs. A test is in the part that the middle of its time falls in, or as
+    near as leaves no part empty: one part's worth of tests can be a single slow one."""
     seconds = _seconds_of_each(sorted(set(tests)), measured)
     share = sum(seconds.values()) / part.total
-    chosen, before = set(), 0.0
+    chosen, before, number, after = set(), 0.0, 0, len(seconds)
     for test, taken in seconds.items():
-        if min(int((before + taken / 2) / share) + 1, part.total) == part.number:
+        after -= 1
+        at = int((before + taken / 2) / share) + 1
+        # At most one part on from the last test's, and leaving a test for each part still to come.
+        number = min(max(at, number, part.total - after), number + 1, part.total)
+        if number == part.number:
             chosen.add(test)
         before += taken
     return chosen

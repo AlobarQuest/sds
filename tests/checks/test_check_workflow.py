@@ -6,6 +6,7 @@ a part's job, so a slow part is the tests check's couldn't check and not a job t
 import re
 from pathlib import Path
 
+from sds.checks.ci_checks import JOBS_BEFORE
 from sds.checks.pytest_check import PART_SECONDS
 
 WORKFLOW = (Path(__file__).parents[2] / ".github" / "workflows" / "check.yml").read_text()
@@ -33,6 +34,7 @@ def test_only_the_last_job_has_the_required_checks_name():
 
 def test_the_last_job_waits_for_every_other_and_runs_however_they_ended():
     *others, last = jobs()
+    assert tuple(others) == JOBS_BEFORE
     assert value(jobs()[last], "needs") == f"[{', '.join(others)}]"
     assert value(jobs()[last], "if") == "${{ always() }}"
     assert "SDS_JOBS: ${{ toJSON(needs) }}" in jobs()[last]
