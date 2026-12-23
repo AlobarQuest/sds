@@ -2,6 +2,7 @@
 the client can act on, and what couldn't be read is neither passed nor a refusal."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -12,6 +13,7 @@ from sds.members_and_directives.update_readiness import (
     CHECKS_ITEM,
     LOCK_FILE_ITEM,
     MANIFEST_ITEM,
+    MERGE_ITEM,
     NONE_RAN_ITEM,
     NOT_PUSHED,
     NPM_ITEM,
@@ -170,6 +172,12 @@ def test_a_branch_that_requires_no_check_fails(update, repository):
     repository.protected = answer("rule", Protection(NO_RULE, ()))
     found = update()
     assert (found.answer, found.missing) == (Answer.FAILED, (outside(CHECKS_ITEM),))
+
+
+def test_a_ruleset_that_refuses_the_way_sds_merges_is_a_reason(update, repository):
+    repository.protected = answer("rule", replace(CHECKED, merge_refused=True))
+    found = update()
+    assert (found.answer, found.missing) == (Answer.FAILED, (outside(MERGE_ITEM),))
 
 
 def test_a_required_review_is_a_reason(update, repository):

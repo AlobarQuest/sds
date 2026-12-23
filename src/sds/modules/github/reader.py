@@ -43,7 +43,8 @@ whether it requires a review, with what the repository's rulesets add to it (`br
 
 The check runs a pushed branch got are read from the commit's check suites, since a commit can hold
 another branch's runs too: only a suite GitHub names that branch for counts, and its runs are read
-by the suite.
+by the suite. The runs of another app than GitHub Actions in a suite that doesn't count are given
+apart, since such an app can report once for a commit, whatever branches are at it.
 
 A read's couldn't check holds GitHub's HTTP status where GitHub answered with one the read
 doesn't take, never GitHub's body.
@@ -182,10 +183,14 @@ class CheckRun:
 @dataclass(frozen=True)
 class BranchRuns:
     """The check runs a commit has for one branch, each as it stands, and whether GitHub Actions is
-    `starting` more: a suite of its for the branch isn't completed and has no run yet."""
+    `starting` more: a suite of its for the branch isn't completed and has no run yet. `suites`
+    names each suite the commit has for the branch. `elsewhere` holds the runs of an app other than
+    GitHub Actions in the suites that didn't count."""
 
     runs: tuple[CheckRun, ...]
     starting: bool
+    suites: frozenset[int] = frozenset()
+    elsewhere: tuple[CheckRun, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -252,10 +257,15 @@ class GitHubReader:
         return self._answer(asked, read)
 
     def runs_on_branch(
-        self, commit: str, branch: str, *, page_limit: int
+        self,
+        commit: str,
+        branch: str,
+        *,
+        page_limit: int,
+        besides: frozenset[int] = frozenset(),
     ) -> GitHubAnswer[BranchRuns]:
-        """The check runs `commit` has for the branch `branch`, each suite's latest. Never not
-        there: none is the answer, with no run."""
+        """The check runs `commit` has for the branch `branch`, each suite's latest, `besides` the
+        suites it names, which don't count. Never not there: none is the answer, with no run."""
         a_commit(commit)
         a_branch(branch)
         a_count(page_limit, "a page limit")
@@ -264,22 +274,33 @@ class GitHubReader:
         def read() -> GitHubAnswer[BranchRuns]:
             path = f"commits/{commit}/check-suites"
             runs: list[CheckRun] = []
+            elsewhere: list[CheckRun] = []
+            suites: set[int] = set()
             starting = False
             for suite in self._pages(path, (), "check_suites", page_limit):
                 if replies.commit(suite, "head_sha") != commit:
                     raise CouldntCheck("GitHub listed a check suite at another commit")
-                if replies.field(suite, "head_branch") != branch:
-                    continue
                 number = replies.whole_number(suite, "id")
+                for_the_branch = replies.field(suite, "head_branch") == branch
+                if for_the_branch:
+                    suites.add(number)
+                counts = for_the_branch and number not in besides
+                if not counts and _is_actions(suite):
+                    continue
                 own = self._pages(
                     f"check-suites/{number}/check-runs",
                     (("filter", "latest"),),
                     "check_runs",
                     page_limit,
                 )
-                runs += [_check_run(run, commit, replies.text(run, "name")) for run in own]
-                starting = starting or (not own and _is_starting(suite))
-            return GitHubAnswer(asked, Read.THE_ANSWER, BranchRuns(tuple(runs), starting))
+                found = [_check_run(run, commit, replies.text(run, "name")) for run in own]
+                if counts:
+                    runs += found
+                    starting = starting or (not own and _is_starting(suite))
+                else:
+                    elsewhere += found
+            read_whole = BranchRuns(tuple(runs), starting, frozenset(suites), tuple(elsewhere))
+            return GitHubAnswer(asked, Read.THE_ANSWER, read_whole)
 
         return self._answer(asked, read)
 
@@ -804,12 +825,15 @@ def _locked_in(entries: dict[str, object], name: str) -> str | None:
     return version
 
 
+def _is_actions(suite: object) -> bool:
+    """Whether a check suite is GitHub Actions' own."""
+    app = replies.field(suite, "app")
+    return app is not None and replies.text(app, "slug") == ACTIONS
+
+
 def _is_starting(suite: object) -> bool:
     """Whether a check suite is GitHub Actions' own and isn't completed."""
-    app = replies.field(suite, "app")
-    if app is None or replies.text(app, "slug") != ACTIONS:
-        return False
-    return replies.field(suite, "status") != COMPLETED
+    return _is_actions(suite) and replies.field(suite, "status") != COMPLETED
 
 
 def _entries_in(text: str) -> dict[str, object]:

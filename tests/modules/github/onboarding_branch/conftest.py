@@ -30,7 +30,13 @@ def exists():
     return Reply(422, b'{"message": "Reference already exists"}')
 
 
-def suite(number=1, branch=BRANCH, status="completed", slug="github-actions", commit=COMMIT):
+def suite(
+    number=1,
+    branch: str | None = BRANCH,
+    status="completed",
+    slug: str | None = "github-actions",
+    commit=COMMIT,
+):
     app = None if slug is None else {"id": Made.APP_ID, "slug": slug}
     return {
         "id": number,
@@ -46,9 +52,10 @@ def suites(*listed):
     return {"total_count": len(listed), "check_suites": list(listed)}
 
 
-def on_suites(github, *pages):
-    """GitHub's check suites for the commit, one reply for each read of them, in turn."""
-    github.on(SUITES, *pages, per_page=100, page=1)
+def on_suites(github, *pages, before=()):
+    """GitHub's check suites for the commit: those `before` the push, and then one reply for each
+    read of them, in turn."""
+    github.on(SUITES, suites(*before), *pages, per_page=100, page=1)
 
 
 def on_runs(github, *replies, number=1):

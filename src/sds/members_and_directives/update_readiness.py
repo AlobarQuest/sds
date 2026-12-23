@@ -7,7 +7,8 @@ dependency updates.
   each direct dependency's version in a form Make keeps, and each one locked at a full version. A
   file over the reader's cap, or one that was read and can't be used, is missing in a usable form.
 - The default branch requires at least one check in its protection, which is where Verify reads
-  them, and no review, since no person approves SDS's changes there.
+  them, and no review, since no person approves SDS's changes there. No ruleset on it refuses the
+  way SDS merges, which follows the protection alone.
 - No check that runs on a pushed branch holds a production secret, by the Warden's answer in the
   onboarding file. SDS's branches run those checks before a person has seen the change.
 - Every check the default branch requires ran on a branch SDS pushed. That branch is pushed only
@@ -41,7 +42,15 @@ LOCK_FILE_ITEM: Final = f"npm's lock file, {LOCK_FILE}, at the default branch"
 WORKSPACES_ITEM: Final = (
     f"a {MANIFEST} with no workspaces: SDS updates a repository that holds one npm package"
 )
-CHECKS_ITEM: Final = "the member's checks in its CI, required by its default branch"
+CHECKS_ITEM: Final = (
+    "the member's checks in its CI, required by its default branch's branch protection: SDS doesn't"
+    " count a check that only a ruleset requires"
+)
+MERGE_ITEM: Final = (
+    "a default branch SDS can merge into: a ruleset on it requires a merge queue, or a pull request"
+    " that its branch protection doesn't. Turn the merge queue off, and require the pull request in"
+    " branch protection too"
+)
 REVIEW_ITEM: Final = (
     "a default branch that takes a change with no person's review: SDS merges a change once its"
     " checks pass, so turn the required review off"
@@ -94,6 +103,7 @@ def update_readiness(
     else:
         found.append(PASSED if protection.required else lacks(CHECKS_ITEM))
         found.append(lacks(REVIEW_ITEM) if protection.review else PASSED)
+        found.append(lacks(MERGE_ITEM) if protection.merge_refused else PASSED)
     if checks_hold_secrets:
         found.append(Found(unread=Unread(PUSHED, NOT_PUSHED)))
     elif npm and head.value is not None and isinstance(protection, Protection):

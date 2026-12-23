@@ -1,7 +1,8 @@
 """What the rulesets on a branch add to its protection: whether a person has to approve a change,
-and the status checks required. GitHub gives every active rule that applies to a branch as one list
+the status checks required, and whether a pull request or a merge queue is. GitHub gives every
+active rule that applies to a branch as one list
 (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch), each with its `type` and,
-for the two types read here, its `parameters`. A rule of any other type isn't read.
+for a pull request's and the status checks', its `parameters`. A rule of any other type isn't read.
 
 A required status check is its name and the app that has to run it, which GitHub's protection gives
 as `app_id` and a ruleset as `integration_id`. It's any app when it's null or -1, or when a ruleset
@@ -19,6 +20,7 @@ from sds.modules.github.repository import a_check_name
 # The app GitHub gives, besides null, for a required check any app may run.
 ANY_APP: Final = -1
 PULL_REQUEST: Final = "pull_request"
+MERGE_QUEUE: Final = "merge_queue"
 STATUS_CHECKS: Final = "required_status_checks"
 # What makes a person's approval required even where the count of approvals is none: the code's
 # owners, by a protection's name for it and a ruleset's, and someone other than who pushed last.
@@ -40,24 +42,30 @@ class RequiredCheck:
 
 @dataclass(frozen=True)
 class Ruleset:
-    """`review`: a person has to approve a change. `required`: the checks required, by name."""
+    """`review`: a person has to approve a change. `required`: the checks required, by name.
+    `pull_request` and `merge_queue`: a change has to come by one."""
 
     review: bool
     required: tuple[RequiredCheck, ...]
+    pull_request: bool = False
+    merge_queue: bool = False
 
 
 def ruleset_of(rules: list[object]) -> Ruleset:
     """What GitHub's list of the rules active on a branch adds."""
     review = False
     required: set[RequiredCheck] = set()
+    kinds: set[str] = set()
     for rule in rules:
         kind = replies.text(rule, "type")
+        kinds.add(kind)
         if kind == PULL_REQUEST:
             review = requires_a_review(replies.field(rule, "parameters")) or review
         elif kind == STATUS_CHECKS:
             listed = replies.items(replies.field(rule, "parameters"), STATUS_CHECKS)
             required |= {required_check(_with_an_app(check), "integration_id") for check in listed}
-    return Ruleset(review, tuple(sorted(required, key=lambda each: (each.name, each.app_id or 0))))
+    by_name = tuple(sorted(required, key=lambda each: (each.name, each.app_id or 0)))
+    return Ruleset(review, by_name, PULL_REQUEST in kinds, MERGE_QUEUE in kinds)
 
 
 def requires_a_review(reviews: object) -> bool:

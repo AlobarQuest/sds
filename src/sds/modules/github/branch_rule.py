@@ -50,13 +50,15 @@ NO_RULE: Final = BranchRule(pull_request=False, behind_refused=False)
 @dataclass(frozen=True)
 class Protection:
     """A branch's rule; the status checks its protection requires, sorted by name; whether a person
-    has to approve a change; and the checks a ruleset requires, sorted by name. Verify reads the
-    protection's checks alone."""
+    has to approve a change; the checks a ruleset requires, sorted by name; and whether a ruleset
+    refuses the way SDS merges, which follows the protection alone: it requires a merge queue, or a
+    pull request the protection doesn't. Verify reads the protection's checks alone."""
 
     rule: BranchRule
     required: tuple[RequiredCheck, ...]
     review: bool = False
     by_ruleset: tuple[RequiredCheck, ...] = ()
+    merge_refused: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,7 +90,8 @@ def protection_of(protection: dict[str, object], added: Ruleset) -> Protection:
     required = () if checks is None else required_checks_of(checks)
     reviews = protection.get("required_pull_request_reviews")
     review = added.review or (reviews is not None and requires_a_review(reviews))
-    return Protection(rule_of(protection), required, review, added.required)
+    refused = added.merge_queue or (added.pull_request and reviews is None)
+    return Protection(rule_of(protection), required, review, added.required, refused)
 
 
 def required_checks_of(body: object) -> tuple[RequiredCheck, ...]:

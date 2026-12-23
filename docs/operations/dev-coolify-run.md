@@ -217,7 +217,8 @@ and proposes the onboarding; the test client approves it in Change Manager; the 
 onboarding's entry. The first run also pushes one branch to the member's repository, waits up to 30
 minutes for its checks, and deletes it, logging its name before each. It pushes nothing while the
 Warden's stop holds, and Update is then couldn't check, so do S14 first when Update is to be on. The
-checks run once for a file: to run them again, change the file. The member's app exists already
+checks run once for a proposal: they run again only when the file changes what it says of the
+footprint, what onboarding creates, or the checks' secrets. A comment doesn't count. The member's app exists already
 (S9), so the file creates nothing but Change Manager, and its Deploy readiness is couldn't check:
 taking the app over is the Warden's decision (D-174). Nothing reads the features on yet, so Release
 still deploys it in S15.

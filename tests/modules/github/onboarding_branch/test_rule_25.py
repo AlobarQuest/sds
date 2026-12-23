@@ -17,10 +17,15 @@ from tests.modules.github.onboarding_branch.conftest import (
     READ_REF,
     REFS,
     TESTS,
+    exists,
     on_suites,
     suites,
     updates,
 )
+
+
+def writes(github):
+    return len([sent for sent in github.sent if sent.method != "GET"])
 
 
 def test_rule_25_the_branch_is_named_before_its_push_and_before_its_delete(
@@ -29,7 +34,7 @@ def test_rule_25_the_branch_is_named_before_its_push_and_before_its_delete(
     sent_when_said = []
 
     def says(line):
-        sent_when_said.append((line, len(github.sent), len(updates(github))))
+        sent_when_said.append((line, writes(github), len(updates(github))))
 
     pushed_checks = replace(pushed_checks, says=says)
     on_suites(github, suites())
@@ -48,6 +53,17 @@ def test_rule_25_a_branch_whose_head_moved_is_left(pushed_checks, pushes, github
     github.on(READ_REF, made.ref(OTHER_COMMIT, BRANCH))
     on_suites(github, suites())
     pushed_checks.ran(COMMIT, (TESTS,))
+    assert LEFT in around.said[-1] and BRANCH in around.said[-1]
+
+
+def test_rule_25_a_branch_that_already_holds_another_commit_is_left_and_said_to_be(
+    pushed_checks, github, made, around
+):
+    github.on(REFS, exists())
+    github.on(READ_REF, made.ref(OTHER_COMMIT, BRANCH))
+    on_suites(github, suites())
+    pushed_checks.ran(COMMIT, (TESTS,))
+    assert updates(github) == []
     assert LEFT in around.said[-1] and BRANCH in around.said[-1]
 
 

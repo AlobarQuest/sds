@@ -131,6 +131,27 @@ def test_a_rulesets_review_and_checks_are_read(reader, github, made):
     assert found.by_ruleset == (RequiredCheck("build", made.APP_ID), RequiredCheck("scan", None))
 
 
+@pytest.mark.parametrize(
+    ("protection", "rule", "refused"),
+    [
+        ({}, {"type": "pull_request", "parameters": NO_REVIEW}, True),
+        (
+            {"required_pull_request_reviews": NO_REVIEW},
+            {"type": "pull_request", "parameters": NO_REVIEW},
+            False,
+        ),
+        ({"required_pull_request_reviews": NO_REVIEW}, {"type": "merge_queue"}, True),
+        ({}, {"type": "deletion"}, False),
+    ],
+    ids=["a pull request it alone requires", "one both require", "a merge queue", "another rule"],
+)
+def test_a_ruleset_that_refuses_the_way_sds_merges_is_read(
+    reader, github, made, protection, rule, refused
+):
+    on_protection(github, made, protection, rule)
+    assert reader.protection("main").value.merge_refused is refused
+
+
 def test_a_ruleset_that_needs_no_approval_requires_no_review(reader, github, made):
     on_protection(github, made, {}, {"type": "pull_request", "parameters": NO_REVIEW})
     assert reader.protection("main").value.review is False
