@@ -234,3 +234,9 @@ def test_a_launch_standing_outside_the_launches_range_changes_nothing(world):
     world.server.add_network("launch-made-up", "10.240.200.0/28", {"sds.landlord": "launch"})
     code, lines, changes = world.run()
     assert (code, changes, lines[-1]["at"]) == (1, [], "standing networks")
+
+
+def test_a_private_address_of_the_servers_own_proves_nothing_and_changes_nothing(world):
+    world.server.routes += "local 169.254.169.254 dev docker0 table local scope host\n"
+    code, lines, changes = world.run()
+    assert (code, changes, lines[-1]["at"]) == (1, [], "probe's private address")

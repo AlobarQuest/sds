@@ -67,6 +67,12 @@ def test_another_script_or_a_service_with_no_ranges_is_failed(installed, capsys)
     assert (code, parts["the installed script"], parts["the rules"]) == (1, "failed", "failed")
 
 
+def test_a_failed_part_outranks_one_that_couldnt_be_checked(installed, capsys):
+    (installed / SCRIPTS_FOLDER / SCRIPT).write_text("another")
+    code, parts, _ = checked(capsys, installed, check=3)
+    assert (code, parts["the rules"]) == (1, "couldn't check")
+
+
 def test_nothing_installed_is_couldnt_check(tmp_path, capsys):
     assert checked(capsys, tmp_path)[0] == 3
 

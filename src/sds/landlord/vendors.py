@@ -329,8 +329,8 @@ class Docker(Protocol):
         """The one IPv4 subnet of `network`."""
         ...
 
-    def connect(self, name: str, network: str, address: IPv4Address | None = None) -> None:
-        """Puts the container on `network`, at `address` when it's given."""
+    def connect(self, name: str, network: str, address: IPv4Address) -> None:
+        """Puts the container on `network`, at `address`."""
         ...
 
     def disconnect(self, name: str, network: str) -> None: ...

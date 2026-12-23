@@ -125,35 +125,38 @@ def exit_code(command: Sequence[str]) -> int:
 def check_firewall(root: Path, run: Callable[[Sequence[str]], int]) -> list[Result]:
     """Each part of the firewall installed under `root`, asked with `run`, which gives a command's
     exit code."""
-    script, enabled, active = "the installed script", "enabled at boot", "active"
-    try:
-        same = (root / SCRIPT).read_text() == OURS.read_text()
+
+    def systemd_says(what: str) -> int:
+        return 0 if run(["systemctl", what, "--quiet", BOOT_SERVICE]) == 0 else 1
+
+    def rules() -> int:
         lines = (root / SERVICE_FILE).read_text().splitlines()
         ranges = [line.removeprefix(STARTS).split() for line in lines if line.startswith(STARTS)]
-        results = [
-            _result(script, same, "it isn't this repository's"),
-            _result(
-                enabled, run(["systemctl", "is-enabled", "--quiet", BOOT_SERVICE]) == 0, "it isn't"
-            ),
-            _result(
-                active, run(["systemctl", "is-active", "--quiet", BOOT_SERVICE]) == 0, "it isn't"
-            ),
-        ]
-        if len(ranges) != 1:
-            return [*results, _result("the rules", False, "the boot service gives no ranges")]
-        code = run(["/bin/bash", str(root / SCRIPT), "--check", *ranges[0]])
+        # A boot service that gives the script no ranges puts no rule in place.
+        check = ["/bin/bash", str(root / SCRIPT), "--check"]
+        return run([*check, *ranges[0]]) if ranges else 1
+
+    return [
+        _part("the installed script", lambda: (root / SCRIPT).read_text() != OURS.read_text()),
+        _part("enabled at boot", lambda: systemd_says("is-enabled")),
+        _part("active", lambda: systemd_says("is-active")),
+        _part("the rules", rules),
+    ]
+
+
+def _part(name: str, look: Callable[[], int]) -> Result:
+    """The part's answer from what `look` gives: 0 for passed, 1 for failed, or anything else for
+    couldn't check."""
+    try:
+        code = look()
     except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired) as error:
         # Not swallowed: what can't be read or run is couldn't check, with the reason.
-        reason = f"it couldn't be read: {type(error).__name__}"
-        return [Result("the firewall", Answer.COULDNT_CHECK, reason)]
-    answers = {each: answer for answer, each in EXIT_CODES.items()}
-    answer = answers.get(code, Answer.COULDNT_CHECK)
-    reason = "" if answer is Answer.PASSED else f"the script's check exited {code}"
-    return [*results, Result("the rules", answer, reason)]
-
-
-def _result(check: str, passed: bool, reason: str) -> Result:
-    return Result(check, Answer.PASSED) if passed else Result(check, Answer.FAILED, reason)
+        return Result(name, Answer.COULDNT_CHECK, f"it couldn't be read: {type(error).__name__}")
+    if code == 0:
+        return Result(name, Answer.PASSED)
+    if code == 1:
+        return Result(name, Answer.FAILED, "it isn't as the kit installs it")
+    return Result(name, Answer.COULDNT_CHECK, f"its check exited {code}")
 
 
 def main(
@@ -165,7 +168,8 @@ def main(
     if list(arguments) == [FIREWALL]:
         parts = check_firewall(root, run)
         for each in parts:
-            print(json.dumps({"firewall": each.check, "answer": each.answer.value}))
+            line = {"firewall": each.check, "answer": each.answer.value}
+            print(json.dumps(line | {"reason": each.reason}))
         return _said(combine("verify", parts))
     if len(arguments) != 1:
         return _said(Result("verify", Answer.COULDNT_CHECK, "give one services file"))

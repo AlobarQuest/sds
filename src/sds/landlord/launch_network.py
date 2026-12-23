@@ -94,21 +94,17 @@ sys.exit({REFUSED} + sum(1 << number for number, each in enumerate(found) if eac
 def open_network(launches: Launches, name: str, labels: Mapping[str, str]) -> str | None:
     """Creates the network `name` from the launches' range and probes it, and keeps what the probe
     found; None when the firewall holds it, or the reason it's removed again."""
-    found = _opened(launches, name, labels)
-    launches.probed = Probed(found, launches.now())
-    return found.reason or None
-
-
-def _opened(launches: Launches, name: str, labels: Mapping[str, str]) -> Result:
     with launches.networks_lock:
         subnet = free_subnet(launches.settings.launch_range, launches.docker.subnets())
         if subnet is None:
-            return Result(CHECK, Answer.COULDNT_CHECK, "the launches' range has no subnet free")
+            return "the launches' range has no subnet free"
         launches.docker.create_network(name, subnet, labels)
     found = _probe(launches, name)
-    if found.answer is not Answer.PASSED:
-        launches.docker.remove_network(name)
-    return found
+    launches.probed = Probed(found, launches.now())
+    if found.answer is Answer.PASSED:
+        return None
+    launches.docker.remove_network(name)
+    return found.reason
 
 
 def free_subnet(launch_range: IPv4Network, in_use: frozenset[str]) -> str | None:
@@ -130,14 +126,13 @@ def probe_on_schedule(launches: Launches) -> None:
         for prefix in (PROBE_PREFIX, CONTROL_PREFIX):
             docker.remove_container(prefix + SCHEDULED)
         docker.remove_network(SCHEDULED)
-        open_network(launches, SCHEDULED, labels)
+        reason = open_network(launches, SCHEDULED, labels)
         docker.remove_network(SCHEDULED)
     except VendorFailed as error:
         # Not swallowed: kept as couldn't check, so readiness says so, and logged below.
-        failed = Result(CHECK, Answer.COULDNT_CHECK, f"{CHECK} couldn't run: {error}")
-        launches.probed = Probed(failed, launches.now())
-    found, _ = readiness(launches)
-    log("the firewall is probed", answer=found.answer.value, reason=found.reason)
+        reason = f"{CHECK} couldn't run: {error}"
+        launches.probed = Probed(Result(CHECK, Answer.COULDNT_CHECK, reason), launches.now())
+    log("the firewall's probe on its schedule", passed=reason is None, reason=reason or "")
 
 
 def readiness(launches: Launches) -> tuple[Result, float | None]:

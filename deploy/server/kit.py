@@ -44,6 +44,7 @@ from kit_landlord import (
 )
 from kit_networks import (
     check_the_members,
+    check_the_private_address,
     check_the_range,
     check_the_standing_networks,
     firewall,
@@ -76,6 +77,7 @@ CHECK: Final = "--check"
 # In order: each rests on the ones before it, and none before the range's check makes anything.
 STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("reserved range", check_the_range),
+    ("probe's private address", check_the_private_address),
     ("landlord's one client", nobody_elses),
     ("standing networks", check_the_standing_networks),
     ("secrets", read_the_secrets),

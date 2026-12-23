@@ -97,6 +97,18 @@ def check_the_range(kit: Kit) -> bool:
     return False
 
 
+def check_the_private_address(kit: Kit) -> bool:
+    """The probe's private address isn't one of the server's own: the first rule refuses those, so
+    the probe would pass with the second rule missing."""
+    listed = kit.server.run(["ip", "-4", "route", "show", "table", "local"])
+    if listed.code != 0:
+        raise couldnt_check("the server's own addresses couldn't be read")
+    lines = [line.split() for line in listed.output.splitlines()]
+    if ["local", str(kit.settings.server["private_address"])] in [words[:2] for words in lines]:
+        raise failed("server.private_address is one of the server's own addresses")
+    return False
+
+
 def _go_on(result: Result) -> None:
     if result.answer is not Answer.PASSED:
         raise StopRun(result.answer, result.reason)

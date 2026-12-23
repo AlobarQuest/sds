@@ -392,7 +392,12 @@ def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
             "SDS_LANDLORD_STATE": str(folder / "state"),
             "SDS_LANDLORD_LAUNCH_RANGE": "10.240.0.0/16",
             "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
-            "SDS_LANDLORD_PROBE_PORT": "443",
+            "SDS_LANDLORD_PROBE_PORT": "22",
+            "SDS_LANDLORD_PUBLISHED_PORT": "443",
+            "SDS_LANDLORD_PRIVATE_ADDRESS": "169.254.169.254",
+            "SDS_LANDLORD_PRIVATE_PORT": "80",
+            "SDS_LANDLORD_LAUNCH_DNS": '["1.1.1.1"]',
+            "SDS_LANDLORD_SERVED_HERE": "[]",
             "SDS_LANDLORD_PROBE_IMAGE": "registry.example.test/probe@sha256:" + "cd" * 32,
             "SDS_LANDLORD_CLIENT_NAMES": "{}",
         }

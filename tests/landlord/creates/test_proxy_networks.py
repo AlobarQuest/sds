@@ -46,6 +46,19 @@ def test_a_proxy_at_an_address_docker_picked_is_moved_to_its_own(creating, docke
     ]
 
 
+def test_a_proxy_someone_else_puts_back_at_the_same_moment_is_in_place(creating, docker, capfd):
+    connect = docker.connect
+
+    def beaten(name, network, address):
+        connect(name, network, address)
+        raise VendorFailed("Docker answered 403 to POST /networks/connect")
+
+    docker.connect = beaten
+    hold(creating)
+    assert docker.others[PROXY].addresses.items() >= FIXED.items()
+    assert not any("reason" in each for each in log_lines(capfd.readouterr()))
+
+
 def test_one_network_that_isnt_there_is_logged_and_the_rest_go_on(creating, docker, capfd):
     del docker.networks_["client-a-apps"]
     hold(creating)

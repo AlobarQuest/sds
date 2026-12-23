@@ -21,7 +21,7 @@ from sds.landlord.schedule import every
 from sds.landlord.settings import settings_from
 from sds.landlord.vendors import VendorFailed
 from tests.fakes.docker.conftest import FakeProxy
-from tests.landlord.conftest import log_lines, start_body, started
+from tests.landlord.conftest import FakeSender, log_lines, start_body, started
 from tests.landlord.test_settings import GOOD
 
 
@@ -53,7 +53,7 @@ def test_a_probe_that_doesnt_pass_isnt_ready_and_is_logged(
     docker.probe_exit, docker.control_exit = probe, control
     probe_on_schedule(landlord.launches)
     [line] = log_lines(capfd.readouterr())
-    assert line["answer"] == answer and line["reason"]
+    assert line["passed"] is False and line["reason"]
     status, given = ready(landlord)
     assert (status, given["status"], given["firewall"]) == (503, "not ready", answer)
     assert "reason" not in given
@@ -68,6 +68,13 @@ def test_docker_failing_after_a_pass_is_couldnt_check_not_the_last_pass(landlord
     assert ready(landlord)[1]["firewall"] == "couldn't check"
     docker.failing = set()
     probe_on_schedule(landlord.launches)
+    assert ready(landlord)[0] == 200
+
+
+def test_a_range_with_no_subnet_free_says_nothing_of_the_firewall(landlord, docker):
+    probe_on_schedule(landlord.launches)
+    docker.networks_["taken"] = ("10.240.0.0/16", {})
+    assert landlord.ask(START_PATH, start_body())[0] == 503
     assert ready(landlord)[0] == 200
 
 
@@ -101,7 +108,7 @@ def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docke
     stop = threading.Event()
     # Each runs one pass, and stops.
     stop.set()
-    served = landlord_from(settings, lambda *_: None, docker)
+    served = landlord_from(settings, FakeSender(), docker)
     served.launches.now = landlord.launches.now
     served.launches.journal = landlord.launches.journal
     for schedule in schedules(settings, served, stop):

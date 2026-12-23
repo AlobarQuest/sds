@@ -153,7 +153,7 @@ docker run --rm --network bridge <probe image> python3 -c "import socket; socket
 ```
 
 It prints nothing when the target answers. The provider's metadata service, `169.254.169.254` port 80,
-often does. A server where no private address answers can't start a launch.
+often does. The kit refuses one of the server's own addresses, which shows nothing of the second rule. A server where no private address answers can't start a launch.
 
 **Names served on this server.** The firewall refuses a client's container that calls a public name
 which resolves to this server. So the instance and Change Manager have a host entry for each such name
@@ -164,6 +164,13 @@ none.
 
 **DNS.** A container's DNS question leaves from its own network, so a launch can't ask a private DNS
 server. `launch_dns` gives the public ones it asks.
+
+## A server an earlier kit set up
+
+This kit's networks keep one address back for the proxy, and an earlier kit's don't. It finds those in
+another shape, and stops with them left as they are. [Undo that run](#undoing-a-run) first, before a
+landlord of this version starts there: it would move the proxy to its fixed address, and an app created
+before would still call it at the old one.
 
 ## The networks
 

@@ -41,7 +41,12 @@ def hold(docker: Docker, proxy: str, network: str) -> bool:
         return False
     if network in found.networks:
         docker.disconnect(proxy, network)
-    docker.connect(proxy, network, address)
+    try:
+        docker.connect(proxy, network, address)
+    except VendorFailed:
+        # The kit and the landlord can both be putting it back: there already is what was wanted.
+        if docker.address_on(proxy, network) != address:
+            raise
     return True
 
 
