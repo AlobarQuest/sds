@@ -6,7 +6,17 @@ from typing import Any
 from sqlalchemy import Connection, Engine, Function, Table, func, insert, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from sds.orchestrator.entries import Cancelled, Entry, Replied, Retried, Stuck, is_repeat
+from sds.orchestrator.entries import (
+    Cancelled,
+    Entry,
+    Happened,
+    Replied,
+    Requested,
+    Retried,
+    SecretToRotate,
+    Stuck,
+    is_repeat,
+)
 from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.errors import (
     NotAddedError,
@@ -25,6 +35,9 @@ from sds.record.rows import MEMBER_ROWS, WORK_ROWS, Rows
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
 from sds.record.table import ENTRIES, MEMBER_ENTRIES, SCHEMA
+
+# The kinds of entry that open a work and say whose it is.
+OPENINGS = tuple(kind.__name__ for kind in (Requested, Happened, SecretToRotate))
 
 
 class PostgresRecord:
@@ -68,6 +81,12 @@ class PostgresWorkList:
     def entries(self, work: str) -> tuple[Entry, ...]:
         with self._engine.connect() as connection:
             return entries_of(connection, work)
+
+    def opening(self, work: str) -> Entry | None:
+        rows = select(ENTRIES).where(ENTRIES.c.work == work, ENTRIES.c.kind.in_(OPENINGS))
+        with self._engine.connect() as connection:
+            found = [WORK_ROWS.entry_of(row._asdict()) for row in connection.execute(rows)]
+        return found[0] if len(found) == 1 else None
 
 
 class PostgresMemberRecord:

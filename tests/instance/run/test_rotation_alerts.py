@@ -44,3 +44,12 @@ def test_couldnt_check_and_a_refusal_are_alerts_and_neither_hides_the_other(wire
     assert refusal["title"] == RunnerAlert.REPORT_REFUSED.title
     assert unsure["key"] != refusal["key"]
     assert SECRET in unsure["message"] and "made-up store failed" in unsure["message"]
+
+
+def test_works_that_cant_be_read_are_an_alert_that_names_no_secret(wired, clock, hub):
+    [alert] = sent_for(
+        wired, clock, hub, RotationReport(None, couldnt_check("the record can't be read of w"))
+    )
+
+    assert alert["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
+    assert "the client's secrets: the record can't be read of w" in alert["message"]

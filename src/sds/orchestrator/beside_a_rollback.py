@@ -15,6 +15,15 @@ release would put the held change live. The lift is how the Warden chooses a fix
 (rule 9). It's taken wherever the branch is once the work is closed or cancelled
 (`sds.orchestrator.lift_the_hold`), so there's always a way out, and the reason says it. Each wait
 is under Release's time limit, past which the alarm raises the work with that reason.
+
+A restart releases nothing: it starts the app again on the commit it's pinned to. So it doesn't wait
+here, and a held or stuck rollback never keeps a down app down. It waits only while the rollback is
+acting (`sds.orchestrator.beside_a_restart`). A release waits here for longer than that bound, since
+past it the app may still run the failed release that the new one would be built on.
+
+Work that can't be read may be rolling back. It holds back its own member's releases, and, when it
+can't be said whose it is, every member's: couldn't check is never a lift of a hold (D-156). No
+other member's work waits for it.
 """
 
 from collections.abc import Sequence
@@ -23,20 +32,26 @@ from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place, first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
-from sds.record.work_list import WorkList
+from sds.record.member_entries import MemberName
+from sds.record.work_list import UnreadWork, WorkList, read_work
 from sds.watch_and_report.catching_up import catching_up
 from sds.watch_and_report.revert import rollback_asked
 
 
 def why_it_waits_for_a_rollback(work: str, entries: Sequence[Entry], works: WorkList) -> str | None:
     """Why the work, at Release, waits, or None when it doesn't. The caller gives work that names
-    its member. Raises when the record can't be read."""
+    its member and isn't a restart. Raises when the record can't be read."""
     first = first_entry(work, entries)
     assert first is not None
+    member = MemberName(client=first.client, name=first.member)
     for other in sorted(works.works()):
         if other == work:
             continue
-        theirs = tuple(works.entries(other))
+        theirs = read_work(works, other)
+        if isinstance(theirs, UnreadWork):
+            if theirs.may_be_of(member):
+                return f"the work waits at Release while {other} can't be read"
+            continue
         their_first = first_entry(other, theirs)
         if their_first is None or (their_first.client, their_first.member) != (
             first.client,

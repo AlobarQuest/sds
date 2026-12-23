@@ -2,7 +2,7 @@
 record; a restart asked again restarts the app once; a lane run again starts no second restart;
 restarts past their limit start none and are reported for an alert; and an app still failing after
 its restart waits at Release, or raises at Watch and report, for an alert; and a restart waits at
-Release while the member's deploy is there."""
+Release while the member's deploy is acting."""
 
 from datetime import timedelta
 
@@ -10,8 +10,9 @@ import pytest
 
 from sds.identity_and_secrets import restart_call
 from sds.intake.answers import Taken
+from sds.intake.restart_lane import AppDown, Then
 from sds.orchestrator.conveyor import RESTART_READ_WAITS, StageRaisedError, StepKind
-from sds.orchestrator.entries import Happened, Moved, Outcome, Replied, Retried, Stuck
+from sds.orchestrator.entries import Moved, Outcome, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
 from sds.release.restart import MOST_READS
 from sds.watch_and_report.restart import StillDownError
@@ -79,6 +80,7 @@ def test_the_lane_run_again_while_the_restart_is_open_starts_no_second_work(flow
     flow.later(minutes=10)
 
     assert flow.report() == ()
+    assert [down.then for down in flow.downs] == [Then.RESTART_OPEN]
     assert len(flow.works()) == 1
 
 
@@ -102,6 +104,7 @@ def test_restarts_past_their_limit_start_none_and_are_reported(flow):
     [report] = flow.report()
 
     assert report.past_the_limit and report.member == NAME
+    assert flow.downs == [AppDown(NAME, APP, Then.PAST_THE_LIMIT, 1)]
     assert len(flow.works()) == 1
 
 
@@ -198,15 +201,56 @@ def test_an_app_that_never_answers_after_its_restart_is_stuck_after_the_last_rea
     assert len(flow.restarts.restarted) == 1
 
 
-def test_zero_attempts_starts_no_restart_and_reads_nothing(flow):
-    def unread():
-        raise AssertionError("read with zero attempts")
-
-    flow.lane = flow.a_lane(attempts=0, members=unread, couldnt_check_after=timedelta(0))
+def test_zero_attempts_reports_the_app_and_starts_no_restart(flow):
+    flow.lane = flow.a_lane(attempts=0)
 
     assert flow.report() == ()
+    assert flow.downs == [AppDown(NAME, APP, Then.NO_ATTEMPTS, 0)]
+    assert flow.works() == ()
+
+
+def test_each_restart_that_brought_the_app_back_is_counted_when_its_down_again(flow):
+    for times in range(2):
+        flow.app.up = False
+        flow.report()
+        assert [down.came_back for down in flow.downs] == [times]
+        flow.run()
+        flow.later(minutes=10)
+
+
+def test_a_record_that_cant_be_read_for_a_while_keeps_the_count(flow):
+    flow.report()
+    flow.run()
+    flow.app.up = False
     flow.later(minutes=10)
+    flow.report()
+    read = flow.record.entries
+
+    def no_answer(work):
+        raise ConnectionError("made-up")
+
+    flow.record.entries = no_answer
+    flow.later(minutes=10)
+    flow.report()
+    flow.record.entries = read
+
+    assert [(down.then, down.came_back) for down in flow.downs] == [(Then.COULDNT_CHECK, 1)]
+
+
+def test_a_record_that_cant_be_read_still_reports_the_app_down_and_restarts_nothing(flow):
+    class NoAnswer:
+        def works(self):
+            raise ConnectionError("zz-database-said")
+
+    flow.lane = flow.a_lane(works=NoAnswer())
     assert flow.report() == ()
+    assert flow.downs == [AppDown(NAME, APP, Then.COULDNT_CHECK, 0)]
+    flow.later(hours=1, minutes=5)
+
+    [report] = flow.report()
+
+    assert report.answer.taken is Taken.COULDNT_CHECK
+    assert "zz-database-said" not in report.answer.reason
     assert flow.works() == ()
 
 
@@ -225,45 +269,24 @@ def test_a_health_read_that_raises_is_couldnt_check_for_its_member_alone(flow):
     assert "zz-reader-said" not in report.answer.reason
 
 
-def a_deploy_is_at_release(flow):
-    """The member's own deploy, standing at Release. Gives its work."""
-    standing = "reported fact: a deploy of member-a"
-    flow.record.add(
-        Happened(
-            work=standing,
-            stage=Stage.INTAKE,
-            round=1,
-            by=flow.module_actor,
-            at=flow.now,
-            client=NAME.client,
-            member=NAME.name,
-            fact="a deploy",
-            kind="a security patch",
-        )
-    )
-    flow.record.add(
-        Moved(work=standing, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now)
-    )
-    return standing
-
-
-def test_an_app_taken_down_by_a_deploy_that_began_during_its_reads_isnt_reported(flow):
+def test_an_app_taken_down_by_a_deploy_that_began_during_its_reads_isnt_restarted(flow):
     read = flow.app.read
 
     def read_as_a_deploy_begins(host, path):
         if flow.app.reads == 0:
-            a_deploy_is_at_release(flow)
+            flow.stands(flow.asks())
         return read(host, path)
 
     flow.lane = flow.a_lane(health=read_as_a_deploy_begins)
 
     assert flow.report() == ()
+    assert [down.then for down in flow.downs] == [Then.ACTING]
     assert len(flow.works()) == 1
 
 
 def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_leaves(flow):
     flow.report()
-    standing = a_deploy_is_at_release(flow)
+    standing = flow.stands(flow.asks())
 
     step = flow.run()
 

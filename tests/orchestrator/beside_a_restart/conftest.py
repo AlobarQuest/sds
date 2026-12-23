@@ -9,8 +9,9 @@ import pytest
 from sds.members_and_directives.footprint import Deploys
 from sds.members_and_directives.kinds_of_change import BACKUP, RESTART
 from sds.members_and_directives.people import Client, Member
-from sds.orchestrator.calls import ModuleCall
-from sds.orchestrator.entries import Called, Happened, Moved
+from sds.orchestrator.beside_a_restart import why_a_rollback_waits
+from sds.orchestrator.calls import ModuleCall, Reply
+from sds.orchestrator.entries import Called, Happened, Moved, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 
@@ -21,6 +22,11 @@ DEPLOY_WORK = "deploy-1"
 DEPLOY = "a security patch"
 APP_DOWN = RESTART.name
 DUMP = BACKUP.name
+ASK = "an ask of the module"
+
+
+def an_ask(name=ASK):
+    return ModuleCall(name=name, ask="{}", module="module-1", may_act_on=(MEMBER,))
 
 
 class Parts:
@@ -37,12 +43,14 @@ class Parts:
 
 
 class BesideFlow(Flow):
-    """`Flow`, with the record's list of works and the member's Release part joined."""
+    """`Flow`, with the record's list of works and the member's Release part joined. Release asks
+    one call, and then is done."""
 
     def __init__(self):
         super().__init__()
         self.record = InMemoryRecord()
         self.works = self.record
+        self.stages[Stage.RELEASE].calls_then_done(an_ask())
 
     @property
     def orchestrator(self):
@@ -65,8 +73,8 @@ class BesideFlow(Flow):
         )
         self.record.add(Moved(work=work, stage=stage, round=1, by=self.instance, at=self.now))
 
-    def asks(self, work):
-        """The work's first ask at Release, in round 1."""
+    def asks(self, work, name=ASK):
+        """The work's ask at Release, in round 1."""
         self.record.add(
             Called(
                 work=work,
@@ -74,11 +82,25 @@ class BesideFlow(Flow):
                 round=1,
                 by=self.instance,
                 at=self.now,
-                call=ModuleCall(
-                    name="an ask of the module", ask="{}", module="module-1", may_act_on=(MEMBER,)
-                ),
+                call=an_ask(name),
             )
         )
+
+    def is_stuck(self, work):
+        """The ask's reply, and the work stuck on it."""
+        at = {"work": work, "stage": Stage.RELEASE, "round": 1, "at": self.now}
+        reply = Reply(by=self.module_actor, data="a refusal")
+        self.record.add(Replied(**at, by=self.module_actor, call_name=ASK, reply=reply))
+        self.record.add(Stuck(**at, by=self.instance, call_name=ASK))
+
+    def retries(self, work):
+        """The Warden's retry of the stuck work."""
+        at = {"work": work, "stage": Stage.RELEASE, "round": 1, "at": self.now}
+        self.record.add(Retried(**at, by=self.warden, call_name=ASK))
+
+    def why_the_rollback_waits(self, work):
+        entries = self.record.entries(work)
+        return why_a_rollback_waits(work, entries, self.record, self.limits, self.now)
 
     def step_of(self, work):
         return self.orchestrator.step(work, self.now)

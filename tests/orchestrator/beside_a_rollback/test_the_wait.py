@@ -10,11 +10,13 @@ from datetime import timedelta
 import pytest
 
 from sds.intake.answers import STORED
-from sds.members_and_directives.kinds_of_change import BACKUP
+from sds.members_and_directives.kinds_of_change import BACKUP, RESTART
 from sds.orchestrator.conveyor import NO_WORKS, StepKind
 from sds.orchestrator.entries import Called
 from sds.orchestrator.stages import Stage
-from sds.watch_and_report.app_back import RUNNING
+from sds.release.restart import READ as READS_THE_APP
+from sds.release.restart import RESTART as ASKS_THE_RESTART
+from sds.watch_and_report.app_back import ROLLBACK_DEPLOY, RUNNING
 from tests.orchestrator.beside_a_rollback.conftest import OTHER_WORK
 from tests.watch_and_report.conftest import COMMIT, OTHER
 
@@ -96,6 +98,30 @@ def test_another_members_work_and_a_backup_dont_wait(beside):
     assert beside.close() == STORED
     assert not beside.waits("another-members")
     assert not beside.waits("backup-1")
+
+
+def test_a_restart_doesnt_wait_for_a_rollback_whose_app_is_back(beside):
+    beside.other("restart-1", kind=RESTART.name)
+    beside.held()
+    assert not beside.waits("restart-1")
+
+
+def test_a_restart_waits_while_the_rollback_is_acting(beside):
+    asks_the_rollback(beside)
+    beside.other("restart-1", kind=RESTART.name)
+    step = beside.step_of("restart-1")
+    assert (step.kind, beside.flow.work in step.reason) == (StepKind.WAITING, True)
+
+
+def test_the_rollbacks_deploy_waits_until_a_restart_thats_acting_reads_the_app(beside):
+    asks_the_rollback(beside)
+    beside.asks(beside.other("restart-1", kind=RESTART.name), ASKS_THE_RESTART)
+    step = beside.watching.run()
+    assert (step.kind, "restart-1" in step.reason) == (StepKind.WAITING, True)
+    assert not any(call.name == ROLLBACK_DEPLOY for call in beside.flow.of(Called))
+
+    beside.asks("restart-1", READS_THE_APP)
+    assert beside.watching.run().kind is StepKind.CHANGE_HELD
 
 
 def test_with_no_list_of_works_the_step_is_refused_and_adds_nothing(beside):

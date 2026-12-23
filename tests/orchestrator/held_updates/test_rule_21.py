@@ -7,11 +7,13 @@ from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.record.errors import UnreadableEntryError
 from tests.orchestrator.held_updates.conftest import (
     ANOTHER_DEPENDENCY,
+    ANOTHER_MEMBER,
     MEMBER,
     a_work,
     add_all,
     held,
     held_update_work,
+    requested,
 )
 
 
@@ -31,8 +33,25 @@ def test_rule_21_a_work_the_double_cant_read_makes_the_read_raise():
         def entries(self, work):
             raise UnreadableEntryError("a row that can't be read")
 
+        def opening(self, work):
+            raise UnreadableEntryError("a row that can't be read")
+
     with pytest.raises(UnreadableEntryError):
         HeldUpdatesOnTheRecord(CantRead()).held_updates(MEMBER)
+
+
+def test_rule_21_another_members_work_that_cant_be_read_holds_back_that_member_alone(
+    postgres, insert
+):
+    mine, theirs = a_work(), a_work()
+    add_all(postgres, *held_update_work(mine), requested(theirs, ANOTHER_MEMBER))
+    with postgres.database.engine("owner").begin() as connection:
+        insert(connection, theirs, kind="NotAKind")
+    read = HeldUpdatesOnTheRecord(postgres)
+    [update] = read.held_updates(MEMBER)
+    assert update.work == mine
+    with pytest.raises(UnreadableEntryError):
+        read.held_updates(ANOTHER_MEMBER)
 
 
 def test_rule_21_reading_twice_gives_the_same_answer(work_list):
