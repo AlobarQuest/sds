@@ -4,21 +4,28 @@ the Warden, 2026-12-03, "A rotation changes the credential in place").
 It runs only on SDS's own check's acceptance in this round, after Verify's done line and with Make's
 candidate (rule 10, 27); otherwise it raises by name. It first asks the secret store module to keep
 a copy of the old value, whose done reply names the swap in the record, with the copy and the old
-and new values' fingerprints, before the swap writes anything; a keep that isn't done gives the work
-out as stuck on that reply. Then it asks the module to switch (`rotation_steps`), naming the copy
-and the old value's fingerprint, so a switch asked again after the instance stopped mid-swap
-finishes it: the module places the new value in Change Manager through the landlord, checks at once
-that Change Manager is healthy, that the new value opens the instance's paths, and that the old one
-is refused, and only then swaps the store's two values, so the secret holds the new value and the
-temporary secret the old. Done gives the done line. A check that didn't pass, or a place the
-landlord refused, gives a failed line with the fact that the old value is back, and the work goes
-round again under rule 37's budget (house rule 6). An old value that couldn't be put back, or a
-store that no longer holds both values, gives the work out as stuck on that reply, so it comes to
-the Warden. Couldn't check is asked again, and never passed."""
+and new values' fingerprints, before the swap writes anything; a keep that's refused, or that finds
+a value kept nowhere, gives the work out as stuck on that reply. A round that holds a done keep
+isn't asked for another, whatever the Warden's retries: the switch goes on from the copy the record
+names. Then it asks the module to switch (`rotation_steps`), naming the copy and the old value's
+fingerprint, so a switch asked again after the instance stopped mid-swap finishes it: the module
+places the new value in Change Manager through the landlord, checks at once that Change Manager is
+healthy, that the new value opens the instance's paths, and that the old one is refused, and only
+then swaps the store's two values, so the secret holds the new value and the temporary secret the
+old. Done gives the done line. A check that didn't pass, a place the landlord refused, or a
+temporary secret that's gone, gives a failed line with the fact that the
+old value is back, which the module checked, and the work goes round again under rule 37's budget
+(house rule 6). An old value that isn't known to be back, or a store that no longer holds both
+values, gives the work out as stuck on that reply, so it comes to the Warden. Couldn't check is
+asked again, and never passed."""
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
 from sds.identity_and_secrets.rotation_call import Step, Why
-from sds.identity_and_secrets.rotation_record import new_value_made, temporary_made
+from sds.identity_and_secrets.rotation_record import (
+    keep_done,
+    new_value_made,
+    temporary_made,
+)
 from sds.identity_and_secrets.rotation_steps import asked
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator import this_round
@@ -39,14 +46,17 @@ class NotReadyError(WorkSaysWhyError):
 def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     temporary, new = _ready(given)
     secret = rotation.secret
-    kept = asked(given, Step.KEEP, secret, temporary, new)
-    if isinstance(kept, Returned):
-        return kept
-    if kept.answer.kept is None or kept.answer.old is None:
-        assert kept.answer.why is not None
-        line = f"the old value couldn't be kept aside before the swap: {kept.answer.why.value}"
-        return Returned(Outcome.STUCK, line, stuck_on=kept.call_name)
-    reply = asked(given, Step.SWITCH, secret, temporary, new, kept.answer.kept, kept.answer.old)
+    kept = keep_done(given.work, given.entries, given.round)
+    if kept is None:
+        reply = asked(given, Step.KEEP, secret, temporary, new)
+        if isinstance(reply, Returned):
+            return reply
+        kept = reply.answer
+        if kept.outcome is not StepOutcome.DONE:
+            assert kept.why is not None
+            line = f"the old value couldn't be kept aside before the swap: {kept.why.value}"
+            return Returned(Outcome.STUCK, line, stuck_on=reply.call_name)
+    reply = asked(given, Step.SWITCH, secret, temporary, new, kept.kept, kept.old)
     if isinstance(reply, Returned):
         return reply
     answer = reply.answer
@@ -57,13 +67,16 @@ def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
             " and the old one is refused; the secret holds the new value, and the temporary"
             " secret holds the old one",
         )
-    assert answer.why is not None
     if answer.outcome is StepOutcome.NOT_PUT_BACK:
+        assert answer.why is not None
         line = answer.why.value
         if answer.why is not Why.A_VALUE_KEPT_NOWHERE:
-            line = f"{line}, and the old value couldn't be put back"
+            line = f"{line}, and the old value isn't known to be back"
         return Returned(Outcome.STUCK, line, stuck_on=reply.call_name)
     back = WhyReleaseFailed.THE_OLD_VALUE_IS_BACK
+    # The switch is failed only once Change Manager's own check passed with the old value listed
+    # alone.
+    assert answer.why is not None
     return Returned(
         Outcome.FAILED,
         f"{answer.why.value}; {back.value}",

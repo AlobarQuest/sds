@@ -37,14 +37,16 @@ def test_rule_16_an_old_value_that_still_opens_the_paths_fails_and_is_put_back(w
     assert world.vault.main[SECRET] == OLD
 
 
-def test_rule_16_a_new_value_that_doesnt_open_the_paths_fails_and_is_put_back(world):
+def test_rule_16_an_old_value_placed_again_isnt_back_until_its_check_passes(world):
+    """No value opens the paths, so neither the new value nor the old one put back passes."""
     temporary = made(world)
     world.instance.broken = Answer.FAILED
 
     answer = switched(world, temporary)
 
-    assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NEW_REFUSED)
+    assert (answer.outcome, answer.why) == (Outcome.NOT_PUT_BACK, Why.NEW_REFUSED)
     assert world.change_manager.placed == OLD
+    assert world.instance.accepted.opens(OLD) and world.instance.accepted.opens(NEW)
     assert world.vault.main[SECRET] == OLD
 
 
@@ -73,8 +75,10 @@ def test_rule_16_change_manager_not_healthy_fails_and_is_put_back(world):
     assert world.vault.main[SECRET] == OLD
 
 
-@pytest.mark.parametrize("where", ["health", "probe"])
-def test_rule_16_couldnt_check_is_never_passed(world, where):
+@pytest.mark.parametrize(
+    ("where", "outcome"), [("health", Outcome.FAILED), ("probe", Outcome.NOT_PUT_BACK)]
+)
+def test_rule_16_couldnt_check_is_never_passed(world, where, outcome):
     temporary = made(world)
     if where == "health":
         world.change_manager.healthy = Answer.COULDNT_CHECK
@@ -83,7 +87,7 @@ def test_rule_16_couldnt_check_is_never_passed(world, where):
 
     answer = switched(world, temporary)
 
-    assert answer.outcome is Outcome.FAILED
+    assert answer.outcome is outcome
     assert answer.why in (Why.HEALTH_COULDNT_CHECK, Why.PATHS_COULDNT_CHECK)
     assert world.change_manager.placed == OLD
     assert world.vault.main[SECRET] == OLD

@@ -7,8 +7,10 @@ from sds.checks.result import Answer
 from sds.identity_and_secrets.placing_turn import SETTLES, PlacingTurn, SwitchInTurn
 from sds.identity_and_secrets.put_back import PutBackAnswer
 from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Closed
 from sds.orchestrator.stages import Stage
 from tests.identity_and_secrets.rotation.conftest import NEW, OLD
+from tests.members_and_directives.rotation.conftest import WARDEN
 
 
 def test_a_wrong_value_is_replaced_with_the_stores(scene):
@@ -176,4 +178,43 @@ def test_a_place_that_raises_holds_the_switch_as_one_with_no_answer_does(scene, 
 
     scene.seconds.now += 1
     assert scene.flow.run().kind is StepKind.FINISHED
+    assert scene.placed == NEW
+
+
+def test_nothing_is_placed_for_a_stuck_rotation_until_the_warden_closes_it(scene):
+    """The switch lost its temporary secret, and the old value couldn't be put back."""
+    asked_for_its_switch(scene)
+    vault, change_manager = scene.world.vault, scene.world.change_manager
+    vault.temporaries.clear()
+    change_manager.placed = NEW
+    change_manager.refuse.add(OLD.reveal())
+    assert scene.flow.run().kind is StepKind.STUCK
+    change_manager.refuse.clear()
+    before = list(scene.places)
+    assert scene.put_back.run() is PutBackAnswer.ROTATING
+    assert scene.places == before
+
+    place = scene.flow.stands
+    scene.flow.record.add(
+        Closed(
+            work=place.work, stage=place.stage, round=place.round, by=WARDEN, at=place.arrived_at
+        )
+    )
+    assert scene.flow.run().kind is StepKind.FINISHED
+
+    assert scene.put_back.run() is PutBackAnswer.BACK
+    assert scene.placed == OLD
+
+
+def test_a_temporary_secret_lost_at_the_switch_holds_the_put_back_until_the_next_round_ends(scene):
+    asked_for_its_switch(scene)
+    scene.world.vault.temporaries.clear()
+    scene.flow.step_until(lambda: scene.flow.stands.round == 2)
+    before = list(scene.places)
+    assert scene.put_back.run() is PutBackAnswer.ROTATING
+    assert scene.places == before
+
+    assert scene.flow.run().kind is StepKind.FINISHED
+    scene.replace_the_container()
+    assert scene.put_back.run() is PutBackAnswer.BACK
     assert scene.placed == NEW

@@ -3,12 +3,13 @@
 It reads the build's commit from where the image writes it (`sds.instance.build_commit`), and
 refuses to start without one. It reads the settings file `--settings` names and refuses to start on
 a bad one, naming it, with exit code 2 (rule 20); a part that refuses a value as it's built is
-refused the same way, named by its setting or by the error's type. It reads Change Manager's
-credential through the secret store once, keeping only its fingerprint, and refuses to start,
-naming the secret, when it can't be read. It refuses to start on a record that isn't migrated to
-what its code needs, and starts on one a release ahead (`sds.instance.record_ready`). Each refusal
-is one log line and exit code 2, but for a record it can't read, which is couldn't check, exit
-code 3: Docker starts it again, so it goes on once the record answers.
+refused the same way, named by its setting or by the error's type. It refuses to start on a record
+that isn't migrated to what its code needs, and starts on one a release ahead
+(`sds.instance.record_ready`). It lists Change Manager's credential, keeping only fingerprints: the
+secret's value, or both values of a rotation of it that the record says hasn't ended
+(`sds.identity_and_secrets.rotation_listing`), and refuses to start, naming the secret, when it
+isn't there. Each refusal is one log line and exit code 2, but for a record or a secret it can't
+read, which is couldn't check, exit code 3: Docker starts it again, so it goes on once that answers.
 
 Otherwise it builds the outside parts (`sds.instance.outside`) on the placed Bitwarden token, the
 placed landlord credential, and the Warden's stop file (`sds.instance.places`), wires the instance
@@ -41,6 +42,7 @@ from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.rotation_listing import CredentialUnreadError
 from sds.instance.acting import (
     Acting,
     RunnersMemberRecord,
@@ -53,11 +55,10 @@ from sds.instance.build_commit import COMMIT_FILE, read_commit
 from sds.instance.heartbeat import Beats, instances_heartbeat
 from sds.instance.heartbeat_settings import HEARTBEAT_EVERY
 from sds.instance.instance_secrets import (
-    CredentialUnreadError,
     change_managers_credential,
-    client_of,
     sdk_for,
     store_for,
+    temporaries_for,
 )
 from sds.instance.json_logs import configure_logging
 from sds.instance.one_runner import OneRunner
@@ -151,10 +152,7 @@ def main(
         LOG.error("the instance refuses to start on its settings", problems=list(refusal.problems))
         return REFUSES_TO_START
     except CredentialUnreadError as unread:
-        LOG.error(
-            "the instance refuses to start without a secret", secret=unread.secret, why=unread.why
-        )
-        return REFUSES_TO_START
+        return _refused_without_a_secret(unread)
     except RecordNotReadyError as refusal:
         return _refused_on_its_record(refusal.found)
     except Exception as error:
@@ -164,6 +162,20 @@ def main(
         return REFUSES_TO_START
     LOG.info("the instance started", commit=commit)
     return (serve or _serve)(parts)
+
+
+def _refused_without_a_secret(unread: CredentialUnreadError) -> int:
+    if unread.answer is Answer.FAILED:
+        LOG.error(
+            "the instance refuses to start without a secret", secret=unread.secret, why=unread.why
+        )
+        return REFUSES_TO_START
+    LOG.error(
+        "the instance couldn't check a secret, so it doesn't start",
+        secret=unread.secret,
+        why=unread.why,
+    )
+    return COULDNT_CHECK
 
 
 def _refused_on_its_record(found: Result) -> int:
@@ -196,11 +208,15 @@ def _parts(settings: Settings, commit: str, start: Start) -> Parts:
         member_record=RunnersMemberRecord(runners.member_record, acting, _now),
         model=RunnersModel(runners.model, acting),
     )
-    store = store_for(settings, start.token_file, sdk)
-    credential = change_managers_credential(store, client_of(settings))
     ready = record_is_ready(outside.engine)
     if ready.answer is not Answer.PASSED:
         raise RecordNotReadyError(ready)
+    # The process's own parts, not the runner's: it lists before it holds the record's lock.
+    credential = change_managers_credential(
+        outside.record,
+        store_for(settings, start.token_file, sdk),
+        temporaries_for(settings, start.token_file, sdk),
+    )
     wired = wire(settings, runners, clock=_now, credential=credential)
     runner = OneRunner(
         wired, _now, lock=lock, acting=acting, engine=outside.engine, sender=outside.sender
