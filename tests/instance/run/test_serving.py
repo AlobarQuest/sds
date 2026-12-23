@@ -19,6 +19,7 @@ from structlog.testing import capture_logs
 
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.acting import NotTheRunnerError
 from sds.instance.build_commit import COMMIT_FIELD
 from sds.instance.outside_settings import (
     CHANGE_MANAGER_CREDENTIAL_SECRET,
@@ -40,7 +41,14 @@ from sds.instance.wardens_stop import CLEAR
 from sds.instance.web.client_paths import ANSWERS, RECORD, REQUESTS
 from sds.instance.web.wardens_paths import CLOSES, LIFTS, RETRIES
 from sds.instance.web.wire import CREDENTIAL_HEADER
-from tests.instance.run.conftest import MADE_UP_CREDENTIAL, MadeUpBitwarden
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send
+from sds.orchestrator.entries import Moved
+from sds.orchestrator.stages import Stage
+from sds.record.engine import open_engine
+from sds.record.runner_lock import RunnerLock
+from tests.instance.conftest import INSTANCE
+from tests.instance.run.conftest import MADE_UP_CREDENTIAL, START, MadeUpBitwarden
 from tests.record.conftest import database, server
 
 __all__ = ["database", "server"]
@@ -57,9 +65,11 @@ class Served:
     def __init__(self, code=0):
         self.code = code
         self.handed = []
+        self.runner = None
 
-    def __call__(self, wired, application):
-        self.handed.append((wired, application))
+    def __call__(self, runner, application):
+        self.runner = runner
+        self.handed.append((runner.wired, application))
         return self.code
 
 
@@ -101,9 +111,11 @@ def started(tmp_path, values, database, capsys):
             ),
             serve=served,
         )
+        start.runner = served.runner
         lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         return returned, served.handed, lines
 
+    start.runner = None
     start.commit_file = commit_file
     start.bitwarden = bitwarden
     start.settings_file = path
@@ -118,6 +130,43 @@ def test_the_start_hands_the_wiring_and_its_application_naming_the_commit(starte
     live = TestClient(application).get("/health/live").json()
     assert live == {"status": "live", "build": BUILT_COMMIT, COMMIT_FIELD: BUILT_COMMIT}
     assert wired.instance == "made-up-instance"
+
+
+def test_the_runners_parts_dont_act_before_it_holds_the_records_lock(started):
+    """`never_sent` fails the test on any request, and the SDK counts what it's asked."""
+    _code, [(wired, _application)], _logged = started()
+    asked = list(started.bitwarden.sdk.calls)
+    entry = Moved(work="work-a", stage=Stage.INTAKE, round=1, by=INSTANCE, at=START)
+    with pytest.raises(NotTheRunnerError):
+        wired.orchestrator.record.add(entry)
+    alert = Alert(key="k", severity="critical", status="firing", title="t", message="m")
+    assert wired.sender.send(alert).answer is Send.COULDNT_SEND
+    assert started.bitwarden.sdk.calls == asked
+
+
+def test_the_application_is_ready_while_another_runner_holds_the_records_lock(started, database):
+    """A rolling deploy: the new container turns healthy while the old one still acts."""
+    engine = open_engine(database.address("running"))
+    another = RunnerLock(engine)
+    assert another.take() is True
+    ending = threading.Event()
+    try:
+        _code, [(_wired, application)], _logged = started()
+        with capture_logs() as logs:
+            waiting = threading.Thread(target=started.runner.run, args=(ending,))
+            waiting.start()
+            response = TestClient(application).get("/health/ready")
+            assert (response.status_code, response.json()) == (200, {"status": "ready"})
+            ending.set()
+            waiting.join(20)
+        assert not waiting.is_alive()
+    finally:
+        ending.set()
+        another.release()
+        engine.dispose()
+    events = [log["event"] for log in logs]
+    assert "the runner ended before it held the record's lock" in events
+    assert "a pass ran" not in events
 
 
 def test_what_serve_returns_is_the_exit_code(started):
@@ -229,6 +278,20 @@ def test_the_runner_and_the_server_stop_together_when_asked():
     assert runner.ran_listening == [True]
     assert runner.ended.is_set()
     assert server.should_exit
+
+
+def test_the_server_stops_when_asked_while_the_runner_waits_for_its_work():
+    server = LocalServer()
+    ending, stopped_first = threading.Event(), []
+
+    def run(asked):
+        asked.set()
+        [serving] = [thread for thread in threading.enumerate() if thread.name == "server"]
+        serving.join(10)
+        stopped_first.append(not serving.is_alive())
+
+    assert together(run, server, ending) == 0
+    assert stopped_first == [True]
 
 
 def test_a_server_that_stops_alone_after_it_started_ends_the_runner_and_the_process_fails():

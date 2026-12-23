@@ -245,6 +245,7 @@ class Outside:
 @dataclass(frozen=True)
 class Wired:
     """`every` is the seconds the runner waits between passes; `instance` is the instance's name;
+    `background` runs the work off the loop, which a runner asked to end waits for;
     `credential` is Change Manager's, which the web application checks each call against."""
 
     orchestrator: Orchestrator
@@ -256,6 +257,7 @@ class Wired:
     instance: str
     every: int
     credential: ChangeManagerCredential
+    background: Background
 
 
 def wire(
@@ -374,6 +376,7 @@ def wire(
         instance=name,
         every=settings.value_of(PASS_EVERY),
         credential=credential,
+        background=background,
     )
 
 
