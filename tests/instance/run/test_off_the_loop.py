@@ -165,7 +165,9 @@ def test_a_launchs_start_has_a_lane_of_its_own_and_never_waits(station, held):
     assert off.call(start_call("work-3")) is None
     assert station.asked == [] and len(held.waiting) == 2
     held.waiting.pop()()
-    assert off.finished(start_call("work-2")).data == start_call("work-2").call.ask
+    reply = off.finished(start_call("work-2"))
+    assert reply is not None
+    assert reply.data == start_call("work-2").call.ask
     assert off.call(start_call("work-3")) is None
     assert len(held.waiting) == 2
 
