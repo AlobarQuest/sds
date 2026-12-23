@@ -77,8 +77,13 @@ def _pause(root: Path, lock: Path, wait: float) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     replace_file(path, b"")
     # Whatever goes on now looked before the pause, so it's waited for.
-    with held(lock, wait):
-        return _said(Answer.PASSED, done="paused")
+    try:
+        with held(lock, wait):
+            return _said(Answer.PASSED, done="paused")
+    except Busy:
+        # Not swallowed: said, with what holds from now on.
+        reason = "it's paused from now on, but the kit or a pass is still going: wait for it to end"
+        return _said(Answer.COULDNT_CHECK, reason)
 
 
 def _one_pass(path: Path, kit_for: Callable[[KitSettings], Kit], root: Path, limit: float) -> int:

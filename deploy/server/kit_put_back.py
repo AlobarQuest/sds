@@ -121,7 +121,8 @@ def put_back(kit: Kit) -> Pass:
             _put_secret(kit, done, landlord.name, f"the landlord's {each.file}", each)
     if instance is not None:
         _put_instances_secrets(kit, done, instance.name)
-    for part, found in ((INSTANCE, instance), (CHANGE_MANAGER, manager)):
+    # The landlord reads nothing the pass places at its start, so it's never due a restart.
+    for part, found in ((INSTANCE, instance), (CHANGE_MANAGER, manager), (LANDLORD, landlord)):
         if found is not None:
             _restart_or_say(kit, done, part, found)
     return done

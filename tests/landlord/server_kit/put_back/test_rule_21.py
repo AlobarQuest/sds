@@ -180,3 +180,10 @@ def test_rule_21_a_container_a_person_stopped_is_left_alone_and_said(whole, stop
     code, line, changes = whole.put_back()
     assert (code, changes) == (3, []) and "is stopped" in line["reason"]
     assert (box.files, box.networks) == before
+
+
+def test_rule_21_a_landlord_that_keeps_failing_at_its_start_is_said_and_never_restarted(whole):
+    name = landlord_of(whole)
+    whole.server.boxes[name].running = False
+    code, line, changes = whole.put_back()
+    assert (code, changes) == (3, []) and f"docker logs {name}" in line["reason"]

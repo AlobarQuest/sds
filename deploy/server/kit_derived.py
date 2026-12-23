@@ -256,7 +256,8 @@ def _landlords_problems(settings: KitSettings) -> list[str]:
 def _backups_problems(settings: KitSettings) -> list[str]:
     """The kit writes the buckets file beside the landlord's list, where the copy of the landlord's
     state looks for it, and never over a file of the landlord's own."""
-    path = Path(settings.landlord.get(BUCKETS_SETTING) or "/")
+    given = settings.landlord.get(BUCKETS_SETTING)
+    path = Path(given if isinstance(given, str) else "/")
     theirs = {Path(CLIENTS_FILE), Path(HASHES_FILE), Path(LAUNCHES_FOLDER)}
     if not settings.backups or (path.parent == Path(STATE) and path not in theirs):
         return []

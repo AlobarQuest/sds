@@ -158,3 +158,23 @@ def test_rule_35_a_name_that_isnt_a_client_here_is_failed_and_never_taken_as_sto
 
 def test_rule_35_only_root_changes_it(whole, capsys):
     assert main(["clear", "testclient"], whole.server, whole.kit.root, 1000) == 3
+
+
+@pytest.mark.parametrize("word", ["clear", "a pass"])
+def test_rule_35_a_stop_that_couldnt_wait_its_turn_wins_over_a_clear_that_lands_after_it(
+    whole, monkeypatch, word
+):
+    whole.redeploy(INSTANCE)
+    monkeypatch.setattr("kit_stop.STOPS_WAIT", 0)
+    write, stops = whole.server.write_file, []
+
+    def late(name, folder, file, *rest):
+        if file == "wardens-stop" and not stops:
+            stops.append(file)
+            assert main(["stop", "testclient"], whole.server, whole.kit.root, 0) == 0
+        write(name, folder, file, *rest)
+
+    whole.server.write_file = late
+    switch = whole.fresh_switch()
+    switch.clear() if word == "clear" else switch.settle()
+    assert stops and in_the_container(whole) == kept(whole).read_bytes() == b"stop\n"

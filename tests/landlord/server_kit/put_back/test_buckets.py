@@ -80,3 +80,18 @@ def test_rule_20_half_a_credential_is_refused(changed_settings):
     half = 'secret_access_key = "00000000-0000-4000-8000-000000000202"\n'
     [problem] = refused(changed_settings((half, ""), optional=True))
     assert problem.startswith("backups.client: ")
+
+
+def test_a_credential_a_person_placed_keeps_its_path_until_the_ids_are_given():
+    held = b'[clients.testclient]\nbucket = "older"\ncredential = "/run/sds/by-hand"\n'
+    listed = tomllib.loads(buckets_file(held, PLACES, "testclient") or "")
+    mine = {"bucket": "made-up-client", "credential": "/run/sds/by-hand"}
+    assert listed["clients"]["testclient"] == mine
+    ids = {"client": BackupPlace("made-up-client", "a", "b")}
+    listed = tomllib.loads(buckets_file(held, ids, "testclient") or "")
+    assert listed["clients"]["testclient"]["credential"] == "/run/sds/r2-testclient"
+
+
+def test_rule_20_a_buckets_path_that_isnt_text_is_refused_by_name(changed_settings):
+    path = '"/var/lib/sds-landlord/buckets.toml"'
+    assert any("BACKUP_BUCKETS" in each for each in refused(changed_settings((path, "5"))))

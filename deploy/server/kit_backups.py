@@ -2,7 +2,8 @@
 file's optional `[backups.client]` and `[backups.landlord]`: a bucket's name, and the Bitwarden IDs
 of its R2 credential's two halves. The kit makes the landlord's buckets file from them, by the shape
 `sds.landlord.backup_settings` reads, and places each credential as one file. With a bucket and no
-IDs, a person places that credential, at the same path."""
+IDs, a person places that credential: at the path the buckets file gives already, or else at the one
+the kit would use."""
 
 import json
 import tempfile
@@ -82,7 +83,11 @@ def buckets_file(held: bytes | None, places: Mapping[str, BackupPlace], client: 
     listed: dict[str, Any] = tomllib.loads((held or b"").decode())
     wanted = {**listed, CLIENTS: dict(listed.get(CLIENTS, {}))}
     for whose, place in places.items():
+        there = listed.get(LANDLORD) if whose == LANDLORD else wanted[CLIENTS].get(client)
         path = str(PLACED / credentials_file(whose, client))
+        if place.access_key_id is None and isinstance(there, dict):
+            # A person placed this one, where the file says.
+            path = there.get("credential", path)
         table = {"bucket": place.bucket, "credential": path}
         if whose == LANDLORD:
             wanted[LANDLORD] = table

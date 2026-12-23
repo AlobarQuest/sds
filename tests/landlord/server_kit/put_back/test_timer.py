@@ -7,7 +7,7 @@ import pytest
 from kit import main
 from kit_derived import read_settings
 from kit_lock import held
-from kit_timer import SERVICE, TIMER, service, timer_checks
+from kit_timer import SERVICE, TIMER, service, timer, timer_checks
 
 from tests.landlord.server_kit.put_back.test_rule_21 import INSTANCE
 
@@ -31,7 +31,7 @@ def test_a_run_installs_one_timer_and_another_run_leaves_it(whole):
     given = (folder / SERVICE).read_text()
     assert "Type=oneshot\n" in given and "TimeoutStartSec=150\n" in given
     assert f'put_back.py" "{whole.kit.settings.file}"\n' in given
-    assert "OnUnitInactiveSec=60\n" in (folder / TIMER).read_text()
+    assert (folder / TIMER).read_text() == timer(60)
     assert whole.run()[2] == []
     assert {path.name for path in folder.iterdir()} == names
 
@@ -40,7 +40,7 @@ def test_another_time_between_passes_changes_the_one_timer(whole, changed_settin
     path = changed_settings(("[server]\n", "[server]\nput_back_every = 300\n"), optional=True)
     whole.kit.settings = read_settings(path)
     assert whole.run()[2] == ["systemctl daemon-reload", f"systemctl restart {TIMER}"]
-    assert "OnUnitInactiveSec=300\n" in (whole.kit.root / SERVICES / TIMER).read_text()
+    assert (whole.kit.root / SERVICES / TIMER).read_text() == timer(300)
 
 
 def test_a_timer_that_was_turned_off_is_turned_on(whole):
@@ -66,7 +66,8 @@ def test_a_paused_pass_does_nothing_until_its_resumed(whole):
 
 def test_a_pause_isnt_said_to_hold_while_a_pass_goes_on(whole):
     with held(whole.kit.root / LOCK):
-        assert whole.put_back("--pause")[0] == 3
+        code, line, _ = whole.put_back("--pause")
+    assert code == 3 and "paused from now on" in line["reason"]
     # It still holds from now on.
     assert "paused" in whole.put_back()[1]["reason"]
 

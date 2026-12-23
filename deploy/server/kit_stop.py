@@ -64,7 +64,12 @@ class StopSwitch:
             theirs = self._in_the_container()
             clear = self.is_clear_here() and (theirs is None or is_clear(theirs))
             wrote_here = not clear and self._keep(STOP)
-            return self._place(CLEAR if clear else STOP, theirs) or wrote_here
+            if not clear:
+                return self._place(STOP, theirs) or wrote_here
+            placed = self._place(CLEAR, theirs)
+            if placed:
+                self._yield_to_a_stop()
+            return placed
 
     def stop(self) -> bool:
         """Stops the client, here first; whether its container was there to be written too."""
@@ -83,7 +88,16 @@ class StopSwitch:
         too."""
         with self._turn():
             self._keep(CLEAR)
-            return self._write(CLEAR)
+            written = self._write(CLEAR)
+            if written:
+                self._yield_to_a_stop()
+            return written
+
+    def _yield_to_a_stop(self) -> None:
+        """Stops the container again when the server's file no longer says clear. A stop that went
+        ahead without its turn may have written the container before our clear landed there."""
+        if not self.is_clear_here():
+            self._write(STOP)
 
     @contextlib.contextmanager
     def _turn(self) -> Iterator[None]:

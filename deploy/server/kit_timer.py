@@ -26,6 +26,8 @@ TIMER: Final = "sds-put-back.timer"
 # The seconds one pass may take. systemd ends one that goes on for longer still.
 PASS_LIMIT: Final = 120
 SYSTEMDS_LIMIT: Final = PASS_LIMIT + 30
+# Counted from the end of the last pass, so one that takes long is never followed at once.
+SINCE_THE_LAST: Final = "OnUnitInactiveSec"
 PAUSE: Final = f"{SETTINGS_FOLDER}/put-back.paused"
 LAST: Final = f"{SETTINGS_FOLDER}/put-back.last.json"
 RESUME: Final = ".venv/bin/python deploy/server/put_back.py --resume"
@@ -55,7 +57,7 @@ Description=Run SDS's put-back pass every {every} seconds
 
 [Timer]
 OnActiveSec={every}
-OnUnitInactiveSec={every}
+{SINCE_THE_LAST}={every}
 AccuracySec=5
 
 [Install]
