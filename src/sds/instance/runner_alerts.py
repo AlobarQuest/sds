@@ -36,6 +36,7 @@ class RunnerAlert(Enum):
     STEP_RAISED = "An instance's step raised"
     REPORT_COULDNT_CHECK = "A report couldn't check"
     REPORT_REFUSED = "A report was refused"
+    KNOWN_VULNERABILITY = "A member's dependency has a known vulnerability"
     APP_DOWN = "A member's app is down"
     RESTARTS_PAST_THE_LIMIT = "An app's restarts are past their limit"
     BACKUP_MISSED = "A member's last good backup is older than a night"
@@ -63,7 +64,13 @@ _ABOUT_A_REPORT: Final = {
 }
 
 # SDS rotates a secret past its age that it makes itself.
-_WARNINGS: Final = frozenset({*_ABOUT_A_REPORT.values(), RunnerAlert.SECRET_PAST_ITS_AGE})
+_WARNINGS: Final = frozenset(
+    {
+        *_ABOUT_A_REPORT.values(),
+        RunnerAlert.KNOWN_VULNERABILITY,
+        RunnerAlert.SECRET_PAST_ITS_AGE,
+    }
+)
 
 
 def report_alert(taken: Taken) -> RunnerAlert:

@@ -15,7 +15,7 @@ client's login token in headers, and an answer's, an onboarding's answer's, or a
 a JSON body; a read brings no body. For its wiring: the instance's checked settings, and its outside
 parts: the record of work, which lists every work, the member's record, the client's members, what's
 known of each, their version limits and footprint parts, the Warden's stop, the person's station,
-the alert sender, the outbound guard, the npm members and their locked versions, Make's pinned
+the alert sender, the outbound guard, the npm members and their dependencies, Make's pinned
 launch image (the npm toolchain module's), the landlord caller, and each member's GitHub repository
 with the landlord's name for it; and a clock. For its outside parts at a start: the settings, the
 placed Bitwarden token, the Bitwarden SDK, the outbound guard, the Warden's stop file, and the

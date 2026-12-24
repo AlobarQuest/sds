@@ -37,3 +37,9 @@ def test_rule_30_locked_versions_that_arent_names_and_texts_are_couldnt_check(
     [answer] = reporter.report(NOW)
     assert answer.answer.taken is Taken.COULDNT_CHECK
     assert works.kept == []
+
+
+def test_rule_30_only_a_checked_name_and_version_is_asked_about(reporter, dependencies, registry):
+    dependencies.nested = [("deep", "0.1.0"), ("odd", MARKER), ("long", "1.0.0-" + "a" * 300)]
+    reporter.report(NOW)
+    assert sorted(registry.asked_about) == [("deep", "0.1.0"), ("left-pad", "1.3.0")]

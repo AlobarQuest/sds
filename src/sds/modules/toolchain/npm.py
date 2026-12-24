@@ -15,11 +15,13 @@ text from the manifest.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
 from sds.checks.run_check import CouldntCheckError
+from sds.modules.github.installed import Installed
 from sds.modules.github.reader import a_dependency_name
 from sds.propose.dependency import Dependency
 from sds.verify.major_version import is_a_full_version
@@ -56,12 +58,12 @@ class Refusal(Enum):
 
 
 @dataclass(frozen=True)
-class Locked:
-    """A direct dependency's locked version, and why this module doesn't update the dependency, or
-    None when it does."""
+class MembersDependencies:
+    """What a member's lock file installs, and each direct dependency this module doesn't update, by
+    name, with why."""
 
-    version: str
-    refusal: Refusal | None = None
+    installed: Installed
+    refused: Mapping[str, Refusal]
 
 
 _FORM_FLAGS: Final = {

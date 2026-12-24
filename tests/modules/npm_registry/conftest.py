@@ -6,6 +6,8 @@ import json
 import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.modules.github.installed import LockedDependency
+from sds.modules.npm_registry.advisories import batches
 from sds.modules.npm_registry.reader import NpmRegistryReader
 from tests.modules.running_commit.conftest import FakeApp
 
@@ -34,6 +36,13 @@ def reader(registry):
 def advisories(*found: object, name: str = "left-pad") -> Reply:
     """The registry's bulk advisory reply: each advisory found for the asked version of `name`."""
     return Reply(200, json.dumps({name: list(found)} if found else {}).encode())
+
+
+def one(reader, name: str, installed: str):
+    """What the advisories say of the one dependency, asked in a batch of its own."""
+    dependency = LockedDependency(name, installed)
+    [batch] = batches([dependency])
+    return reader.advisories(batch)[dependency]
 
 
 def published(*versions: str, name: object = "left-pad") -> Reply:

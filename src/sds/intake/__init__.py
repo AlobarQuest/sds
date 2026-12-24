@@ -23,14 +23,15 @@ client's members, read whole or unread. It gives one of three answers: stored (a
 is stored again and adds nothing), refused with its refusal by name, or couldn't check with a
 reason. It also gives out a check of whether a path meets that contract, in one of three answers.
 
-Its stage gives one line, done, saying the door the work came in by. Its npm reporter, given each
-npm member's dependencies and locked versions, a registry reader, and the record, reads each member
-as often as `npm_settings.NPM_READ_EVERY` says, by what the member's record holds, and reports each
-newer release through the "something happened" door, as the kind of fact `NPM_NEWER_VERSION`, and
-each known vulnerability the registry's advisory data names in a locked version, as the kind of
-fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch, and gives Intake's answer for
-each, or couldn't check for a read that failed. The proposal texts for the
-work it starts are `npm_texts.NPM_TEXTS`.
+Its stage gives one line, done, saying the door the work came in by. Its npm reporter, given what
+each npm member's lock file installs, a registry reader, and the record, reads each member as often
+as `npm_settings.NPM_READ_EVERY` says, by what the member's record holds. It reports each newer
+release of a direct dependency through the "something happened" door, as the kind of fact
+`NPM_NEWER_VERSION`, and each known vulnerability the registry's advisory data names in one, as the
+kind of fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch. It gives Intake's
+answer for each, a known vulnerability SDS doesn't fix, such as one in a dependency the member
+doesn't name itself or one with no published fix (`npm_vulnerabilities`), or couldn't check for a
+read that failed. The proposal texts for the work it starts are `npm_texts.NPM_TEXTS`.
 
 Through the "something happened" door, a secret SDS makes for itself that's due to be rotated
 (`rotation`): a fact, from a module, that the secret is exposed (house rule 1) or past its rotation

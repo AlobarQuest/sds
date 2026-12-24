@@ -34,7 +34,8 @@ one that couldn't be, such as a step under the stop, closes nothing. A condition
 after a restart, but for one: a version that expired at Decide, since the next step ends its work.
 So that step waits until alert-hub has the alert, and a runner that finds an expired version whose
 work hasn't ended raises it first. A report that couldn't check, or that Intake refused, is an
-alert, and so are an app that's down, one whose restarts are past their limit (house rule 4), and a
+alert, and so are a known vulnerability in a member's dependency that SDS doesn't fix (house
+rule 7), an app that's down, one whose restarts are past their limit (house rule 4), and a
 member whose last good backup is older than a night (house rule 5). An app's alert is resolved once
 the app is back. Each telling of an exposed credential SDS can't rotate is an alert when the Warden
 is told too, and so is a client's own secret past its rotation age. An exposed secret SDS rotates is
@@ -79,6 +80,7 @@ from sds.instance.alert_keys import (
     rotation_key,
     step_key,
     stop_key,
+    vulnerability_key,
 )
 from sds.instance.credential_lane import CredentialReport
 from sds.instance.off_the_loop import KeepsReports, NotConnectedYetError, the_loop
@@ -91,7 +93,7 @@ from sds.intake.backup_lane import BackupMissed, BackupReport
 from sds.intake.client_ages_lane import ClientAgeReport
 from sds.intake.exposed_rotations_lane import ExposedRotationReport
 from sds.intake.exposure_lane import ExposureReport
-from sds.intake.npm_updates import NpmReport
+from sds.intake.npm_reports import KnownVulnerability, NpmReport
 from sds.intake.restart_lane import AppBack, AppDown, RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.modules.alert_hub.alert import RESOLVED
@@ -421,12 +423,14 @@ class Runner:
             return CHANGE_MANAGER_CREDENTIAL, self._credential_reported(report)
         if isinstance(report, RecordBackupReport):
             return THE_RECORD, self._record_backup_reported(report)
-        assert isinstance(report, NpmReport)
+        assert isinstance(report, NpmReport | KnownVulnerability)
         return report.member, self._npm_reported(report)
 
-    def _npm_reported(self, report: NpmReport) -> str | None:
+    def _npm_reported(self, report: NpmReport | KnownVulnerability) -> str | None:
         """The npm lane's report: a stored fact is logged; couldn't check and a refusal are each an
-        alert, keyed by the member and the dependency."""
+        alert, keyed by the member and the dependency, and so is a vulnerability, by its own key."""
+        if isinstance(report, KnownVulnerability):
+            return self._vulnerability_reported(report)
         answer = report.answer
         if answer.taken is Taken.STORED:
             LOG.info("a fact was reported", work=answer.work)
@@ -438,6 +442,22 @@ class Runner:
             answer.taken,
             f"The npm report on {about}, for {who}: {answer.reason}",
         )
+
+    def _vulnerability_reported(self, report: KnownVulnerability) -> str:
+        """A known vulnerability SDS doesn't fix is an alert, keyed by the member, the dependency,
+        and its version. It says why it isn't fixed."""
+        name, version = report.dependency
+        why = (
+            "No fixed version is published."
+            if report.no_fix_published
+            else "SDS starts no work for it."
+        )
+        message = (
+            f"npm's advisory data names a known vulnerability in {name} {version}, which"
+            f" {report.member.name} installs. Its seriousness: {report.seriousness}. {why}"
+        )
+        key = vulnerability_key(self._wired.instance, report.member, name, version)
+        return self._alert(key, RunnerAlert.KNOWN_VULNERABILITY, message)
 
     def _restart_reported(self, report: RestartReport) -> str | None:
         """House rule 4's report: a stored fact is logged; past the limit, couldn't check, and a
