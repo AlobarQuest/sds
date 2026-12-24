@@ -86,6 +86,14 @@ def test_house_rule_1_a_record_that_takes_nobody_just_now_isnt_one_that_refused_
     assert world.rotation.confirm(SECRET).outcome is Outcome.DONE
 
 
+def test_house_rule_1_a_record_that_takes_the_role_again_before_the_next_ask_is_healthy(world):
+    answers, signs_in = [Answer.FAILED], world.signs_in
+    world.rotation._signs_in = lambda value: answers.pop() if answers else signs_in(value)
+
+    assert world.rotation.confirm(SECRET).outcome is Outcome.COULDNT_CHECK
+    assert world.rotation.confirm(SECRET).outcome is Outcome.DONE
+
+
 def test_house_rule_1_the_check_shows_the_landlord_can_change_it_before_any_switch(world):
     temporary, _ = world.made()
     world.landlord.answer = REFUSED

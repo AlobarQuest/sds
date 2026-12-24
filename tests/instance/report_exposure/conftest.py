@@ -3,6 +3,7 @@ with a record in memory and a stop the test sets. Every name and value here is m
 are the inventory's names."""
 
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -49,7 +50,12 @@ class MadeUpStop:
 @pytest.fixture
 def parts():
     """The parts of the instance the command uses, which a test can change."""
-    return SimpleNamespace(record=InMemoryRecord(), members=lambda: PORTFOLIO, stop=MadeUpStop())
+    return SimpleNamespace(
+        record=InMemoryRecord(),
+        members=lambda: PORTFOLIO,
+        stop=MadeUpStop(),
+        rotation_turn=nullcontext,
+    )
 
 
 @pytest.fixture

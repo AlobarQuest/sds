@@ -47,6 +47,7 @@ house rule 5's lane, which reach nothing but the record, run on the loop.
 
 import time
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -260,7 +261,8 @@ class Outside:
     `temporaries`, which the lane that puts Change Manager's credential back reads that credential
     from. `role_passwords` asks the landlord to change the record's role's password, `signs_in` asks
     the record whether a value signs that role in, and `set_aside` gives what a rotation of it set
-    aside, or None: each only for that rotation."""
+    aside, or None: each only for that rotation. `rotation_turn` is held while one of the instance's
+    processes looks for a secret's open rotation and starts one."""
 
     record: RecordOfWork
     engine: Engine
@@ -291,6 +293,7 @@ class Outside:
     role_passwords: ChangesRolePasswords
     signs_in: Callable[[SecretValue], Answer]
     set_aside: Callable[[], tuple[SecretValue, ...] | None]
+    rotation_turn: Callable[[], AbstractContextManager[None]]
     model: TalksToAModel
 
 
@@ -564,6 +567,7 @@ def rotation_lane(settings: Settings, outside: Outside) -> RotationLane:
         ages=outside.ages,
         stop=outside.stop,
         by=Actor(ActorKind.MODULE, SECRET_STORE),
+        turn=outside.rotation_turn,
         rotation_age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
         every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
     )

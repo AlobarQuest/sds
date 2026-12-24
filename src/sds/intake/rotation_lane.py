@@ -25,7 +25,8 @@ code declares their defaults here, and the wiring reads the values. A report ask
 `every` has passed since the last run gives nothing.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
@@ -95,7 +96,8 @@ class _Read:
 
 @dataclass(kw_only=True)
 class RotationLane:
-    """`by` is the secret store module, which reports each fact."""
+    """`by` is the secret store module, which reports each fact. `turn` is held from the read of the
+    works until each rotation is started, so no other process starts one between."""
 
     client: Client
     works: RecordOfWork
@@ -104,6 +106,7 @@ class RotationLane:
     by: Actor
     rotation_age: timedelta = ROTATION_AGE
     every: timedelta = LANE_EVERY
+    turn: Callable[[], AbstractContextManager[None]] = nullcontext
     _last: datetime | None = field(default=None, init=False)
     _held: bool = field(default=False, init=False)
 
@@ -119,8 +122,9 @@ class RotationLane:
             if not self._held or read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
                 return ()
         self._last, self._held = now, False
-        read = self._read()
-        reports = [self._report(secret, read, now) for secret in ROTATED]
+        with self.turn():
+            read = self._read()
+            reports = [self._report(secret, read, now) for secret in ROTATED]
         of_anyone = [each for each in read.unread if each.is_anyones]
         if of_anyone:
             reports.append(RotationReport(None, couldnt_check(unread_reason(of_anyone))))

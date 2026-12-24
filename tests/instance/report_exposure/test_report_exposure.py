@@ -4,6 +4,7 @@ the one that's open, and what the command says and exits with when there's none.
 from datetime import timedelta
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from sds.identity_and_secrets.inventory import (
     CHANGE_MANAGER_CREDENTIAL,
@@ -97,6 +98,17 @@ def test_a_record_that_cant_be_read_is_couldnt_check(report, parts, secret):
 
     done = report(secret)
     assert done.code == COULDNT_CHECK and "made-up failure" not in done.said
+
+
+def test_a_turn_that_cant_be_taken_is_couldnt_check(report, parts):
+    def no_turn():
+        raise OperationalError("made-up statement", {}, Exception("made-up failure"))
+
+    parts.rotation_turn = no_turn
+
+    done = report(RECORD_PASSWORD)
+    assert (done.code, parts.record.kept) == (COULDNT_CHECK, [])
+    assert "made-up" not in done.line["reason"]
 
 
 @pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])

@@ -6,6 +6,8 @@ import os
 import secrets
 import uuid
 from contextlib import ExitStack
+from dataclasses import replace
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -112,6 +114,20 @@ def test_the_record_opens_with_the_value_set_aside_once_the_secrets_is_refused(o
 def test_a_record_that_no_value_opens_isnt_opened(opens, set_aside):
     with pytest.raises(OperationalError):
         opens(IN_THE_STORE, set_aside=set_aside)
+
+
+def test_a_value_written_into_the_secret_after_its_first_read_still_opens_the_record(
+    opens, monkeypatch
+):
+    """A rotation ended its swap between the two, so nothing it set aside is the role's."""
+    replies, first = FakeSdk.get, iter([IN_THE_STORE])
+
+    def stale_at_first(sdk, *given):
+        reply: Any = replies(sdk, *given)
+        return replace(reply, data=replace(reply.data, value=next(first, THE_ROLES)))
+
+    monkeypatch.setattr(FakeSdk, "get", stale_at_first)
+    assert opens(THE_ROLES)
 
 
 def test_whether_a_value_signs_in_has_three_answers(settings, read, at):

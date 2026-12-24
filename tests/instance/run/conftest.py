@@ -5,6 +5,7 @@ here is real, and nothing reaches the network."""
 
 import logging
 import threading
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -295,6 +296,7 @@ def outside(
         role_passwords=NoRolePasswords(),
         signs_in=lambda value: Answer.PASSED,
         set_aside=tuple,
+        rotation_turn=nullcontext,
         model=NeverSent(),
     )
 

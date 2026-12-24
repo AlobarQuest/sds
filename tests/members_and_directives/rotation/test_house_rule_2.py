@@ -3,7 +3,7 @@ reports each one past its rotation age, a setting with a declared default; the w
 under the house rule and rotated in place. A secret not past its age starts nothing, and an age
 that couldn't be read is couldn't check, never fine."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import pytest
@@ -123,11 +123,12 @@ def test_house_rule_2_the_wardens_stop_stops_the_lane(flow):
 
 
 def test_house_rule_2_a_rotation_the_stop_held_starts_once_its_clear_not_at_the_next_run(flow):
-    held = lane(flow, changed(91), stop=Switch.STOPPED, every=timedelta(hours=1))
+    stop = Stop(Switch.STOPPED)
+    held = replace(lane(flow, changed(91), every=timedelta(hours=1)), stop=stop)
     held.report(NOW)
     assert held.report(NOW + timedelta(minutes=1)) == ()
 
-    held.stop.switch = Switch.CLEAR
+    stop.switch = Switch.CLEAR
     [started] = held.report(NOW + timedelta(minutes=2))
     assert answered(started).taken is Taken.STORED
     assert held.report(NOW + timedelta(minutes=3)) == ()

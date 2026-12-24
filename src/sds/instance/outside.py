@@ -24,7 +24,7 @@ from the client's other project at each send. When each secret SDS rotates last 
 SDS's own project, for house rule 2's lane, and a rotation reads, writes, and keeps its temporaries
 there through the store, the writer, and the temporaries, on the same token."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -98,6 +98,7 @@ from sds.record.postgres_record import (
     PostgresRecord,
     PostgresWorkList,
 )
+from sds.record.rotation_turn import rotation_turn
 from sds.release.deployed import deployed_before
 
 LOG = structlog.get_logger(__name__)
@@ -138,11 +139,15 @@ def outside_parts(
     client = client_of(settings)
     temporaries = temporaries_for(settings, token_file, sdk)
 
-    def set_aside() -> tuple[SecretValue, ...]:
+    def set_aside() -> Iterator[SecretValue]:
         found = set_aside_for_the_record(temporaries)
         if found is None:
             LOG.warning("the values set aside for the record's password couldn't be read")
-        return found or ()
+        yield from found or ()
+        # The secret again, last: a rotation may have written its new value there since it was read.
+        again: dict[str, Any] = {}
+        password_into(store, client, again)
+        yield SecretValue(again["password"])
 
     if engine is None:
         engine = record_engine(
@@ -225,6 +230,7 @@ def outside_parts(
         ),
         signs_in=signs_in_to_the_record(settings),
         set_aside=partial(set_aside_for_the_record, temporaries),
+        rotation_turn=partial(rotation_turn, engine),
         model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
 

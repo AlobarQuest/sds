@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Final
 
 import structlog
+from sqlalchemy.exc import SQLAlchemyError
 
 from sds.instance.instance_secrets import sdk_for
 from sds.instance.json_logs import configure_logging
@@ -89,7 +90,14 @@ def main(
         by=arguments.by,
         at=now(),
     )
-    reported = report_an_exposure(outside.record, outside.members, report)
+    try:
+        with outside.rotation_turn():
+            reported = report_an_exposure(outside.record, outside.members, report)
+    except SQLAlchemyError as error:
+        # Not swallowed: said as couldn't check, by the error's type, since its text can hold a part
+        # of the record's address.
+        LOG.error("the report couldn't be checked", reason=type(error).__name__)
+        return COULDNT_CHECK
     answer = reported.answer
     if answer.taken is not Taken.STORED or reported.response is None:
         refused = answer.taken is Taken.REFUSED

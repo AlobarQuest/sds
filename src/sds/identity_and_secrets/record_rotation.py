@@ -136,12 +136,10 @@ class RecordRotation(RotatedValues):
         main = self._main(secret)
         if isinstance(main, StepAnswer):
             return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
-        signed_in = self._signs_in(main)
-        if signed_in is Answer.PASSED:
-            return done()
-        if signed_in is Answer.FAILED and isinstance(self._live(main), SecretValue):
-            return not_done(Outcome.FAILED, Why.NOT_HEALTHY)
-        return not_done(Outcome.COULDNT_CHECK, Why.HEALTH_COULDNT_CHECK)
+        live = self._live(main)
+        if isinstance(live, StepAnswer):
+            return not_done(Outcome.COULDNT_CHECK, Why.HEALTH_COULDNT_CHECK)
+        return done() if live == main else not_done(Outcome.FAILED, Why.NOT_HEALTHY)
 
     def delete(self, work: str, secret: str, temporary: str) -> StepAnswer:
         unsafe = self._cant_delete(secret)
