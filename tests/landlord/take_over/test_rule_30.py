@@ -64,6 +64,21 @@ def test_rule_30_a_hidden_value_is_said_and_no_value_is_shown():
 
 
 @pytest.mark.parametrize(
+    ("given", "value"),
+    [
+        ({"real_value": "'made up'", "is_literal": True}, "made up"),
+        ({"real_value": "'made up'", "is_multiline": True}, "made up"),
+        ({"real_value": "made up", "is_literal": True}, "made up"),
+        ({"real_value": "'made up'", "is_literal": False}, "'made up'"),
+        ({"real_value": None}, "as saved"),
+    ],
+)
+def test_rule_30_the_hostings_own_quotes_arent_part_of_a_value(given, value):
+    read, _ = asked("app_variables", 200, [{"key": "A", "value": "as saved"} | given])
+    assert read.settings.values == {"A": value}
+
+
+@pytest.mark.parametrize(
     ("what", "body"),
     [
         ("app_name", {"name": f"{MARKER}\n"}),

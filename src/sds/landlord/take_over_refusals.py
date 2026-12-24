@@ -2,15 +2,15 @@
 
 - An app or a database that a client already holds, by the landlord's list and its records of what
   it created (`held_twice`): another client's, or this one's, which has nothing to take over.
-- One with no running container on this server. An app that also runs on another server is refused
-  too: it's moved by hand first.
+- One with no running container on this server that can be told is its own. An app that also runs on
+  another server is refused too: it's moved by hand first.
 - A database whose engine SDS can't back up.
 
 What can't be told, since the list isn't good or a vendor failed, is couldn't check, and nothing is
 backed up then either: it's raised as the vendor's own failure, or the list's.
 """
 
-from collections.abc import Collection
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -26,6 +26,16 @@ from sds.landlord.vendors import Container, VendorFailed
 # How Coolify labels each container of an application's or a database's, with its uuid.
 APP_LABEL: Final = "coolify.applicationUuid"
 DATABASE_LABEL: Final = "coolify.databaseUuid"
+# What Coolify labelled a container with before it gave the uuid: its own number, which says nothing
+# here. A container that has it alone keeps it until its next deployment.
+OLD_APP_LABEL: Final = "coolify.applicationId"
+OLD_DATABASE_LABEL: Final = "coolify.databaseId"
+# The labels whose value holds an application's uuid on such a container, as its name does.
+NAMING_LABELS: Final = (
+    "com.docker.compose.project",
+    "com.docker.compose.service",
+    "coolify.name",
+)
 # The label of a preview's container, `0` for the application itself.
 PREVIEW_LABEL: Final = "coolify.pullRequestId"
 
@@ -46,9 +56,11 @@ class Asked:
 
 @dataclass(frozen=True)
 class Standing:
-    """What stands on this server: the app's containers, and each database's, by its uuid."""
+    """What stands on this server: the app's containers, the networks the hosting puts it on, and
+    each database's container, by its uuid."""
 
     app: tuple[Container, ...]
+    networks: tuple[str, ...]
     databases: dict[str, Container]
 
 
@@ -71,24 +83,27 @@ def check_list(landlord: Landlord, asked: Asked) -> None:
 
 def standing_here(landlord: Landlord, docker: ProofDocker, asked: Asked) -> Standing:
     """What of it runs on this server; it refuses what doesn't, and an engine SDS can't back up."""
-    app = _running(docker, APP_LABEL, asked.app)
+    app = _running(docker, APP_LABEL, asked.app) or _running_unnamed(
+        docker, OLD_APP_LABEL, APP_LABEL, asked.app
+    )
     if not app:
         raise TakeOverRefused(_not_here(f"the app {asked.app}"))
+    places = landlord.hosting.app_places(asked.app)
+    if len({each.server for each in places}) > 1:
+        raise TakeOverRefused("the app runs on another server too; move it by hand first")
     databases = {}
     for uuid in asked.databases:
         engine = landlord.hosting.database_engine(uuid)
         if engine != POSTGRES:
             raise TakeOverRefused(f"SDS can't back up the database {uuid}: its engine is {engine}")
-        found = [each for each in _running(docker, DATABASE_LABEL, uuid) if each.name == uuid]
+        labelled = _running(docker, DATABASE_LABEL, uuid) or _running_unnamed(
+            docker, OLD_DATABASE_LABEL, DATABASE_LABEL, uuid
+        )
+        found = [each for each in labelled if each.name == uuid]
         if not found:
             raise TakeOverRefused(_not_here(f"the database {uuid}"))
         databases[uuid] = found[0]
-    return Standing(tuple(app), databases)
-
-
-def check_one_server(servers: Collection[str]) -> None:
-    if len(set(servers)) > 1:
-        raise TakeOverRefused("the app runs on another server too; move it by hand first")
+    return Standing(tuple(app), tuple(sorted(each.network for each in places)), databases)
 
 
 def _each(asked: Asked) -> list[tuple[str, str]]:
@@ -97,11 +112,33 @@ def _each(asked: Asked) -> list[tuple[str, str]]:
 
 
 def _not_here(what: str) -> str:
-    return f"{what} has no running container on this server: it's on another one, or it's stopped"
+    return (
+        f"{what} has no running container on this server that names it: it's on another one, it's "
+        "stopped, or it has to be deployed again to be named"
+    )
 
 
 def _running(docker: ProofDocker, label: str, uuid: str) -> list[Container]:
     found = docker.containers(f"{label}={uuid}")
     if any(each.labels.get(label) != uuid for each in found):
         raise VendorFailed("Docker's list holds a container it wasn't asked for")
-    return [each for each in found if each.running and each.labels.get(PREVIEW_LABEL, "0") == "0"]
+    return [each for each in found if _is_running(each)]
+
+
+def _running_unnamed(docker: ProofDocker, old: str, new: str, uuid: str) -> list[Container]:
+    """The containers that have only the `old` label, and hold `uuid` where Coolify puts it."""
+    whole = re.compile(rf"(?:.*-)?{re.escape(uuid)}(?:-.*)?")
+    return [
+        each
+        for each in docker.containers(old)
+        if new not in each.labels
+        and _is_running(each)
+        and any(
+            whole.fullmatch(name)
+            for name in (each.name, *(each.labels.get(label, "") for label in NAMING_LABELS))
+        )
+    ]
+
+
+def _is_running(container: Container) -> bool:
+    return container.running and container.labels.get(PREVIEW_LABEL, "0") == "0"

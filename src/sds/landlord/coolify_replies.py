@@ -7,7 +7,8 @@ used (rule 30): an application's domains, its storage, the places it runs, and i
   folders on the server. A file's `content` can hold a secret, so it's never taken.
 - Each of its places is a `network` of one server, by the `server_uuid`.
 - Its variables are each one's name, and its value where Coolify gives one: it hides a locked one's.
-  A preview's are left out.
+  A preview's are left out. It can give a literal one's value in quotes of its own, which are taken
+  off.
 
 Coolify 4.7.13's source gives these shapes; they're not yet run against a real one. A reply of
 another shape is `VendorFailed`, whose reason never quotes it.
@@ -99,8 +100,7 @@ def variables_in(given: object) -> AppVariables:
     for each in _objects(given, "the application's variables"):
         if each.get("is_preview") is True:
             continue
-        key, resolved = each.get("key"), each.get("real_value")
-        value = resolved if isinstance(resolved, str) else each.get("value")
+        key, value = each.get("key"), _value(each)
         if not isinstance(key, str) or not is_a_variable_name(key):
             raise VendorFailed("Coolify's list holds a variable whose name can't be read")
         if key in values or key in hidden:
@@ -110,6 +110,16 @@ def variables_in(given: object) -> AppVariables:
         else:
             hidden.add(key)
     return AppVariables(AppSettings(values), frozenset(hidden))
+
+
+def _value(given: Mapping[str, Any]) -> object:
+    """The variable's value as the application gets it, or None for a hidden one."""
+    resolved = given.get("real_value")
+    if not isinstance(resolved, str):
+        return given.get("value")
+    literal = given.get("is_literal") is True or given.get("is_multiline") is True
+    quoted = len(resolved) > 1 and resolved[0] == resolved[-1] == "'"
+    return resolved[1:-1] if literal and quoted else resolved
 
 
 def _objects(given: object, what: str) -> list[Mapping[str, Any]]:

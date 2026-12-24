@@ -23,6 +23,10 @@ from sds.record.table import ENTRIES
 MANIFEST_SUFFIX: Final = ".manifest.json"
 # The most bytes a manifest, or a database's line for one, may be.
 MOST_MANIFEST: Final = 64 * 1024
+# The same for a counted database, which can have thousands of tables: its line, and its manifest,
+# where a letter outside ASCII takes up to three times the bytes.
+MOST_COUNTED_LINE: Final = 4 * 1024 * 1024
+MOST_COUNTED_MANIFEST: Final = 4 * MOST_COUNTED_LINE
 TABLES: Final = "tables"
 ROWS: Final = "rows"
 NEWEST: Final = "newest"

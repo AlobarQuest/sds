@@ -16,7 +16,7 @@ from sds.landlord.asks import Landlord
 from sds.landlord.database_hosts import database_hosts
 from sds.landlord.docker_proof import ProofDocker
 from sds.landlord.source_database import SourceDatabase, source_database
-from sds.landlord.take_over_refusals import Asked, Standing, check_one_server
+from sds.landlord.take_over_refusals import Asked, Standing
 from sds.landlord.vendors import Container, Hosting, VendorFailed
 
 COULDNT_CHECK: Final = "couldnt_check"
@@ -71,7 +71,7 @@ def take_over_list(
         ),
         "networks": {
             "joined": _networks(*standing.app),
-            "hosting": reading.part("its networks", lambda: _hostings(hosting, asked.app)),
+            "hosting": list(standing.networks),
         },
         "databases": [
             _database(reading, docker, standing.databases[each], sources)
@@ -101,12 +101,6 @@ def _settings(reading: _Reading, hosting: Hosting, asked: Asked) -> dict[str, An
 
     found = reading.part("its settings", read)
     return {"settings": found} if COULDNT_CHECK in found else found
-
-
-def _hostings(hosting: Hosting, app: str) -> list[str]:
-    places = hosting.app_places(app)
-    check_one_server([each.server for each in places])
-    return sorted(each.network for each in places)
 
 
 def _networks(*containers: Container) -> list[str]:

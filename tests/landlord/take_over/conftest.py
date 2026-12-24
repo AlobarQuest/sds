@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import pytest
 from sqlalchemy import text
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_version import CoolifysVersion
@@ -194,6 +195,15 @@ class Taking:
     def run(self, app=APP, databases=(DATABASE,), client="client-a", kept_free_mib=1):
         asked = Asked(client, app, tuple(databases))
         return take_over(self.landlord, self.docker, self.state, kept_free_mib, asked)
+
+    def refused(self, **given):
+        """The reason of a run that was refused, with nothing backed up, made, or kept."""
+        result = self.run(**given)
+        assert result.answer is Answer.FAILED
+        assert result.reason.startswith("refused, and nothing is backed up")
+        assert (self.objects, self.docker.did, self.docker.executed) == ({}, [], [])
+        assert not (self.state / "take-overs").exists()
+        return result.reason
 
     def kept(self):
         return json.loads((self.state / "take-overs" / f"client-a.{APP}.json").read_text())

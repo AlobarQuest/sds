@@ -21,7 +21,8 @@ a fake Docker, and a fake bucket.
   settings' values, and the list can't say which databases they point to.
 - **Room on the server** for a second copy of each database, for as long as its proof takes: twice the
   database's size, beside what `SDS_LANDLORD_DISK_FREE_MIB` keeps free. The copy also takes up to 1 CPU
-  and 1 GiB of memory, so run it at a quiet time, and not while the nightly backups run.
+  and 1 GiB of memory, so run it at a quiet time, and not while the nightly backups run: neither
+  waits for the other.
 
 ## Running it
 
@@ -40,7 +41,9 @@ Ctrl-C reaches the command, which then removes what it made.
 
 1. **It refuses** what SDS doesn't take over, before it backs anything up: an app or database that's
    another client's, or already on this client's list; one with no running container on this server; an
-   app that also runs on another server; and a database that isn't PostgreSQL.
+   app that also runs on another server; and a database that isn't PostgreSQL. A container made by an old
+   Coolify may not name its app or database: deploy it again, and run this again. When it can't tell where
+   the app runs or what engine a database has, it stops there as `couldn't check`.
 2. **It writes out the list**, in the line `what a takeover would take`: the app, its repository and
    branch, its domains, its settings by name only, its storage, its networks, and each database with its
    engine, version, and image. `networks` gives the networks its container is on now, `joined`, and the
@@ -75,6 +78,8 @@ Some answers of `couldn't check` need a decision, and running it again won't cha
 | The database has no tables | Check that it's the right database. Nothing was compared |
 | Its server holds databases the backup doesn't | A backup is of the server's default database alone. Find out whether the app uses the others |
 | The database hosts its settings point to, with names of settings | Look at those settings in Coolify: each is locked, or names a database in a way SDS doesn't read |
+| `pg_restore` exited 1, and its server ran out of disk space or memory, or isn't set up for something | The throwaway server is the database's own image with its default settings, and 1 GiB of memory. A database that needs more, such as an extension loaded at the start, can't be proven here yet |
+| What the database says of its tables runs past a number of bytes | It has too many tables to compare here |
 | A Compose application's domains aren't read | SDS can't list this app whole yet |
 
 **What a pass doesn't say.** It compares how many rows each table has, not what's in them. The roles in

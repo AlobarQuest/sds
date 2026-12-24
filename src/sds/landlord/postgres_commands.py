@@ -112,6 +112,8 @@ RESTORE: Final = (
 # landlord gives in its place.
 NOT_CONNECTED: Final = "it couldn't connect to the database"
 DISCONNECTED: Final = "it lost its connection to the database"
+NO_ROOM: Final = "its server ran out of disk space or memory"
+NOT_SET_UP: Final = "its server isn't set up for something the backup needs, such as an extension"
 FAILURES: Final = (
     (
         (
@@ -125,6 +127,15 @@ FAILURES: Final = (
         DISCONNECTED,
     ),
     ((b"connection to server", b"could not connect"), NOT_CONNECTED),
+    ((b"No space left on device", b"out of memory", b"out of shared memory"), NO_ROOM),
+    (
+        (
+            b"shared_preload_libraries",
+            b"could not open extension control file",
+            b"could not access file",
+        ),
+        NOT_SET_UP,
+    ),
     ((b"permission denied",), "it was refused part of the database"),
     ((b"server version mismatch",), "its version doesn't match the database's"),
     ((b'ERROR:  role "',), "a role the backup names isn't on the database's server"),
@@ -211,6 +222,11 @@ def restore_is_undone(code: int, errors: bytes) -> bool:
     otherwise, and one that couldn't connect, or lost its connection, can't say what the database
     did."""
     return code == 1 and _why(errors) not in (NOT_CONNECTED, DISCONNECTED)
+
+
+def is_the_servers(errors: bytes) -> bool:
+    """Whether a restore failed for what its server lacks, which says nothing of the backup."""
+    return _why(errors) in (NO_ROOM, NOT_SET_UP)
 
 
 def failed_reason(tool: str, code: int, errors: bytes) -> str:

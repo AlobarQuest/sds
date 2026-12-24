@@ -119,6 +119,8 @@ def test_a_restore_that_cant_run_is_couldnt_check(taking, failing):
     ("code", "said", "answer"),
     [
         (1, b"ERROR:  made up", Answer.FAILED),
+        (1, b"ERROR:  x must be loaded via shared_preload_libraries", Answer.COULDNT_CHECK),
+        (1, b"ERROR:  could not extend file: No space left on device", Answer.COULDNT_CHECK),
         (1, b"server closed the connection", Answer.COULDNT_CHECK),
         (124, b"", Answer.COULDNT_CHECK),
     ],
@@ -172,6 +174,23 @@ def test_a_database_with_no_tables_isnt_a_pass(taking):
     assert result.answer is Answer.COULDNT_CHECK
     assert "no tables" in result.reason
     empty.close()
+
+
+def test_a_database_with_thousands_of_tables_is_proven(taking):
+    make = "DO $$ BEGIN FOR n IN 1..1500 LOOP EXECUTE format('CREATE TABLE many.%I (n int)',"
+    many = f"{make} 'a_table_with_a_rather_long_name_' || n); END LOOP; END $$"
+    taking.on(taking.source.name, f"SET TRANSACTION READ WRITE; CREATE SCHEMA many; {many}")
+    result = taking.run()
+    assert result.answer is Answer.PASSED, result.reason
+    assert len(taking.kept()["proofs"][0]["tables"]) == 1500 + len(TABLES)
+
+
+def test_tables_past_the_cap_are_couldnt_check_and_it_says_so(taking, monkeypatch):
+    monkeypatch.setattr("sds.landlord.dumps.MOST_COUNTED_LINE", 20)
+    result = taking.run()
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "says of its tables runs past 20 bytes" in result.reason
+    assert taking.objects == {}
 
 
 def test_a_server_with_another_database_isnt_a_pass(taking):

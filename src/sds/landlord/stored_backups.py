@@ -13,7 +13,13 @@ from sds.landlord.backup_settings import (
     read_storage_credential,
 )
 from sds.landlord.backups import NO_BUCKET
-from sds.landlord.record_manifest import MOST_MANIFEST, Manifest, manifest_from, manifest_key
+from sds.landlord.record_manifest import (
+    MOST_COUNTED_MANIFEST,
+    MOST_MANIFEST,
+    Manifest,
+    manifest_from,
+    manifest_key,
+)
 from sds.landlord.vendors import Storage, StorageCredential, VendorFailed
 
 
@@ -33,7 +39,8 @@ class StoredBackup:
     def manifest(self, *, counted: bool = False) -> Manifest:
         """Its manifest, a record's unless it's `counted`; `VendorFailed` when it can't be read."""
         named = manifest_key(self.key)
-        stored = self.storage.get(self.bucket.name, self.credential, named, MOST_MANIFEST)
+        most = MOST_COUNTED_MANIFEST if counted else MOST_MANIFEST
+        stored = self.storage.get(self.bucket.name, self.credential, named, most)
         manifest = manifest_from(stored, counted=counted)
         if manifest is None:
             raise NotReadable("the backup's manifest isn't one")

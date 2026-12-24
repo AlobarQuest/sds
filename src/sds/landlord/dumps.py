@@ -33,7 +33,13 @@ from sds.landlord.postgres_commands import (
     pg_dump_command,
     record_dump_command,
 )
-from sds.landlord.record_manifest import MOST_MANIFEST, Tables, rows_from, tables_from
+from sds.landlord.record_manifest import (
+    MOST_COUNTED_LINE,
+    MOST_MANIFEST,
+    Tables,
+    rows_from,
+    tables_from,
+)
 from sds.landlord.vendors import DumpingDocker, PastCap
 
 
@@ -64,6 +70,11 @@ class Source:
     def described(self) -> bool:
         """Whether its dump starts with the line that says what the database held."""
         return self.counted or self.record is not None
+
+    @property
+    def most_line(self) -> int:
+        """The most bytes that line may be."""
+        return MOST_COUNTED_LINE if self.counted else MOST_MANIFEST
 
     def held(self, line: bytes) -> Tables | None:
         """What the dump's first line says, or None when it doesn't."""
@@ -112,7 +123,9 @@ def dump_into(
         tool = "psql, for the dump," if source.described else "pg_dump"
         raise DumpFailed(failed_reason(tool, ran.exit_code, ran.output))
     file.seek(0)
-    line = file.readline(MOST_MANIFEST) if source.described else b""
+    line = file.readline(source.most_line) if source.described else b""
+    if len(line) == source.most_line and not line.endswith(b"\n"):
+        raise DumpFailed(f"what the database says of its tables runs past {len(line)} bytes")
     body = FileBody(file, size - len(line), start=len(line))
     sha256 = body.sha256().hex()
     if not body.size:

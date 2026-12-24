@@ -13,8 +13,9 @@ in the database it's of.
 
 Passed is every table there with as many rows as the source had. Failed is a table that differs, a
 backup that isn't the one stored, or one `pg_restore` refuses. Everything else is couldn't check:
-a step that couldn't run, a database with no tables, since nothing was compared, and a server that
-holds another database with something in it, which the backup doesn't.
+a step that couldn't run, a restore the throwaway server couldn't hold or wasn't set up for, a
+database with no tables, since nothing was compared, and a server that holds another database with
+something in it, which the backup doesn't.
 
 A run that was killed leaves its container, labelled and named as a proof's. The next run removes it
 (`remove_left`), and so does the reaper once it's past its time limit.
@@ -46,13 +47,20 @@ from sds.landlord.logs import log
 from sds.landlord.postgres_commands import (
     count_command,
     failed_reason,
+    is_the_servers,
     restore_command,
     restore_is_undone,
     rows_command,
 )
 from sds.landlord.proof_commands import prepare_command, preparing, ready_command
-from sds.landlord.record_manifest import MOST_MANIFEST, ROWS, Manifest, differences, rows_from
-from sds.landlord.source_database import SourceDatabase, asked_of
+from sds.landlord.record_manifest import (
+    MOST_COUNTED_LINE,
+    ROWS,
+    Manifest,
+    differences,
+    rows_from,
+)
+from sds.landlord.source_database import MOST_ANSWER, SourceDatabase, asked_of
 from sds.landlord.stored_backups import stored_backup
 from sds.landlord.vendors import VendorFailed
 
@@ -149,10 +157,11 @@ class Prover:
             ran = self.docker.execute_from(container, command, dump, MOST_DUMP_SECONDS)
             if ran.exit_code != 0:
                 reason = failed_reason("pg_restore", ran.exit_code, ran.output)
-                refused = restore_is_undone(ran.exit_code, ran.output)
+                undone = restore_is_undone(ran.exit_code, ran.output)
+                refused = undone and not is_the_servers(ran.output)
                 raise _Failed(reason) if refused else VendorFailed(reason)
             rows = rows_command(database, MOST_DUMP_SECONDS)
-            line = asked_of(self.docker, container, rows, MOST_DUMP_SECONDS, MOST_MANIFEST)
+            line = asked_of(self.docker, container, rows, MOST_DUMP_SECONDS, MOST_COUNTED_LINE)
         restored = rows_from(line)
         if restored is None:
             raise VendorFailed("the restored database didn't say what its tables hold")
@@ -180,7 +189,7 @@ class Prover:
     def _until_ready(self, container: str) -> None:
         for _ in range(READY_SECONDS):
             ran = self.docker.execute_into(
-                container, ready_command(STEP_SECONDS), io.BytesIO(), STEP_SECONDS, MOST_MANIFEST
+                container, ready_command(STEP_SECONDS), io.BytesIO(), STEP_SECONDS, MOST_ANSWER
             )
             if ran.exit_code == 0:
                 return

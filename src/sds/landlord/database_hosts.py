@@ -25,14 +25,15 @@ ANY_SCHEME: Final = re.compile(rf"{ENGINES}(?:\+[a-z0-9_-]+)?://", re.IGNORECASE
 ANY_ADDRESS: Final = address_of(ANY_SCHEME)
 # A connection given as keys and values, such as `host=x password=y` or `Server=x;Password=y`.
 KEYS_AND_VALUES: Final = re.compile(
-    r"(?=.*(?:dbname|database|initial catalog)\s*=)"
+    r"(?=.*(?:dbname|database|initial catalog|user|username|user id|uid|password|pwd|port)\s*=)"
     r"(?:.*[;\s])?(?:host|hostaddr|server|data source)\s*=",
     re.IGNORECASE | re.DOTALL,
 )
-# A setting that's a host by its name.
+# A setting that's a host by its name, such as `PGHOST`, `DB_READ_HOST`, or `DB_HOST_REPLICA`.
 IS_A_HOST: Final = re.compile(
     r"(?:.*_)?(?:PG|POSTGRES|POSTGRESQL|DB|DATABASE|SQL|MYSQL|MARIADB|MONGO|MONGODB|REDIS|VALKEY"
-    r"|KEYDB|CLICKHOUSE)_?(?:HOST|HOSTNAME|SERVER)",
+    r"|KEYDB|CLICKHOUSE)_?(?:[A-Z0-9]+_)*(?:HOST|HOSTNAME|SERVER)S?"
+    r"(?:_?[0-9]+|_(?:REPLICA|READ|READER|READONLY|RO|WRITE|WRITER|RW|PRIMARY|SECONDARY)S?)?",
     re.IGNORECASE,
 )
 A_HOST: Final = re.compile(rf"(?P<host>{HOST})(?::[0-9]+)?", re.IGNORECASE)
