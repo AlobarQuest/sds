@@ -5,6 +5,7 @@ import pytest
 
 from sds.instance.alert_keys import not_stored_key, report_key, vulnerability_key
 from sds.intake.answers import Taken
+from sds.intake.npm_updates import NpmReporter
 from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.people import Member, Portfolio
 from sds.record.member_entries import MemberName
@@ -24,7 +25,9 @@ def off(looks, dependencies):
     """The members whose Update is off, beside one more npm member."""
     members = set()
     dependencies.members.append(OTHER)
-    unwrapped(looks.reporters[0]).members = lambda: Portfolio(CLIENT, [THE_MEMBER, SECOND])
+    lane = unwrapped(looks.reporters[0])
+    assert isinstance(lane, NpmReporter)
+    lane.members = lambda: Portfolio(CLIENT, [THE_MEMBER, SECOND])
     dependencies.update = lambda member: FeatureInForce(
         FeatureIs.OFF if member in members else FeatureIs.ON
     )
