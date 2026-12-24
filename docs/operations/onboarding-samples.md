@@ -10,7 +10,8 @@ test member's page, whose whole app is another example.
 `sds-addresses.js`, for an app whose server is `node:http`'s or Express's. It replies to the two paths and says
 whether it did, so the app handles every other request as before. It reads the commit from the setting
 `SOURCE_COMMIT`, which the Dockerfile below gives it. With no commit it answers 503, which SDS reads as couldn't
-check, never as a commit.
+check, never as a commit. In an app whose npm manifest says `"type": "module"`, name it `sds-addresses.cjs`, and
+take it in with `import addresses from "./sds-addresses.cjs"` and `addresses.answered`.
 
 ```js
 const COMMIT = /^[0-9a-f]{40}$/;

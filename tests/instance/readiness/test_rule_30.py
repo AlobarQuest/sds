@@ -76,6 +76,7 @@ def test_rule_30_a_dockerfile_that_isnt_a_plain_file_couldnt_be_checked(clone_of
     ran = run(clone, HOST)
 
     assert "Couldn't check: a Dockerfile at the default branch" in ran.section("Deploy")
+    assert "Add a Dockerfile" not in ran.section("Deploy")
     assert "creates.app.port" in questions_in(ran.draft)
 
 

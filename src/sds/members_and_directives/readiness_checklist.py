@@ -28,6 +28,7 @@ from sds.members_and_directives.readiness import (
     existing_item,
 )
 from sds.members_and_directives.readiness_checks import Readers, ReadsTheRepository, readiness_of
+from sds.members_and_directives.update_readiness import PUSHED
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
@@ -46,6 +47,7 @@ APP_EXISTS: Final = existing_item(f"the app {STAND_IN}")
 WHOSE_APP: Final = f"whether the app {STAND_IN} is SDS's"
 SAMPLES: Final = "docs/operations/onboarding-samples.md has one to copy"
 RUN_AGAIN: Final = "Find out why, and run this again"
+ONLY_GITHUB: Final = "only a branch pushed to GitHub shows it"
 ONLY_A_PERSON: Final = "nothing in a clone says"
 SECRETS_ASKED: Final = "whether the checks hold a production secret"
 DATABASES_ASKED: Final = "which databases the app has"
@@ -61,7 +63,7 @@ TO_DO: Final = {
         f"Have the app answer 200 there, with no redirect. If it doesn't have one, {SAMPLES}"
     ),
     readiness_checks.RUNNING_COMMIT: (
-        f"Have the app reply with the commit it was built from. {SAMPLES}"
+        f"See that the app is up, and replies there with the commit it was built from. {SAMPLES}"
     ),
     readiness_checks.HEALTH: "See that the app is up at its address, and run this again",
     readiness_checks.MIGRATIONS_ITEM: (
@@ -90,9 +92,19 @@ TO_DO: Final = {
     WORKFLOWS_ASKED: f"See that the app's checks run on every pushed branch. {SAMPLES}",
     FOLDER_ASKED: "Answer the draft's question about it",
     MIGRATIONS_ASKED: "Put npm's manifest right first",
-    COMMIT_PATH: f"Put its path in the draft, or add one. {SAMPLES}",
-    HEALTH_PATH: f"Put its path in the draft, or add one. {SAMPLES}",
+    PUSHED: "Nothing now: sds-onboard finds out, by pushing a branch",
 }
+
+# The files that are there and couldn't be read as they are.
+FILES: Final = frozenset(
+    {
+        readiness_checks.DOCKERFILE_ITEM,
+        update_readiness.MANIFEST_ITEM,
+        update_readiness.LOCK_FILE_ITEM,
+    }
+)
+A_PLAIN_FILE: Final = "Have it be a plain file in the repository, not a link or a folder"
+PUT_ITS_PATH: Final = f"Put its path in the draft, or add one. {SAMPLES}"
 
 
 @dataclass(frozen=True)
@@ -227,7 +239,7 @@ def _told_whole(found: FeatureReadiness, facts: AppFacts, host: str | None) -> F
 
 def _also_unread(feature: ReadyFor, facts: AppFacts, host: str | None) -> list[Unread]:
     if feature is ReadyFor.UPDATE:
-        also = [Unread(SECRETS_ASKED, ONLY_A_PERSON)]
+        also = [Unread(SECRETS_ASKED, ONLY_A_PERSON), Unread(PUSHED, ONLY_GITHUB)]
         if facts.workflows is None:
             also.append(Unread(WORKFLOWS_ASKED, "its workflows couldn't be read"))
         elif not facts.workflows:
@@ -253,13 +265,18 @@ def checklist_text(checklist: Checklist, facts: AppFacts, questions: int) -> str
     lines = ["# What SDS needs from this app", "", *_kind_lines(checklist), ""]
     lines += [f"The draft footprint has {questions} questions for a person to answer.", ""]
     for each in checklist.features:
-        lines += [f"## {each.feature.value}: {each.answer.value}", "", *_feature_lines(each), ""]
+        lines += [
+            f"## {each.feature.value}: {each.answer.value}",
+            "",
+            *_feature_lines(each, facts),
+            "",
+        ]
     if facts.env_files:
         files = _coded(facts.env_files)
-        lines += ["## Settings files in the repository", ""]
+        lines += ["## Settings files in the clone", ""]
         lines += [
-            f"{files}: anyone who can read the repository can read what's in them. Change each"
-            " secret they hold, and take the files out.",
+            f"{files}: in a fresh clone, these are in the repository, and anyone who can read it"
+            " can read what's in them. Change each secret they hold, and take the files out.",
             "",
         ]
     if facts.settings:
@@ -285,11 +302,13 @@ def _kind_lines(checklist: Checklist) -> list[str]:
     return [said, "", *(f"- {why}" for why in checklist.why), "", after]
 
 
-def _feature_lines(found: FeatureReadiness) -> list[str]:
+def _feature_lines(found: FeatureReadiness, facts: AppFacts) -> list[str]:
     if found.answer is Answer.PASSED:
         return ["Nothing to do."]
     missing = [_line("Missing", _said(each), _missing_to_do(each)) for each in found.missing]
-    unread = [_line("Couldn't check", _unread(each), _unread_to_do(each)) for each in found.unread]
+    unread = [
+        _line("Couldn't check", _unread(each), _unread_to_do(each, facts)) for each in found.unread
+    ]
     return [*missing, *unread]
 
 
@@ -305,7 +324,11 @@ def _missing_to_do(missing: Missing) -> str:
     return TO_DO.get(missing.what, "Change this in the app, and run this again")
 
 
-def _unread_to_do(unread: Unread) -> str:
+def _unread_to_do(unread: Unread, facts: AppFacts) -> str:
+    if unread.reason == _not_found(facts):
+        return PUT_ITS_PATH
+    if unread.what in FILES:
+        return A_PLAIN_FILE
     if unread.reason == readiness_checks.NOT_YET:
         return "Nothing now: it's read once the app is there"
     return TO_DO.get(unread.what, RUN_AGAIN)

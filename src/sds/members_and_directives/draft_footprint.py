@@ -121,7 +121,11 @@ def draft_footprint(
     if facts.migration_command is None:
         draft.says("No migrations: the app has no script SDS runs them with.")
     elif isinstance(facts.migration_command, Question):
-        ask = f"{facts.migration_command.ask}. If not, take this line out"
+        ask = (
+            f"{facts.migration_command.ask}. If not, take this line out. If so, put in its place"
+            ' { command = "migrate", path = "db/migrations", databases = ["app-a-db"] }, with the'
+            " app's own folder and databases"
+        )
         draft.value(MIGRATIONS, Question(ask))
     _deploys(draft, facts, host)
     if isinstance(facts.migration_command, InTheApp):

@@ -44,7 +44,7 @@ DATABASE_SETTING: Final = re.compile(
     r"(?:.*_)?(?:DATABASE|DB|POSTGRES|PG|MYSQL|MONGO)(?:_?[A-Z].*)?"
 )
 
-FROM: Final = re.compile(r"FROM\s", re.I)
+FROM: Final = re.compile(r"\s*FROM\s", re.I)
 EXPOSE: Final = re.compile(r"\s*EXPOSE\s+(?P<ports>.+?)\s*", re.I)
 PORT: Final = re.compile(r"(?P<port>[0-9]{1,5})(?:/tcp)?")
 # What `npm init` writes as the test command: it only fails.
@@ -55,6 +55,7 @@ SETTING_LINE: Final = re.compile(
     rf"\s*(?:export\s+)?(?P<name>{SETTING_NAME})\s*=(?!=)(?P<value>.*)"
 )
 WORKFLOW_SECRET: Final = re.compile(rf"\bsecrets\.({SETTING_NAME})\b")
+CLOSED: Final = re.compile(r"""(?P<quote>["'`])(?:\\.|(?!(?P=quote))[^\\])*(?P=quote)\s*(?:#.*)?""")
 ENV_FILE: Final = re.compile(r"\.env(?:\.[\w-]+)*", re.ASCII)
 ENV_SAMPLES: Final = (".example", ".sample", ".template")
 
@@ -256,7 +257,7 @@ def _settings_in(text: str) -> set[str]:
     closes = ""
     for line in text.splitlines():
         if closes:
-            closes = "" if closes in line else closes
+            closes = "" if closes in line.replace(f"\\{closes}", "") else closes
             continue
         if line.lstrip().startswith("-----BEGIN"):
             closes = "-----END"
@@ -266,7 +267,8 @@ def _settings_in(text: str) -> set[str]:
             continue
         names.add(found["name"])
         value = found["value"].strip()
-        if value[:1] in ('"', "'", "`") and value[:1] not in value[1:]:
+        # An escaped quote doesn't end a value, nor does one with more text after it.
+        if value[:1] in ('"', "'", "`") and not CLOSED.fullmatch(value):
             closes = value[0]
         elif "-----BEGIN" in value and "-----END" not in value:
             closes = "-----END"

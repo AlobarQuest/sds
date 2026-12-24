@@ -175,8 +175,12 @@ def test_npms_manifest_that_cant_be_read_leaves_what_it_says_as_questions(clone_
 
     assert {"commands", "migrations"} <= set(questions_in(ran.draft))
     assert ran.line["features"]["Migrations"] == "couldn't check"
+    answers = {**ANSWERS, "commands": "[]", "databases": '["database-resource-1"]'}
     with pytest.raises(OnboardingFileError):
-        onboarded(answered(ran.draft, {**ANSWERS, "commands": "[]"}))
+        onboarded(answered(ran.draft, answers))
+    migrations = '{ command = "migrate", path = "a", databases = ["database-resource-1"] }'
+    entry, _ = onboarded(answered(ran.draft, {**answers, "migrations": migrations}))
+    assert entry.migrations is not None
 
 
 def test_signs_of_a_database_are_named_and_its_name_is_still_a_question(clone_of, run):
@@ -192,7 +196,7 @@ def test_signs_of_a_database_are_named_and_its_name_is_still_a_question(clone_of
     [
         {"a.js": 'get("/health"); get("/api/health")', "Dockerfile": "FROM a\nEXPOSE 1 2\n"},
         {"a.test.js": 'get("/health")', "test/b.js": 'get("/health")', "Dockerfile": "EXPOSE $P"},
-        {"a.js": "// answers /health", "Dockerfile": "FROM a\nEXPOSE 3000\nFROM b\n"},
+        {"a.js": "// answers /health", "Dockerfile": "FROM a\nEXPOSE 3000\n  FROM b\n"},
         {"node_modules/a/b.js": 'get("/health")', "Dockerfile": "FROM a\nEXPOSE 99999\n"},
     ],
     ids=["more than one", "only in tests", "not as a path", "not the app's"],
@@ -224,7 +228,9 @@ def test_an_address_whose_path_isnt_known_is_never_asked(clone_of, run, app):
     ran = run(clone_of({}), HOST)
 
     assert app.asked == [(HOST,)]
-    assert "the app's health: the app's files don't say its path" in ran.section("Deploy")
+    [line] = [each for each in ran.section("Deploy").splitlines() if "the app's health:" in each]
+    assert "the app's files don't say its path" in line
+    assert "**What to do:** Put its path in the draft" in line
 
 
 def everything_in(folder):

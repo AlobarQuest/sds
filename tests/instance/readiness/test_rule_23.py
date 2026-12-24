@@ -16,6 +16,7 @@ FILES = {
         }
     ),
     LOCK_FILE: LOCK_TEXT,
+    ".env.local": f'QUOTED="a\\"b\n{VALUE.upper()}=\n\\"{VALUE.upper()}A=\n"\n',
     ".env": f'API_KEY={VALUE}\nexport OTHER="{VALUE}\nHIDDEN{VALUE.upper()}=\n"\nLAST=1\n',
     "Dockerfile": f"FROM node\nENV API_KEY={VALUE}\nEXPOSE {VALUE}\n",
     "server.js": f'get("/{TOKEN}/health"); const key = "{VALUE}"; process.env.API_KEY;\n',
@@ -36,7 +37,7 @@ def test_rule_23_a_secret_in_the_apps_files_is_in_no_file_or_line_and_its_settin
     for text in (ran.said, ran.draft, ran.report):
         assert VALUE.lower() not in text.lower()
         assert TOKEN not in text
-    assert "`API_KEY`, `LAST`, `OTHER`" in ran.report
+    assert "`API_KEY`, `LAST`, `OTHER`, `QUOTED`" in ran.report
     assert "DEPLOY_KEY" in ran.draft
     assert 'repository = "b"' in ran.draft
 

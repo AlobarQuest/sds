@@ -42,7 +42,7 @@ ready the app is, because a clone can't say:
 - which databases the app has;
 - whether an app that's there already is on the landlord's list.
 
-It also names the settings the app reads, and any settings file in the repository. It never gives a value.
+It also names the settings the app reads, and any settings file in the clone. It never gives a value.
 
 **`footprint.toml`** is the draft. Each value says in the comment above it where it was found. A path found in the
 app's code is one the code names, so check that the app serves it there. Each `["?"]` is a question, asked in the
