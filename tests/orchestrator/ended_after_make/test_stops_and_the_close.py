@@ -1,5 +1,5 @@
-"""D-150: a close that counts lifts every stop before it, and a stop after the close or the cancel
-still shows. A cancel after a stop still has no effect."""
+"""D-150: a close that counts lifts every stop before it, and so does a cancel that counts. A stop
+after the close or the cancel still shows."""
 
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Stopped
@@ -77,13 +77,11 @@ def test_a_stop_after_a_cancel_still_shows():
     assert flow.step().kind is StepKind.STOPPED
 
 
-def test_a_cancel_after_a_stop_still_has_no_effect():
+def test_a_cancel_after_a_stop_lifts_it():
     watching = stopped_at_make()
     flow = watching.flow
     cancel_at(flow, Stage.MAKE)
     place = place_of(flow)
-    assert place.cancelled is None
-    assert place.stopped is not None
-    kept = list(flow.record.kept)
-    assert flow.step().kind is StepKind.STOPPED
-    assert flow.record.kept == kept
+    assert place.cancelled is not None
+    assert place.stopped is None
+    assert watching.run().kind is StepKind.FINISHED

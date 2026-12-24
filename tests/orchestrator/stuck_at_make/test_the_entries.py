@@ -1,16 +1,17 @@
 """The stuck entry at Make, and what the Warden's retry there names: a stuck entry or a reply
-(D-165), and never a stop."""
+(D-165), or the first stop there on work that had ended, whose name is "" (D-153). A number is
+always a call's name there, never a later stop's."""
 
 import pytest
 
-from sds.orchestrator.entries import RETRY_NAMES, STUCK_AT, Replied, Stuck, names_a_stop_at
+from sds.orchestrator.entries import RETRY_NAMES, STUCK_AT, Replied, Stopped, Stuck, names_a_stop_at
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import WAITS_AT
 from tests.orchestrator.stuck_at_make.conftest import retried_entry, stuck_entry
 
 
-def test_a_retry_at_make_names_a_stuck_entry_or_a_reply():
-    assert RETRY_NAMES[Stage.MAKE] == (Stuck, Replied)
+def test_a_retry_at_make_names_a_stuck_entry_a_reply_or_a_stop():
+    assert RETRY_NAMES[Stage.MAKE] == (Stuck, Replied, Stopped)
 
 
 def test_work_is_stuck_and_waits_at_make():
@@ -23,11 +24,12 @@ def test_a_stuck_entry_at_make_names_its_call(flow):
     assert (entry.key.kind, entry.key.stage, entry.key.name) == ("Stuck", Stage.MAKE, "install")
 
 
-@pytest.mark.parametrize("name", ["", "2", "11", "install"])
-def test_a_retry_at_make_never_names_a_stop(flow, name):
-    assert not names_a_stop_at(Stage.MAKE, name)
-    if name:
-        assert not retried_entry(flow, name).names_a_stop
+@pytest.mark.parametrize(
+    ("name", "a_stop"), [("", True), ("2", False), ("11", False), ("install", False)]
+)
+def test_a_retry_at_make_names_only_the_first_stop(flow, name, a_stop):
+    assert names_a_stop_at(Stage.MAKE, name) is a_stop
+    assert retried_entry(flow, name).names_a_stop is a_stop
 
 
 @pytest.mark.parametrize("name", ["2", "11"])
@@ -35,7 +37,7 @@ def test_a_stuck_entry_at_make_takes_a_name_that_is_a_stops_elsewhere(flow, name
     assert stuck_entry(flow, name).call_name == name
 
 
-@pytest.mark.parametrize("name", ["", "  "])
+@pytest.mark.parametrize("name", ["  "])
 def test_a_retry_at_make_with_a_blank_name_is_refused(flow, name):
     with pytest.raises(
         ValueError, match="^a retry names the call of the stuck entry or the reply it retries$"

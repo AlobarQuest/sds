@@ -429,7 +429,7 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
         problems.append(STUCK_WITH_MORE)
     if not _are_names((returned.stuck_on,)) or _named_reply(given, returned.stuck_on) is None:
         problems.append(STUCK_ON_NO_REPLY)
-    if names_a_stop_at(given.stage, returned.stuck_on):
+    elif names_a_stop_at(given.stage, returned.stuck_on):
         problems.append(STUCK_ON_A_STOPS_NAME)
     return tuple(problems)
 

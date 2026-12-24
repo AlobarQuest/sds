@@ -17,7 +17,7 @@ PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
     "names neither a kept stuck entry nor a kept reply at Make, Verify, Release, or Watch and "
     "report, nor a kept try of a draft at Propose, "
-    "nor a kept stop at Watch and report, at its work, stage, round"
+    "nor a kept stop at Make, Verify, Release, or Watch and report, at its work, stage, round"
 )
 
 

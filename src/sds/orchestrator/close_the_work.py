@@ -41,7 +41,7 @@ from sds.orchestrator.closing import refusal_to_close
 from sds.orchestrator.entries import Closed, Entry
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Act, Arrival, take
-from sds.orchestrator.place import Place, stop_on_ended_work
+from sds.orchestrator.place import Place, stop_the_warden_may_act_on
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_account import account_of_the_second_close
 from sds.orchestrator.waiting import past_its_limit
@@ -74,7 +74,7 @@ class _Close(Act):
     `closed_again` holds."""
 
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Entry:
-        stop = stop_on_ended_work(place)
+        stop = stop_the_warden_may_act_on(place)
         if stop is None:
             return super().made(place, kept, who, at)
         return Closed(

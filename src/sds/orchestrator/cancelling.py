@@ -9,8 +9,9 @@ report, the client's say there is over, and the cancel is refused as the hold li
 approved the work. Work a house rule approved isn't theirs to cancel (rule 8). Work that came in
 because something happened, with no approval at Decide, isn't theirs to cancel either: they refuse
 it at Decide (HQ decision D-114). Nor is work the Warden closed: the first of a cancel and a close
-in the record wins. A fact that this needs and that can't be read is couldn't check, never a refusal
-and never a pass.
+in the record wins. The record reads a cancel of stopped work as ending it (`Place.cancelled`), and
+it's refused here until the last release reads it so too (rule 29). A fact that this needs and that
+can't be read is couldn't check, never a refusal and never a pass.
 """
 
 from dataclasses import dataclass

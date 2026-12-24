@@ -72,21 +72,23 @@ class Place:
     whether it has arrived at Release or a later stage; for held work, whether it has in a round
     after its last held round, so held work hasn't, from the hold until the retry's Release starts
     (D-156). `cancelled` is the client's cancel, when it came before Release started, read from the
-    entries before it, before any stop, before the Warden's close, and before Decide's line named an
-    approval that isn't the client's or can't be read.
+    entries before it, before the Warden's close, and before Decide's line named an approval that
+    isn't the client's or can't be read, whether or not a stop came before it.
     `closed` is the Warden's close, when it came before a cancel that counts, whether or not a stop
     came before it, at any stage (D-150). A cancel added after any of them, or a close added after a
     cancel that counts, lost the race to it, and has no effect, so at most one of the two is set.
 
-    `stopped` is the first stop after the close that counts, or the first stop when no close counts:
-    a close lifts every stop before it, and a stop after it still shows. A stop after a cancel still
-    shows too. A stop after the end shows until the Warden's retry lifts it (D-153): a `Retried`
+    `stopped` is the first stop after the cancel or the close that counts, or the first stop when
+    neither does: each lifts every stop before it, and a stop after it still shows. A stop after the
+    end shows until the Warden's retry lifts it (D-153): a `Retried`
     that names the stop, at its stage, round, and name, and comes after it (`lifting_retries`).
-    Then the stage runs again, and a later stop at the place is a new one.
+    Then Watch and report runs again, or the work goes on there from an earlier stage, which doesn't
+    run again; and a later stop at the place is a new one. `stops_here` counts every stop there,
+    lifted or not.
 
     `closed_again` is the Warden's second close (D-153): the first second close in the record that
-    names the stop showing on ended work (`stop_on_ended_work`) where the work, read from the
-    entries before it, stood, at the close's own stage and round. A second close that names
+    names what `stop_a_second_close_names` gives where the work, read from the entries before it,
+    stood, at the close's own stage and round. A second close that names
     another stop has no effect. It ends the work where it
     stands, so no stop shows after it, and a retry after it lifts nothing and restarts nothing.
     `closed` stays the first close, and `cancelled` the cancel, for their readers;
@@ -97,9 +99,9 @@ class Place:
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
     stands, that no `Retried` there names: at a stage in `entries.STUCK_AT`, Make (D-165), Release
-    (D-127), or Watch and report (D-158). Once
-    the Warden retries, the work isn't stuck, until a later `Stuck` in the round. Any other
-    `Retried` after a stop has no effect, and none keeps the Warden's close from counting.
+    (D-127), or Watch and report (D-158). Once the Warden retries, the work isn't stuck, until a
+    later `Stuck` in the round. Any other `Retried` after a stop has no effect, unless the client's
+    cancel came between them, and none keeps the Warden's close from counting.
 
     `held` is the entry that says the change is held, rolled back or with nothing rolled back, at
     the stage and round where the work stands: at Watch and report, in this round (rule 36, D-154).
@@ -111,7 +113,8 @@ class Place:
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146, D-165). A
     retry counts when a `Stuck`, a `Replied`, or, at Propose, a `DraftTried` here of its name comes
     before it in the record (a reply at Watch and report is the failed health read's, D-157 A), and
-    it comes before any stop and before `closed`; a retry that lifts a stop here counts too, when it
+    it comes before `closed`, and before any stop or after a cancel and before any stop since; a
+    retry that lifts a stop here counts too, when it
     comes before `closed_again` (D-153). A retry that doesn't count restarts nothing, and SDS's own
     tries never do. `where_it_stands` always sets it; None is for a place built some other way.
 
@@ -137,6 +140,7 @@ class Place:
     came_to_the_warden: CameToTheWarden | None = None
     proposed: Proposed | None = None
     stopped: Stopped | None = None
+    stops_here: int = 0
     stuck: Stuck | None = None
     held: Held | None = None
     lifted: Lifted | None = None
@@ -222,14 +226,18 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         stage=stage,
         round=round,
         arrived_at=arrival.at,
-        limit_counts_from=_limit_counts_from(entries, arrival, closed, lifts),
+        limit_counts_from=_limit_counts_from(entries, arrival, ended, lifts),
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
         replied=_last(entries, Replied, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
-        stopped=None if again is not None else _stop_that_shows(entries, closed, lifts),
-        stuck=_stuck(entries, stage, round),
+        stopped=None if again is not None else _stop_that_shows(entries, ended, lifts),
+        stops_here=sum(
+            isinstance(entry, Stopped) and (entry.stage, entry.round) == (stage, round)
+            for entry in entries
+        ),
+        stuck=_stuck(entries, ended, stage, round),
         held=_here(entries, Held, stage, round),
         lifted=_here(entries, Lifted, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
@@ -250,13 +258,35 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
 
 
 def stop_on_ended_work(place: Place) -> Stopped | None:
-    """The stop that shows on work closed or cancelled, at Watch and report, at the round where the
-    work stands: the Warden's retry lifts it, and the Warden's second close ends the work there
-    (D-153). A stop shows on ended work only when it came after the end (`Place.stopped`)."""
+    """The stop that shows on work closed or cancelled, at Make or later, at the stage and round
+    where the work stands: the Warden's retry lifts it, and the Warden's second close ends the work
+    there (D-153). A stop shows on ended work only when it came after the end (`Place.stopped`)."""
     stopped = place.stopped
-    if stopped is None or place.ended is None or place.stage is not Stage.WATCH_AND_REPORT:
+    if stopped is None or place.ended is None or place.stage not in FROM_MAKE:
         return None
     return stopped if (stopped.stage, stopped.round) == (place.stage, place.round) else None
+
+
+def stop_the_warden_may_act_on(place: Place) -> Stopped | None:
+    """`stop_on_ended_work`, at Watch and report alone. The last release can't read a retry or a
+    second close that names a stop at an earlier stage, so the Warden's acts add neither until it
+    does (rule 29)."""
+    return stop_on_ended_work(place) if place.stage is Stage.WATCH_AND_REPORT else None
+
+
+def stop_a_second_close_names(place: Place) -> int | None:
+    """The number a second close that counts here names, or None when none counts (D-153): the stop
+    on ended work (`stop_on_ended_work`); or, at Watch and report, where ended work may wait past
+    its time limit with no stop, the next stop's, which no stop there has. So one that comes after a
+    retry lifted the stop it names has no effect, and one that a stop of its number came in before
+    ends that stop."""
+    stop = stop_on_ended_work(place)
+    if stop is not None:
+        return stop.number
+    waits = place.stage is Stage.WATCH_AND_REPORT and place.ended is not None
+    if not waits or place.stopped is not None or place.finished:
+        return None
+    return place.stops_here + 1
 
 
 def first_entry(work: str, entries: Sequence[Entry]) -> Requested | Happened | None:
@@ -349,34 +379,29 @@ def _release_started(entries: Sequence[Entry]) -> bool:
 def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     """The first cancel or close in the record that counts.
 
-    A close counts whether or not a stop came before it: the Warden may close stopped work at any
-    stage (D-150). The second close is never the first (D-153). A cancel
-    counts if it came before any stop, and nothing that ends the client's say came before it: the
+    Each counts whether or not a stop came before it: the Warden may close stopped work at any stage
+    (D-150), and the client may cancel it. The second close is never the first (D-153). A cancel
+    counts if nothing that ends the client's say came before it: the
     start of Release (`_release_started`, read from the entries before the cancel), or Decide's line
     naming an approval that isn't the client's, or whose approval can't be read (rule 8). A cancel
     that doesn't count has no effect. A later one counts only when Release hadn't started in the
     entries before it, which for held work is from the hold until the retry's Release starts
     (D-156); nothing else that came before it goes away.
     """
-    before_stop = entries[: _first_stop(entries)]
     for number, entry in enumerate(entries):
         if isinstance(entry, Closed) and not entry.second:
             return entry
-        if (
-            isinstance(entry, Cancelled)
-            and number < len(before_stop)
-            and _cancel_counts(entries[:number])
-        ):
+        if isinstance(entry, Cancelled) and _cancel_counts(entries[:number]):
             return entry
     return None
 
 
 def _stop_that_shows(
-    entries: Sequence[Entry], closed: Closed | None, lifts: Sequence[Retried]
+    entries: Sequence[Entry], ended: Cancelled | Closed | None, lifts: Sequence[Retried]
 ) -> Stopped | None:
-    """The first stop after the close that counts, or the first stop when no close counts, that no
-    retry lifts."""
-    after = 0 if closed is None else _position(entries, closed) + 1
+    """The first stop after the cancel or the close that counts, or the first stop when neither
+    does, that no retry lifts."""
+    after = 0 if ended is None else _position(entries, ended) + 1
     lifted = {_what_it_names(retry) for retry in lifts}
     return next(
         (
@@ -396,19 +421,18 @@ def lifting_retries(entries: Sequence[Entry]) -> tuple[Retried, ...]:
 
 
 def _closed_again(entries: Sequence[Entry], ended: Cancelled | Closed | None) -> Closed | None:
-    """The first second close that names the stop on ended work where the work, read from the
-    entries before it, stood, at that place (D-153)."""
+    """The first second close that names what `stop_a_second_close_names` gives where the work, read
+    from the entries before it, stood, at that place (D-153)."""
     if ended is None:
         return None
     for number, entry in enumerate(entries):
         if not (isinstance(entry, Closed) and entry.second):
             continue
         before = where_it_stands(ended.work, entries[:number])
-        stop = None if before is None else stop_on_ended_work(before)
-        if stop is not None and (entry.stage, entry.round, entry.ends_stop) == (
-            stop.stage,
-            stop.round,
-            stop.number,
+        if before is not None and (entry.stage, entry.round, entry.ends_stop) == (
+            before.stage,
+            before.round,
+            stop_a_second_close_names(before),
         ):
             return entry
     return None
@@ -448,6 +472,20 @@ def _first_stop(entries: Sequence[Entry]) -> int | None:
     )
 
 
+def _while_not_stopped(
+    entries: Sequence[Entry], ended: Cancelled | Closed | None
+) -> Sequence[Entry]:
+    """The entries before any stop, and, when a cancel lifted one, those after the cancel and before
+    any stop since: held work the client cancelled still rolls back (`Place.rolling_back`), so the
+    Warden still retries it. After a
+    close, only a retry that lifts a stop counts."""
+    first = _first_stop(entries)
+    if first is None or not isinstance(ended, Cancelled) or _position(entries, ended) < first:
+        return entries[:first]
+    after = entries[_position(entries, ended) :]
+    return (*entries[:first], *after[: _first_stop(after)])
+
+
 def _cancel_counts(before: Sequence[Entry]) -> bool:
     return not _release_started(before) and not _approved_by_another(before)
 
@@ -481,12 +519,13 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
     )
 
 
-def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
-    """The last `Stuck` here, at any stage in `STUCK_AT`, whose call name no `Retried` here, before
-    any stop, names."""
-    retried = {
-        entry.call_name for entry in retried_here(entries[: _first_stop(entries)], stage, round)
-    }
+def _stuck(
+    entries: Sequence[Entry], ended: Cancelled | Closed | None, stage: Stage, round: int
+) -> Stuck | None:
+    """The last `Stuck` here, at any stage in `STUCK_AT`, whose call name no `Retried` here that
+    came while the work wasn't stopped names."""
+    counted = _while_not_stopped(entries, ended)
+    retried = {entry.call_name for entry in retried_here(counted, stage, round)}
     return next(
         (
             entry
@@ -500,14 +539,17 @@ def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
 
 
 def _limit_counts_from(
-    entries: Sequence[Entry], arrival: Moved, closed: Closed | None, lifts: Sequence[Retried]
+    entries: Sequence[Entry],
+    arrival: Moved,
+    ended: Cancelled | Closed | None,
+    lifts: Sequence[Retried],
 ) -> datetime:
     """The later of the arrival and the last retry here that counts. Positions in the record, not
-    times, say what comes before what: a retry counts before any stop and before the close, or
-    when it lifts a stop, which comes after the end (D-153)."""
-    counted = entries[: _first_stop(entries)]
-    if closed is not None:
-        counted = counted[: _position(entries, closed)]
+    times, say what comes before what: a retry counts while the work isn't stopped and before the
+    close, or when it lifts a stop, which comes after the end (D-153)."""
+    counted = _while_not_stopped(entries, ended)
+    if isinstance(ended, Closed):
+        counted = counted[: _position(entries, ended)]
     # At Watch and report a retry of a stuck entry (D-158) and one that lifts a stop (D-153) can
     # both be here, so the last of them is found by its position in the record.
     retries = [

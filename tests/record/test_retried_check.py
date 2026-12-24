@@ -153,7 +153,7 @@ def test_a_retry_at_watch_and_report_naming_a_reply_in_another_round_is_refused(
         (Stage.WATCH_AND_REPORT, "", True),
         (Stage.WATCH_AND_REPORT, "2", True),
         (Stage.WATCH_AND_REPORT, "the health read", False),
-        (Stage.RELEASE, "", False),
+        (Stage.RELEASE, "", True),
         (Stage.RELEASE, "2", False),
     ],
 )

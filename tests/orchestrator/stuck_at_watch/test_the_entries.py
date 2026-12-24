@@ -1,7 +1,7 @@
 """The stuck entry at Watch and report, and what the Warden's retry there names: a stop when its
-call name is a stop's name (D-153), and a stuck entry otherwise (D-158). At Release a retry never
-names a stop. So that one name never means both, a stuck entry at Watch and report never takes a
-stop's name."""
+call name is a stop's name (D-153), and a stuck entry otherwise (D-158). At Release a retry names
+no stop by a number. So that one name never means both, a stuck entry at Watch and report never
+takes a stop's name."""
 
 import pytest
 
@@ -37,7 +37,7 @@ def test_a_retry_at_watch_and_report_with_a_stops_name_names_a_stop(flow, name):
 
 
 @pytest.mark.parametrize("name", ["2", "11", "revert"])
-def test_a_retry_at_release_never_names_a_stop(flow, name):
+def test_a_retry_at_release_names_no_stop_by_a_number(flow, name):
     assert not retried_entry(flow, name, stage=Stage.RELEASE).names_a_stop
 
 
