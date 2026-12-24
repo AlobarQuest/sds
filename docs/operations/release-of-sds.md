@@ -228,16 +228,33 @@ Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
 
-   Then look for rotations that haven't finished. Each is a work of `the client's instance of SDS` on the Warden's view
-   in Change Manager, `/warden`, or of `your instance of SDS` on the client's list. The list has pages, newest
-   work first: look through each one, by `Older works`, and open each such work. Its first entry, under
-   `What happened`, names its `secret`, and `Where it stands` gives its state:
+   Then look for rotations that haven't finished. This only reads the record, and gives every one, also while Change
+   Manager's pages can't be read. `<record>` is as in [the record's step](#2-the-record):
 
-   - It has finished once `finished` is `true`.
-   - `closed` alone doesn't mean that. A rotation closed at Make or later still acts, until its deletes are done and
-     `finished` is `true`.
-   - One closed before Make, or closed a second time after it stopped, has ended too, though `finished` stays `false`.
-   - A work listed as one that couldn't be read may be a rotation. Count it as one that hasn't finished.
+   ```sh
+   docker exec -i <record> sh -c 'psql -U "$POSTGRES_USER" -d sds_record -v ON_ERROR_STOP=1' <<'SQL'
+   SELECT first.work, first.body->>'secret' AS secret, place.stage AS stands_at,
+          (SELECT string_agg(closed.stage, ', ' ORDER BY closed.number) FROM record.entries closed
+            WHERE closed.work = first.work AND closed.kind = 'Closed') AS closed_at
+     FROM record.entries first LEFT JOIN LATERAL (
+       SELECT stage, round FROM record.entries moved
+        WHERE moved.work = first.work AND moved.kind = 'Moved' ORDER BY number DESC LIMIT 1
+     ) place ON true
+    WHERE first.kind = 'SecretToRotate' AND NOT EXISTS (
+      SELECT FROM record.entries line
+       WHERE line.work = first.work AND line.kind = 'StageLine' AND line.stage = 'Watch and report'
+         AND line.stage = place.stage AND line.round = place.round
+         AND line.body->>'outcome' IN ('done', 'nothing was needed'))
+    ORDER BY first.at, first.work;
+   SQL
+   ```
+
+   - Each row is a rotation that hasn't finished, with the secret it rotates. No row means that every one has.
+   - A row with `closed_at` alone doesn't mean it ended. A rotation closed at Make or later still acts, until its
+     deletes are done and it's no longer listed.
+   - One closed before Make, at Intake, Propose, or Decide, has ended too, and so has one closed a second time, which
+     has two stages in `closed_at`.
+   - An error means that you couldn't check. Don't go back until it gives an answer.
 
    Don't go back while either of these is so:
 
