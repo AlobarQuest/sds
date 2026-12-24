@@ -12,7 +12,7 @@
 #   is dropped, so a launch or a member's app reaches public addresses alone. An app still reaches
 #   its own subnet, where its database and the proxy are: with `br_netfilter` on, traffic between two
 #   containers on one network passes here too. Each rule for the apps holds that exception itself, so
-#   no rule's place among the others matters, and an exception never lets through what another drops.
+#   no rule's place in the chain matters, and an exception never lets through what another drops.
 #
 # They're in PREROUTING of the `mangle` table, which is read before Docker rewrites a published
 # port's address in `nat`, so they cover the server's own ports and its published ones alike. INPUT
@@ -21,8 +21,10 @@
 #
 # It looks first and changes nothing when the rules are in place. Otherwise it puts each missing rule
 # first, then takes out each older rule of SDS's own, in INPUT or for another range, known by its
-# comment, and looks again. `--check` only looks. The rules aren't kept across a reboot, so the kit's
-# boot service, `sds-firewall.service`, runs this at each one.
+# comment, and looks again. A rule that iptables refuses stops it there. The link-local rule goes in
+# last: the landlord's probe often tries a link-local address, and must not find it refused while
+# another rule has still to go in. `--check` only looks. The rules aren't kept across a reboot, so
+# the kit's boot service, `sds-firewall.service`, runs this at each one.
 #
 # It prints one JSON object. Exit 0 is passed (the rules are in place, and no older one), 1 failed,
 # and 3 couldn't check, as `make check` gives them.
@@ -89,10 +91,12 @@ fi
 
 # Each rule is a match and this ending, as `iptables -S` prints them; no word holds a space.
 ending="-m conntrack --ctstate NEW -m comment --comment $COMMENT -j DROP"
-matches=("-s $reserved -m addrtype --dst-type LOCAL" "-s $reserved -d $link_local")
+# The script puts them in in this order.
+matches=("-s $reserved -m addrtype --dst-type LOCAL")
 for each in "$@"; do
   matches+=("-s $launches -d $each" "-s $apps -d $each -m iprange ! --dst-range $apps_own")
 done
+matches+=("-s $reserved -d $link_local")
 
 is_in_place() { # <rule>
   local words

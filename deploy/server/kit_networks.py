@@ -117,7 +117,8 @@ def _go_on(result: Result) -> None:
 def boot_service(ranges: Sequence[str]) -> str:
     """The firewall's boot service, which puts the rules in place at every boot (D-161, D-164).
     Tried again until it works. Docker starts all the same: other work on the server runs on it, and
-    the landlord's probe refuses every launch while a rule isn't in place."""
+    the landlord's probe refuses every launch until the script has put in the rule the probe tries,
+    which for a link-local address is the last."""
     return f"""{FIRST_SECTION}
 Description=Refuse client networks the addresses that SDS's firewall rules name
 Wants=network-pre.target

@@ -32,13 +32,16 @@ EARLIER = [
     *OF_LAUNCHES,
     f"-A PREROUTING -s {LAUNCHES} -d {METADATA} {NEW} -j DROP",
 ]
+IN_MANGLE = ("mangle", "PREROUTING")
+# An address in each range a launch is refused.
+REFUSED_ADDRESSES = [str(each[5]) for each in NOT_PUBLIC]
 APP, LAUNCH, INSTANCE, LANDLORDS = "10.240.250.5", "10.240.3.2", "10.240.251.5", "10.240.249.5"
 OLDER = f"-A INPUT -s {RANGE} -m addrtype --dst-type LOCAL {NEW} -j REJECT"
 SOMEBODY_ELSES = "-A PREROUTING -s 172.16.0.0/12 -j ACCEPT"
 
 FAKE_IPTABLES = (
     f"""#!{sys.executable} -I
-import os, pathlib, sys
+import json, os, pathlib, sys
 """
     + r"""
 folder = pathlib.Path(os.environ["FAKE"])
@@ -60,11 +63,16 @@ if what == "-S":
     print("\n".join([f"-P {chain} ACCEPT", *rules]))
 elif what == "-C":
     sys.exit(0 if line in rules else 1)
+elif what == "-I" and os.environ.get("REFUSES") == line:
+    sys.exit(4)
 elif what == "-I" and not os.environ.get("DOES_NOTHING"):
     rules.insert(int(rule[0]) - 1, line)
 elif what == "-D":
     rules.remove(line)
 kept.write_text("".join(f"{each}\n" for each in rules))
+if what in ("-I", "-D"):
+    with (folder / "history").open("a") as history:
+        history.write(json.dumps([table, chain, rules]) + "\n")
 """
 )
 
@@ -101,6 +109,19 @@ class Fakes:
     def changes(self) -> list[str]:
         calls = (self.folder / "calls").read_text().splitlines()
         return [each for each in calls if " -I " in each or " -D " in each]
+
+    def last_call(self) -> str:
+        return (self.folder / "calls").read_text().splitlines()[-1]
+
+    def history(self) -> list[list[str]]:
+        """What `mangle.PREROUTING` held after each change to it, in order."""
+        changes = map(json.loads, (self.folder / "history").read_text().splitlines())
+        return [rules for table, chain, rules in changes if (table, chain) == IN_MANGLE]
+
+
+def insert_of(rule: str) -> str:
+    """The call that puts `rule` in."""
+    return rule.replace("-A PREROUTING ", "-w -t mangle -I PREROUTING 1 ")
 
 
 def drops(rules, source, target):
@@ -231,6 +252,44 @@ def test_an_earlier_kits_rules_are_replaced_with_no_gap(fakes):
     kinds = [each.split()[3] for each in fakes.changes()]
     assert kinds == ["-I"] * (1 + len(OF_APPS)) + ["-D"]
     assert f"-s {LAUNCHES} -d {METADATA} " in fakes.changes()[-1]
+
+
+def test_the_link_local_rule_is_the_last_one_put_in(fakes):
+    assert fakes.run(*GIVEN).code == 0
+    assert fakes.changes()[-1] == insert_of(NOT_LINK_LOCAL)
+    assert len(fakes.changes()) == len(RULES)
+
+
+@pytest.mark.parametrize("refused", RULES)
+def test_a_rule_that_cant_be_put_in_stops_the_script_before_a_later_one(fakes, refused):
+    ran = fakes.run(*GIVEN, REFUSES=refused)
+    assert (ran.code, ran.line["reason"]) == (1, "iptables refused a rule")
+    assert fakes.last_call() == insert_of(refused)
+    assert NOT_LINK_LOCAL not in fakes.rules("mangle.PREROUTING")
+    # A later run goes on from there, and the link-local rule is still the last.
+    assert fakes.run(*GIVEN).code == 0
+    assert fakes.changes()[-1] == insert_of(NOT_LINK_LOCAL)
+
+
+def test_an_upgrade_refuses_all_it_did_before_at_every_step(fakes):
+    fakes.holds("mangle.PREROUTING", *EARLIER)
+    assert fakes.run(*GIVEN).code == 0
+    steps = fakes.history()
+    assert len(steps) == len(fakes.changes())
+    for held in steps:
+        assert SERVERS_OWN in held
+        assert all(drops(held, LAUNCH, each) for each in REFUSED_ADDRESSES)
+        # The new link-local rule never stands before the rest of the set does.
+        assert NOT_LINK_LOCAL not in held or set(RULES) <= set(held)
+
+
+@pytest.mark.parametrize("refused", [*OF_APPS, NOT_LINK_LOCAL])
+def test_an_upgrade_that_stops_keeps_every_earlier_rule_and_is_failed(fakes, refused):
+    fakes.holds("mangle.PREROUTING", *EARLIER)
+    assert fakes.run(*GIVEN, REFUSES=refused).code == 1
+    held = fakes.rules("mangle.PREROUTING")
+    assert set(EARLIER) <= set(held) and NOT_LINK_LOCAL not in held
+    assert fakes.run("--check", *GIVEN).line["reason"] == "a rule isn't in place"
 
 
 def test_an_apps_rule_with_no_exception_or_another_is_replaced(fakes):

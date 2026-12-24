@@ -491,7 +491,7 @@ own address. Each refuses new connections:
 
 So a launch and a member's app reach public addresses alone, and an app also reaches its own network, where
 its database and the proxy are. A container still reaches the proxy at the proxy's address on its own network.
-Each rule for the apps holds that exception itself, so the rules' order doesn't matter. The instance and the
+Each rule for the apps holds that exception itself, so their order in the chain doesn't matter. The instance and the
 landlord's network aren't held to public addresses. An app that needs a service at any other private address,
 such as a database on the provider's private network, can't use it.
 
@@ -516,6 +516,16 @@ docker run --rm --network bridge <probe image> python3 -c "import socket; socket
 
 It prints nothing when the target answers. The provider's metadata service, `169.254.169.254` port 80,
 often does. The kit refuses one of the server's own addresses, which shows nothing of the rules on private addresses. A server where no private address answers can't start a launch.
+
+What a passing probe shows depends on `private_address`:
+
+- **A link-local one:** the firewall's script put in every other rule first, since the link-local rule goes in
+  last and a rule that can't be put in stops the script. It doesn't show that each rule is still there: one taken
+  out later by hand is found by `firewall.sh --check`, which `verify.py --firewall` runs, not by this probe.
+- **A private or shared one:** the launches' rule for that one range is there. It shows nothing of the others.
+- **Either, while a server that already had rules is brought to newer ones:** the earlier rules stand until every
+  new one is in, so the probe passes throughout, even when the script stops partway. The kit's `firewall` step
+  and `verify.py --firewall` say whether the new set is whole.
 
 **Names served on this server.** The firewall refuses a client's container that calls a public name
 which resolves to this server. So the instance and Change Manager have a host entry for each such name

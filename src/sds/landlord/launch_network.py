@@ -11,10 +11,12 @@ when the same probe, run on Docker's own network outside the range (`CONTROL_NET
 all three: otherwise nothing answers there at all, and a refusal proves nothing. So the rules are
 in place only when the probe from the new network is refused by every target and the control
 connects to every one. Anything else couldn't check: the network is removed and the start answers
-couldn't check, with the reason logged. A network is never used unprobed.
+couldn't check, with the reason logged. A network is never used unprobed. A private address in one
+range shows that range's rule alone; a link-local one shows that the firewall's script got through
+every rule, since it puts that rule in last (`deploy/server/firewall.sh`).
 
 `probe_on_schedule` does the same on a network of its own, every `PROBE_EVERY_S` seconds, so a rule
-that goes missing shows before a launch needs it. `readiness` is what the last probe found, a
+the probe tries that goes missing shows before a launch needs it. `readiness` is what the last probe found, a
 start's or the schedule's, and its age; one older than `STALE_AFTER` couldn't check.
 """
 
