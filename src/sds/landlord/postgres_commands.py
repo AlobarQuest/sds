@@ -37,6 +37,20 @@ CUT_OFF: Final = (
     "exec 4>&1; code=$({{ {{ {command}; echo $? >&3; }} | head -c {most} >&4; }} 3>&1) || exit 1; "
     "exit ${{code:-1}}"
 )
+# As `LIST_THE_TABLES`, for a database that isn't a record: each table's rows, and never a newest
+# row's key, which can be content. One with no table lists none, and isn't an error.
+COUNT_THE_TABLES: Final = """
+SELECT coalesce(string_agg(format(
+    'SELECT %L AS name, (SELECT count(*) FROM %s) AS rows', name, name), ' UNION ALL '),
+    'SELECT NULL::text AS name, 0 AS rows WHERE false') AS each_table
+FROM (
+  SELECT format('%I.%I', n.nspname, c.relname) AS name
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'p') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+) tables \\gset
+SELECT coalesce(json_object_agg(name, json_build_object('rows', rows, 'newest', NULL)
+    ORDER BY name), '{}') FROM (:each_table) counted;
+"""
 # One query for each table outside Postgres's own schemas, whatever the migrations made: its name,
 # its rows, and, when it has a time `at` and a primary key, its newest row's key and time.
 LIST_THE_TABLES: Final = """
@@ -134,6 +148,25 @@ def record_dump_command(database: str, seconds: int, most_bytes: int) -> tuple[s
     script = SAME_MOMENT + LIST_THE_TABLES + DESCRIBE + dump
     whole = _in_shell('export DATABASE="$1"; ' + PSQL, seconds, database, script)
     return _cut_off(whole, most_bytes)
+
+
+def counted_dump_command(seconds: int, most_bytes: int) -> tuple[str, ...]:
+    """A line of JSON that says how many rows each table of the container's default database holds,
+    then that database's dump, of the same moment, the two cut off together one byte past
+    `most_bytes`."""
+    script = SAME_MOMENT + COUNT_THE_TABLES + DUMP_THAT_MOMENT.format(seconds=int(seconds))
+    return _cut_off(of_the_default(script, seconds), most_bytes)
+
+
+def of_the_default(script: str, seconds: int) -> tuple[str, ...]:
+    """Runs `script` in the container's default database, whose name only the container knows."""
+    text = 'export DATABASE="$POSTGRES_DB"; set -- "$DATABASE" "$1"; ' + PSQL
+    return ("sh", "-c", text.format(seconds=int(seconds)), "sh", script)
+
+
+def rows_command(database: str, seconds: int) -> tuple[str, ...]:
+    """The line of JSON that `counted_dump_command` starts with, alone, of `database`."""
+    return _in_shell(PSQL, seconds, database, COUNT_THE_TABLES)
 
 
 def describe_command(database: str, seconds: int) -> tuple[str, ...]:

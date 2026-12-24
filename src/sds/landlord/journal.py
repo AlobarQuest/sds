@@ -39,6 +39,10 @@ the fetch, the build, or the container's create, has no record, so asking again 
 again. Each is kept, as
 a restart's is. It holds no setting's value and no output of the run.
 
+A takeover's list and its databases' proofs (`take_over`) are in `take-overs/`, named by the client
+and the app's uuid, `<client>.<uuid>`, one file for each app, which the last run that finished a
+list wrote whole. No ask reads it, and no release before the one that added it does.
+
 A record is on disk before it's in place, and in place on disk before its write returns, so a write
 that returned outlives a crash of the server. One that can't be read or written raises
 `JournalError`, which the asks answer as couldn't check.
@@ -63,6 +67,7 @@ CREATED: Final = "created"
 RESTARTS: Final = "restarts"
 BACKUPS: Final = "backups"
 MIGRATIONS: Final = "migrations"
+TAKE_OVERS: Final = "take-overs"
 EXIT_CODE: Final = "exit_code"
 # What a migration's record holds beside its exit code: what the run was asked for.
 MIGRATION_KEYS: Final = frozenset({"app", "resource", "command", "commit"})
@@ -230,6 +235,10 @@ class Journal:
             raise ValueError("a migration's record holds what the run was asked for")
         record = {**asked, EXIT_CODE: exit_code}
         self._write_in(MIGRATIONS, f"{client}.{ask_id}", record, "a migration's record")
+
+    def write_take_over(self, client: str, app: str, record: dict[str, Any]) -> None:
+        """Replaces what's kept of `client`'s takeover of `app`, by its uuid, whole."""
+        self._write_in(TAKE_OVERS, f"{client}.{app}", record, "a takeover's list")
 
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
         folder = self._folder / folder_name

@@ -1,10 +1,11 @@
-"""The manifest beside each backup of a record: what a restore checks itself against.
+"""The manifest beside each backup of a record, and of a database a takeover would take: what a
+restore checks itself against.
 
 It's one JSON object, stored next to the dump, `{"size", "sha256", "tables"}`: the dump's size in
-bytes and SHA-256, and what the record held at the dump's own moment, for each of its tables by
+bytes and SHA-256, and what the database held at the dump's own moment, for each of its tables by
 name, `{"rows", "newest"}`: how many rows, and the newest one's key and time `at`, or null where a
-table has no such row. It holds no entry's content. `postgres_commands` asks the database for the
-tables.
+table has no such row, and for every table of a takeover's. It holds no entry's content.
+`postgres_commands` asks the database for the tables.
 
 It's read back from outside, so it's checked before it's used (rule 30).
 """
@@ -53,11 +54,14 @@ def dump_key_of(key: str) -> str:
     return key
 
 
-def manifest_from(given: bytes) -> Manifest | None:
-    """The manifest `given` holds, or None when it isn't one."""
+def manifest_from(given: bytes, *, counted: bool = False) -> Manifest | None:
+    """The manifest `given` holds, a record's unless it's `counted`, a takeover's; or None when it
+    isn't one."""
     read = object_from(given) or {}
     size, sha256, tables = read.get(SIZE_KEY), read.get(SHA256_KEY), read.get(TABLES)
-    if set(read) != {SIZE_KEY, SHA256_KEY, TABLES} or not are_a_records(tables):
+    if set(read) != {SIZE_KEY, SHA256_KEY, TABLES} or not are_tables(tables):
+        return None
+    if not counted and not are_a_records(tables):
         return None
     if type(size) is not int or not 1 <= size <= MOST_DUMP_BYTES:
         return None
@@ -72,13 +76,20 @@ def tables_from(line: bytes) -> Tables | None:
     return tables if are_a_records(tables) else None
 
 
+def rows_from(line: bytes) -> Tables | None:
+    """The tables that a counted database's line gives, none of them for an empty one, or None when
+    it isn't such a line."""
+    tables = object_from(line)
+    return tables if are_tables(tables) else None
+
+
+def are_tables(tables: object) -> TypeGuard[Tables]:
+    return isinstance(tables, dict) and all(_is_a_table(each) for each in tables.values())
+
+
 def are_a_records(tables: object) -> TypeGuard[Tables]:
     """Whether `tables` says what each of a record's tables holds, its entries' among them."""
-    return (
-        isinstance(tables, dict)
-        and ENTRIES.fullname in tables
-        and all(_is_a_table(each) for each in tables.values())
-    )
+    return are_tables(tables) and ENTRIES.fullname in tables
 
 
 def _is_a_table(given: object) -> bool:
@@ -100,7 +111,7 @@ def differences(backed_up: Tables, restored: Tables) -> tuple[str, ...]:
     for name in sorted({*backed_up, *restored}):
         before, after = backed_up.get(name), restored.get(name)
         if before is None or after is None:
-            found.append(f"{name} is in {'the restored record' if after else 'the backup'} alone")
+            found.append(f"{name} is in {'what was restored' if after else 'the backup'} alone")
         elif before[ROWS] != after[ROWS]:
             found.append(f"{name} has {after[ROWS]} rows, not {before[ROWS]}")
         elif before[NEWEST] != after[NEWEST]:

@@ -27,7 +27,7 @@ from typing import Final
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.client_list import KEPT, LOCK
 from sds.landlord.credential_times import times_beside
-from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS
+from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS, TAKE_OVERS
 from sds.landlord.launches import is_a_launch_name
 from sds.landlord.logs import log
 from sds.landlord.release_note import RELEASE_NOTE
@@ -35,8 +35,10 @@ from sds.landlord.release_note import RELEASE_NOTE
 # The landlord's note of its last good copy, in its state folder.
 COPIED: Final = "state-copied.json"
 RECORD: Final = ".json"
-# The journals whose records are each named by a client and an ask id.
-BY_ASK: Final = (RESTARTS, BACKUPS, MIGRATIONS)
+# The journals whose records are each named by a client and an ask id, or an app's uuid.
+BY_CLIENT: Final = (RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS)
+# What `take_over` holds while it runs.
+TAKE_OVER_LOCK: Final = "take-over.lock"
 _OPEN_FLAGS: Final = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 
 
@@ -88,7 +90,8 @@ class StateFiles:
     def _walked(
         self, folder: Path, never: "_Never", left_out: list[str]
     ) -> Iterator[tuple[Path, bytes]]:
-        known = {self.dumps, self.state / LOCK, self.state / COPIED, Path(f"{self.hashes}.lock")}
+        locks = {self.state / LOCK, self.state / TAKE_OVER_LOCK, Path(f"{self.hashes}.lock")}
+        known = {self.dumps, self.state / COPIED, *locks}
 
         def leave_out(path: Path, mark: str = "") -> None:
             if path not in known:
@@ -118,7 +121,7 @@ class StateFiles:
 
     def _journals(self, here: Path, given: Collection[str]) -> set[str]:
         """Those of `given`, names in `here`, that are the journals' folders."""
-        journals = {self.state, *(self.state / each for each in (CREATED, *BY_ASK))}
+        journals = {self.state, *(self.state / each for each in (CREATED, *BY_CLIENT))}
         return {name for name in given if here / name in journals}
 
     def _goes_in(self, path: Path) -> bool:
@@ -134,7 +137,7 @@ class StateFiles:
         if path.parent == self.state / CREATED:
             # An older record is named by its resource alone (`journal`).
             return named or is_a_name(path.stem)
-        return named and path.parent in {self.state / each for each in BY_ASK}
+        return named and path.parent in {self.state / each for each in BY_CLIENT}
 
 
 class _Never:
