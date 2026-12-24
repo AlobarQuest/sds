@@ -67,8 +67,10 @@ the old one, restart the record's database once the rotation has finished.
 
 **A notice** is raised to the Warden as an alert, and shown to the client in Change Manager, at once and then at
 each `exposure_raised_again_every`, a day at most, until the client marks it rotated there. SDS can't see that it
-was. For the client's own secret, the settings can leave the Warden out; for the other three they can't. For those,
-the Warden rotates it as below, and then tells the client to mark it.
+was. Each telling is an alert of its own in alert-hub, so the Warden hears of each one, and closes each one there: SDS
+resolves none of them, also once the secret is marked. For the client's own secret, the settings can leave the
+Warden out; for the other three they can't. For those, the Warden rotates it as below, and then tells the client to
+mark it.
 
 ## Rotating the ones only the Warden can
 

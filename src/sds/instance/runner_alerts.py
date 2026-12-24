@@ -3,7 +3,8 @@
 
 A title never names a work, a member, or an error; the message does, and an error only by its type,
 since its text can hold a secret (Code Brain 5). Each alert's key is `alert_keys`'s, the same for
-the same condition, so alert-hub counts one sent again as a repeat (rule 21).
+the same condition, so alert-hub counts one sent again as a repeat (rule 21). Each telling of an
+exposed credential is an alert of its own.
 """
 
 from enum import Enum
@@ -13,7 +14,7 @@ import structlog
 
 from sds.identity_and_secrets.inventory import WARDENS_SECRETS
 from sds.instance.alarm import SendsAlerts
-from sds.instance.alert_keys import exposure_key, path_key
+from sds.instance.alert_keys import path_key, telling_key
 from sds.intake.answers import Taken
 from sds.intake.exposure_lane import ExposureReport
 from sds.modules.alert_hub.alert import FIRING, RESOLVED, Alert
@@ -103,8 +104,10 @@ def path_check(instance: str) -> Alert:
 
 
 def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -> bool:
-    """Raise a telling of an exposed credential to the Warden, keyed by its notice, naming the
-    secret by the store's name, and say whether it was sent."""
+    """Raise a telling of an exposed credential to the Warden, keyed by its notice and its number,
+    naming the secret by the store's name, and say whether it was sent."""
+    if report.number is None:
+        raise ValueError("a notice that couldn't check is no telling")
     whose = "of the client" if report.member is None else f"of the client's member {report.member}"
     cant = "SDS can't rotate it"
     if report.secret in WARDENS_SECRETS:
@@ -113,7 +116,7 @@ def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -
         f"The credential {report.secret}, {whose}, is exposed, and {cant}."
         f" Raised {report.number} times until the client marks it rotated in Change Manager."
     )
-    key = exposure_key(instance, report.work)
+    key = telling_key(instance, report.work, report.number)
     sent = send_alert(sender, key, RunnerAlert.EXPOSED_CREDENTIAL, message)
     if sent:
         LOG.info("an alert was sent", key=key)

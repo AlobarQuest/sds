@@ -213,10 +213,26 @@ migrated,** since the last release runs on it, and so does the landlord, since i
 Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
-   If Change Manager's list shows an open rotation of `record_password`, or more than one open rotation of any one
-   secret, don't go back until each has finished: clear the stop, let them end, and set the stop again. The last
-   release can't finish the first, and may not open the record while it's open. It doesn't know that one rotation of
-   a secret waits for another, and would run both at once.
+
+   Then look for rotations that haven't finished. Each is a work of `the client's instance of SDS` on the Warden's view
+   in Change Manager, `/warden`, or of `your instance of SDS` on the client's list, where you open the work. Its first
+   entry, under `What happened`, names its `secret`, and `Where it stands` gives its state:
+
+   - It has finished once `finished` is `true`.
+   - `closed` alone doesn't mean that. A rotation closed at Make or later still acts, until its deletes are done and
+     `finished` is `true`.
+   - One closed before Make, or closed a second time after it stopped, has ended too, though `finished` stays `false`.
+   - A work listed as one that couldn't be read may be a rotation. Count it as one that hasn't finished.
+
+   Don't go back while either of these is so:
+
+   - **A rotation of `record_password` hasn't finished.** The last release can't finish it, and may not open the record
+     until it has.
+   - **Two or more rotations of one secret haven't finished.** The last release doesn't know that one waits for the
+     other, and would run both at once.
+
+   Clear the stop, let them finish, and set the stop again. Clearing the stop doesn't end a rotation that's stuck: see
+   [A rotation that's stuck](exposed-secret.md#a-rotation-thats-stuck).
 2. Remove both containers:
 
    ```sh
