@@ -19,7 +19,7 @@ They never show a wrong list. It ends when both images are the new release. The 
 
 ## Checks
 
-- `make check`: see the counts below.
+- `make check`: `all checks: passed`, with 23,992 tests passed and 0 failed.
 - With 5,000 finished works on real PostgreSQL, the list took 0.08 to 0.13 s, and one work's read about 1 ms. The test
   allows 3 s, limits the entries read, and takes about 2 s with its load.
 - `/code-review` found 3 things. Fixed: a stopped work with a later cancel or close stays among those that wait. The
@@ -39,7 +39,7 @@ They never show a wrong list. It ends when both images are the new release. The 
 - A page can list fewer than 50 works: the record's own backups and marked notices take a place. The last page can
   then list none, and says so.
 - Once marked rotated, an old exposed credential is listed only on the page its age gives.
-- The runner's pass isn't changed here. It's the second piece.
+- The runner's pass is the second piece, and isn't changed here.
 
 ## My calls
 
@@ -51,16 +51,16 @@ They never show a wrong list. It ends when both images are the new release. The 
   can pick too many, never too few.
 - A work of another client, or a name with a secret's shape, makes a read that meets it couldn't check. A page checks
   the works it reads, not the whole record.
-- An unreadable work is listed by name on its page. Its own page, and an answer to it, are a 503.
-- A page number that isn't valid is a 400, and one past the last page a 404.
-- Unmarked exposed credentials are on every page.
+- An unreadable work is listed by name; its own page, or an answer to it, is a 503. A page number that isn't valid is a
+  400, and one past the last page a 404. Unmarked exposed credentials are on every page.
 - One unit test went with the function it tested; the same order is now tested on PostgreSQL.
 - Small edits outside the pages' files (`outside.py`, `wiring.py`, `onboardings.py`, and other areas' tests) join the
   new reads, or replace uses of functions that are gone.
 
 ## Rules followed
 
-- 5, 6, 9, 36: don't apply. Nothing here moves work, releases it, or rolls it back; held work is only listed.
+- 5, 6, 9, 36, 14, 15, 33, 35: nothing here moves, releases, or rolls back work, or changes a lane, an act, the stop,
+  how an instance is made, or what's pinned. Held work is only listed. Every client has the same code and limit.
 - 21: work that waits is on every page of the list, stopped and stuck work included.
 - 30: the token is checked before the query is looked at. Page numbers, names, and each reply are checked first.
 - 11: a read names no one in the record; an answer is still by the person the login names.
@@ -68,9 +68,6 @@ They never show a wrong list. It ends when both images are the new release. The 
 - 19: Change Manager calls the instance, as before. No member's app gains a path.
 - 23: no secret goes in an address, a log line, or a reply. Work names aren't logged.
 - 26: Change Manager may send only the six reads and the answer. Each person's token opens only their own reads.
-- 14: the same code and limit for every client.
-- 15, 33: don't apply. Nothing about creating an instance or what it's pinned to changed.
-- 35: doesn't apply. No lane or act changed, and the stop is read as before.
 
 ## Standards followed
 
