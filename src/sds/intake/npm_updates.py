@@ -99,7 +99,8 @@ class NpmReporter:
     of advisories is, and again before each fact is reported: anything but clear ends the report,
     and admits no further fact (rule 35).
     `looked` holds what the last run looked at whole: each member whose dependencies it read, and
-    the registry answered for (`npm_vulnerabilities`), and None for the npm members' list."""
+    the registry answered for, its newer releases and its known vulnerabilities
+    (`npm_vulnerabilities`), and None for the npm members' list."""
 
     dependencies: NpmDependencies
     registry: ReadsTheRegistry
@@ -158,7 +159,7 @@ class NpmReporter:
             # Not swallowed: couldn't check for the member, naming the error's type.
             return [raised(member, None, "the member's dependencies couldn't be read", error)]
         door = partial(self._to_the_door, members=members)
-        newer = self._newer_releases(member, dependencies, door, now)
+        newer, newer_whole = self._newer_releases(member, dependencies, door, now)
         look = VulnerabilityLook(
             registry=self.registry,
             may_act=self._may_act,
@@ -168,7 +169,7 @@ class NpmReporter:
             now=now,
         )
         found = look.look(dependencies)
-        if found.whole and self._may_act():
+        if newer_whole and found.whole and self._may_act():
             self.looked.add(member)
         # A refused patch and a refused newer release would raise the one alert the runner keeps for
         # a dependency: the patch's says more, and what the client changes is the same.
@@ -209,13 +210,14 @@ class NpmReporter:
         dependencies: MembersDependencies,
         door: Callable[[ReportedFact], IntakeAnswer],
         now: datetime,
-    ) -> list[NpmReport]:
+    ) -> tuple[list[NpmReport], bool]:
         """A report for each direct dependency with a newer release, and for each that couldn't be
-        checked for one."""
+        checked for one; and whether each one asked about was answered for."""
         installed = dependencies.installed
         reports = [
             NpmReport(member, name, couldnt_check(ALIASED)) for name in sorted(installed.aliased)
         ]
+        whole = True
         for name, version in sorted(installed.direct.items()):
             if not self._may_act():
                 break
@@ -231,8 +233,10 @@ class NpmReporter:
                 reports.append(NpmReport(member, name, couldnt_check(NOT_A_VERSION)))
                 continue
             newer = self._newer(member, locked, dependencies.refused.get(name), door, now)
-            reports += [] if newer is None else [newer]
-        return reports
+            if newer is not None:
+                reports.append(newer)
+                whole = whole and newer.answer.taken is not Taken.COULDNT_CHECK
+        return reports, whole
 
     def _newer(
         self,

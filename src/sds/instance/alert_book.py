@@ -8,9 +8,12 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
   the pass itself didn't.
 - **Still open.** A condition raised again after alert-hub took it is sent again only once `every`
   has passed since. Until then `send` gives the answer alert-hub gave.
-- **Closed.** `now_open` says which conditions a part of a pass found open. One that's no longer
-  open is forgotten, so it's sent at once when it opens again. Its alert is still tried until
-  alert-hub takes it.
+- **Closed.** `now_open` says which conditions a part of a pass found open. One that a whole look no
+  longer finds is over: its alert is resolved here, so nothing that raises one has to. It's sent at
+  once when it opens again.
+- **Left open.** An alert that `now_open` is never told of is never resolved here: one for something
+  that happened once, and one whose condition ended in a way that a person has to look at. Its key
+  says so (`sds.instance.alert_keys`), and a person closes it in alert-hub.
 - **Over.** A resolved alert is tried in every pass until alert-hub takes it, and is then forgotten.
   alert-hub ignores one for an alert that isn't open. Firing and resolved alerts on one key reach
   alert-hub in the order they were raised: each waits until it has taken those before it. So a
@@ -21,7 +24,10 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
   alert-hub takes that one, whatever is raised on the key is answered by it.
 - **After a restart** nothing here is known, so each condition that's still open is sent again:
   twice is better than never. An alert raised for something that happened once, and that alert-hub
-  never took, ends with the process, and its log line stays.
+  never took, ends with the process, and its log line stays. So an alert whose condition ended
+  before this process first looked stays open until a person closes it, but for two that are read
+  anew and resolved after each start: a member's app that's up, and an exposed secret whose rotation
+  ended with the new value in use.
 
 The path to alert-hub is checked at the first pass, again at each pass until something is taken, and
 again once nothing has been taken for `check_every`. The check sends `check`: an alert as resolved,
@@ -60,6 +66,7 @@ ALERT_AGAIN_AFTER: Final = WholeNumber(
     default=6 * 60 * 60,
 )
 
+NO_LONGER_FOUND: Final = "SDS looked again, and no longer finds what this alert told of."
 REFUSED_TITLE: Final = "An alert was refused as it was written"
 INSTEAD: Final = (
     "The alert on this key was refused, so this one goes in its place. The log says why."
@@ -122,13 +129,9 @@ class AlertBook:
         over = alert.status == RESOLVED
         with self._lock:
             kept = self._kept.get(alert.key)
-            before = () if kept is None or kept.taken is not None else kept.before
             if kept is not None and kept.alert.status != alert.status:
                 # The condition ended or opened again, so this is another alert, after that one.
-                if kept.taken is None:
-                    # The new one holds the whole order, so each is sent once.
-                    before, kept.before = (*before, kept), ()
-                kept = None
+                kept = self._kept[alert.key] = _after(kept, alert)
             if kept is not None and kept.taken is None and kept.tried is not None:
                 kept.closed = over
                 if not kept.instead:
@@ -139,12 +142,14 @@ class AlertBook:
             if kept is not None and kept.taken is None and kept.instead:
                 kept.closed = over
             else:
+                before = () if kept is None or kept.taken is not None else kept.before
                 kept = self._kept[alert.key] = _Kept(alert, closed=over, before=before)
         return self._try(kept)
 
     def now_open(self, group: Hashable, keys: Collection[str], *, whole: bool) -> None:
         """`keys` are the alerts found open among `group`'s. When the group was looked at `whole`,
-        any other of its alerts is closed; otherwise nothing is known of the others."""
+        any other of its alerts is over, and `end_of_pass` sends its resolved alert, unless one was
+        raised here; otherwise nothing is known of the others."""
         before = self._open.pop(group, frozenset())
         found = frozenset(keys) if whole else before | frozenset(keys)
         if found:
@@ -152,10 +157,9 @@ class AlertBook:
         with self._lock:
             for key in before - found:
                 kept = self._kept.get(key)
-                if kept is not None and kept.taken is not None:
-                    del self._kept[key]
-                elif kept is not None:
-                    kept.closed = True
+                if kept is not None and kept.alert.status != RESOLVED:
+                    over = replace(kept.alert, status=RESOLVED, message=NO_LONGER_FOUND)
+                    self._kept[key] = _after(kept, over)
 
     def owe(self, alert: Alert) -> None:
         """Try `alert`, for something that happened once, in every pass until alert-hub takes
@@ -256,6 +260,17 @@ class AlertBook:
         if not isinstance(answer, NotAnsweredYet):
             self._failed = answer.answer is not Send.SENT
         return answer
+
+
+def _after(kept: _Kept, alert: Alert) -> _Kept:
+    """`alert`, on the key of `kept`, which alert-hub has to take first if it hasn't. The new one
+    holds the whole order, so each is sent once, and waits for the next pass if `kept` was tried in
+    this one."""
+    after = _Kept(alert, closed=alert.status == RESOLVED)
+    if kept.taken is None:
+        after.before, kept.before = (*kept.before, kept), ()
+        after.tried, after.failed, after.unanswered = kept.tried, kept.failed, kept.unanswered
+    return after
 
 
 class SentOrOwed:

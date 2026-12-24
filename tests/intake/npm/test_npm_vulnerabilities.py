@@ -219,3 +219,13 @@ def test_a_look_whose_advisories_couldnt_all_be_read_isnt_whole(reporter, depend
     del registry.vulnerabilities["deep"]
     reporter.report(NOW + EVERY)
     assert reporter.looked == {None, NAMED}
+
+
+def test_a_look_whose_newer_releases_couldnt_all_be_read_isnt_whole(reporter, registry):
+    latest = registry.versions.pop("left-pad")
+    reporter.report(NOW)
+    assert reporter.looked == {None}
+
+    registry.versions["left-pad"] = latest
+    reporter.report(NOW + EVERY)
+    assert reporter.looked == {None, NAMED}

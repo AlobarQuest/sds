@@ -2,12 +2,13 @@
 it says of the path, and what it does with an alert raised once elsewhere, such as a server
 error's."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from sds.checks.result import Answer
-from sds.instance.alert_book import AlertBook, SentOrOwed
+from sds.instance.alert_book import NO_LONGER_FOUND, AlertBook, SentOrOwed
 from sds.instance.off_the_loop import Background, NotAnsweredYet, SenderOffTheLoop
 from sds.instance.runner_alerts import path_check
 from sds.modules.alert_hub.alert import Alert
@@ -92,9 +93,48 @@ def test_a_condition_that_closed_before_its_alert_was_taken_is_still_sent_and_th
     made_up.takes = True
     book.end_of_pass()
     assert made_up.sent.count(ALERT) == 2
+    assert made_up.sent[-1] == OVER
 
     book.send(ALERT)
     assert made_up.sent.count(ALERT) == 3
+
+
+OVER = replace(ALERT, status="resolved", message=NO_LONGER_FOUND)
+
+
+def test_a_condition_a_whole_look_no_longer_finds_is_resolved_once(book, made_up):
+    book.send(ALERT)
+    book.now_open("group", [ALERT.key], whole=True)
+    book.end_of_pass()
+    made_up.sent.clear()
+
+    for _ in range(3):
+        book.now_open("group", [], whole=True)
+        book.end_of_pass()
+
+    assert made_up.sent == [OVER]
+
+
+def test_a_resolve_that_isnt_taken_is_tried_again_before_the_condition_is_told_anew(book, made_up):
+    book.send(ALERT)
+    book.now_open("group", [ALERT.key], whole=True)
+    made_up.takes = False
+    book.now_open("group", [], whole=True)
+    book.end_of_pass()
+    made_up.takes = True
+    made_up.sent.clear()
+
+    book.send(ALERT)
+
+    assert made_up.sent == [OVER, ALERT]
+
+
+def test_an_alert_no_part_of_a_pass_was_said_to_hold_is_never_resolved(book, made_up):
+    book.owe(ALERT)
+    book.end_of_pass()
+    book.now_open("group", [], whole=True)
+    book.end_of_pass()
+    assert OVER not in made_up.sent
 
 
 def test_a_group_not_looked_at_whole_closes_nothing(book, made_up):
@@ -102,6 +142,7 @@ def test_a_group_not_looked_at_whole_closes_nothing(book, made_up):
     book.now_open("group", [ALERT.key], whole=True)
     book.now_open("group", [], whole=False)
     book.send(ALERT)
+    book.end_of_pass()
     assert made_up.sent == [ALERT]
 
 
