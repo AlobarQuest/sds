@@ -85,7 +85,7 @@ another image than the settings pin; it's left as it is`. That's this step's end
 instance's new settings to `/opt/sds/<client>/instance.settings.toml`, which the next step reads. A stop at any
 other step is a fault: read its `reason`.
 
-**Check it.** The digest is the settings file's, and every check of its health but `state_backup` is `passed`:
+**Check it.** The digest is the settings file's, and every check of its health but `state_backup` is `passed`. `credential_ages` can say couldn't check here, for a client whose landlord credential was made before the landlord kept their times; it passes once the kit makes a new one in step 3 ([An exposed secret](exposed-secret.md#a-secret-thats-only-old)):
 
 ```sh
 docker inspect --format '{{.Config.Image}} {{.State.Running}}' <landlord>

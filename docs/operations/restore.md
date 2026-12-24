@@ -4,8 +4,9 @@ First a client's record, and then [the landlord's own state](#restoring-the-land
 
 How to restore a client's record from its backup in R2, and how to prove that a backup restores
 without touching the live record. The command is `src/sds/landlord/restore.py`. A person runs it on the
-server; no instance can ask for it. It hasn't yet run against R2 or on a real server: the tests run it
-against real PostgreSQL, with a fake bucket and no Docker.
+server; no instance can ask for it. It ran against R2 on the shared server on 2026-12-24
+([the results](proofs.md#results-on-the-shared-server)), and the tests run it against real PostgreSQL,
+with a fake bucket and no Docker.
 
 It only ever writes to an empty database, in a container that isn't live. It never drops, empties, or
 makes one. Before writing anything it refuses:
@@ -146,8 +147,9 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
 ## Restoring the landlord's state
 
 How to put back [the landlord's own state](landlord-backups.md#the-landlords-own-state) from its copy in
-R2, after its state volume is lost or damaged. The command is `src/sds/landlord/restore_state.py`. It
-hasn't yet run against R2 or on a real server.
+R2, after its state volume is lost or damaged. The command is `src/sds/landlord/restore_state.py`. It ran
+against R2 on the shared server on 2026-12-24, into a scratch volume
+([the results](proofs.md#results-on-the-shared-server)).
 
 It writes only into an empty folder. It checks the copy's manifest, the copy's size and SHA-256, and each
 file's, before it puts anything in place, and it refuses a path outside the folder. If it stops partway,
