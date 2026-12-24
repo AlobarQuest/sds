@@ -13,6 +13,8 @@ It's written for Coolify 4.7.13. Its first run against a real one, on 2026-12-23
 `52cafa5d`, passed at every step with no change to the kit, and the next run changed nothing. Read each
 line of a first run on another server all the same, and check each part at the source.
 
+To test that the server handles failures, follow [Proving a server handles failures](proofs.md).
+
 **What runs where.** This repository is public, so it names no server. Infra Brain's lesson on what SDS
 runs where lists, for each server, the landlord, and each client's record, instance, and Change
 Manager: its container, its commit, its address if it has one, and where the settings file is. Change
