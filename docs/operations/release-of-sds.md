@@ -261,6 +261,8 @@ Never take a migration back.
      deletes are done and it's no longer listed.
    - One closed before Make, at Intake, Propose, or Decide, has ended too, and so has one closed a second time, which
      has two stages in `closed_at`.
+   - A work of any kind that SDS stopped before Make, and the Warden then closed there, shows as stopped again on the
+     last release, which doesn't count that close. It starts nothing there, and has ended again on this release.
    - An error means that you couldn't check. Don't go back until it gives an answer.
 
    Don't go back while either of these is so:

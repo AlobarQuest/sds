@@ -18,6 +18,7 @@ from sds.orchestrator.entries import (
     CameToTheWarden,
     Cancelled,
     Closed,
+    DraftTried,
     Entry,
     Expired,
     Happened,
@@ -73,10 +74,9 @@ class Place:
     (D-156). `cancelled` is the client's cancel, when it came before Release started, read from the
     entries before it, before any stop, before the Warden's close, and before Decide's line named an
     approval that isn't the client's or can't be read.
-    `closed` is the Warden's close, when it came before a cancel that counts, and before any stop
-    or after a first stop at Make or later (D-150). A cancel added after any of them, or a close
-    added after a cancel that counts or after a stop before Make, lost the race to it, and has no
-    effect, so at most one of the two is set.
+    `closed` is the Warden's close, when it came before a cancel that counts, whether or not a stop
+    came before it, at any stage (D-150). A cancel added after any of them, or a close added after a
+    cancel that counts, lost the race to it, and has no effect, so at most one of the two is set.
 
     `stopped` is the first stop after the close that counts, or the first stop when no close counts:
     a close lifts every stop before it, and a stop after it still shows. A stop after a cancel still
@@ -109,13 +109,11 @@ class Place:
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146, D-165). A
-    retry
-    counts when a `Stuck` or a `Replied` here of its call name comes before it in the record (a
-    reply at Watch and report is the failed health read's, D-157 A), and it comes before any stop
-    and before `closed`; a retry that lifts a stop here counts too, when it comes before
-    `closed_again` (D-153). A retry that doesn't count restarts nothing, and SDS's own tries never
-    do.
-    `where_it_stands` always sets it; None is for a place built some other way.
+    retry counts when a `Stuck`, a `Replied`, or, at Propose, a `DraftTried` here of its name comes
+    before it in the record (a reply at Watch and report is the failed health read's, D-157 A), and
+    it comes before any stop and before `closed`; a retry that lifts a stop here counts too, when it
+    comes before `closed_again` (D-153). A retry that doesn't count restarts nothing, and SDS's own
+    tries never do. `where_it_stands` always sets it; None is for a place built some other way.
 
     `launches_left` are the work's `LaunchLeft` entries, one for each round whose launch Make left
     for the landlord's time limit, in round order, wherever the work stands now (D-165): the one
@@ -351,8 +349,8 @@ def _release_started(entries: Sequence[Entry]) -> bool:
 def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     """The first cancel or close in the record that counts.
 
-    A close counts if it came before any stop, or if the first stop is at Make or later: the Warden
-    may close work stopped there (D-150). The second close is never the first (D-153). A cancel
+    A close counts whether or not a stop came before it: the Warden may close stopped work at any
+    stage (D-150). The second close is never the first (D-153). A cancel
     counts if it came before any stop, and nothing that ends the client's say came before it: the
     start of Release (`_release_started`, read from the entries before the cancel), or Decide's line
     naming an approval that isn't the client's, or whose approval can't be read (rule 8). A cancel
@@ -360,15 +358,9 @@ def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     entries before it, which for held work is from the hold until the retry's Release starts
     (D-156); nothing else that came before it goes away.
     """
-    stop = _first_stop(entries)
-    before_stop = entries[:stop]
-    closes_after_the_stop = stop is not None and entries[stop].stage in FROM_MAKE
+    before_stop = entries[: _first_stop(entries)]
     for number, entry in enumerate(entries):
-        if (
-            isinstance(entry, Closed)
-            and not entry.second
-            and (number < len(before_stop) or closes_after_the_stop)
-        ):
+        if isinstance(entry, Closed) and not entry.second:
             return entry
         if (
             isinstance(entry, Cancelled)
@@ -533,13 +525,12 @@ def _limit_counts_from(
 
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
-    """Whether a `Stuck`, at Make, Release, or Watch and report (D-135, D-158, D-165), or a
-    `Replied` there or at Verify (D-146; at Watch and report, the failed health read's, D-157 A), of
-    the retry's call name, at its stage and round, comes before it."""
+    """Whether a `Stuck`, at Make, Release, or Watch and report (D-135, D-158, D-165), a `Replied`
+    there or at Verify (D-146; at Watch and report, the failed health read's, D-157 A), or a
+    `DraftTried` at Propose, of the retry's name, at its stage and round, comes before it."""
     return any(
-        isinstance(entry, (Stuck, Replied))
-        and (entry.stage, entry.round, entry.call_name)
-        == (retried.stage, retried.round, retried.call_name)
+        isinstance(entry, (Stuck, Replied, DraftTried))
+        and (entry.stage, entry.round, entry.name) == (retried.stage, retried.round, retried.name)
         for entry in entries[: _position(entries, retried)]
     )
 

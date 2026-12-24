@@ -1,6 +1,7 @@
 """Change Manager's pages: the client's works and onboardings, one work's page, the answer to a
-proposal version, the client's acceptance of a round, and an onboarding's page and its answer (HQ
-decisions D-106, D-129, D-132, and D-174; rules 10, 23, 30, and 31).
+proposal version, the client's acceptance of a round, their cancel of a work, and an onboarding's
+page and its answer (HQ decisions D-106, D-109, D-129, D-132, and D-174; rules 8, 10, 23, 30, and
+31).
 
 Each route reads only what it shows or answers: the list a page of the works, and every other route
 the one work, exposed credential, or onboarding it names, and no other.
@@ -29,6 +30,10 @@ the one work, exposed credential, or onboarding it names, and no other.
   work moved on, and nothing is sent. Whether the client may accept is the instance's to judge, so
   the route doesn't hold back on what the read says: a second submit is sent too, and the instance
   answers the same answer stored, adding nothing.
+- `POST /works/{work}/cancel`: cancel the work, with the box that confirms it ticked (`act_forms`),
+  through the answer's checks in the answer's order; then the work is read again, and the cancel is
+  sent. Whether the client may cancel it is the instance's to judge. Stored is a 303 to the work's
+  page. One that couldn't check says so, and that the work's page shows what happened.
 - `GET /onboarding/{member}`: the onboarding proposed for the member, from a read of it
   (`onboarding_pages`, D-174). A member with no onboarding is a 404 page.
 - `POST /onboarding/{member}/answer`: approve or refuse it, with a reason or none, as an answer
@@ -58,9 +63,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from sds.change_manager import act_text
 from sds.change_manager import page_text as text
 from sds.change_manager.acceptance_form import PostedAcceptance, posted_acceptance
-from sds.change_manager.answer_form import Posted, body_under_the_cap, is_a_form, posted_answer
+from sds.change_manager.act_forms import is_confirmed
+from sds.change_manager.answer_form import Posted, posted_answer
 from sds.change_manager.caller import Caller, ReadAnswer
 from sds.change_manager.exposure_pages import MARK_PATH, exposures_list, posted_exposure
 from sds.change_manager.onboarding_pages import (
@@ -79,22 +86,19 @@ from sds.change_manager.pages import (
     work_page,
     works_page,
 )
+from sds.change_manager.posted_form import form_body
 from sds.change_manager.reading import Exposure, UnreadWork, Version, Work
 from sds.change_manager.sessions import Sessions
-from sds.change_manager.sign_in_parts import (
-    HOME_PATH,
-    ONBOARDING_PATH,
-    WORKS_PATH,
-    from_its_own_origin,
-)
+from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, clear_cookie
 from sds.identity_and_secrets.values import SecretValue
-from sds.instance.web.wire import CLIENTS_READS, PAGE, page_number
+from sds.instance.web.wire import CANCEL, CLIENTS_READS, PAGE, page_number
 from sds.intake.answers import IntakeAnswer, Refusal, Taken
 
 WORK_PAGE: Final = f"{WORKS_PATH}/{{work:path}}"
 ANSWER: Final = f"{WORK_PAGE}/versions/{{number}}/answer"
 ACCEPTANCE: Final = f"{WORK_PAGE}/rounds/{{round}}/acceptance"
+CANCEL_THE_WORK: Final = f"{WORK_PAGE}/{CANCEL}"
 ONBOARDING_PAGE: Final = f"{ONBOARDING_PATH}/{{member:path}}"
 ONBOARDING_ANSWER: Final = f"{ONBOARDING_PAGE}/answer"
 # A read's refusals that say the instance has nothing by the name asked for.
@@ -110,6 +114,7 @@ def page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
     routes.add_api_route(WORK_PAGE, pages.one_work, methods=["GET"])
     routes.add_api_route(ANSWER, pages.answer, methods=["POST"])
     routes.add_api_route(ACCEPTANCE, pages.acceptance, methods=["POST"])
+    routes.add_api_route(CANCEL_THE_WORK, pages.cancel, methods=["POST"])
     routes.add_api_route(ONBOARDING_PAGE, pages.one_onboarding, methods=["GET"])
     routes.add_api_route(ONBOARDING_ANSWER, pages.onboarding_answer, methods=["POST"])
     routes.add_api_route(MARK_PATH, pages.mark_rotated, methods=["POST"])
@@ -214,24 +219,26 @@ class _Pages:
             self._accepted, token, session_id, work, posted_round, posted
         )
 
+    async def cancel(self, request: Request) -> Response:
+        given = await self._form_body(request)
+        if isinstance(given, Response):
+            return given
+        token, session_id, body = given
+        if not is_confirmed(body):
+            return message(400, act_text.NOT_CONFIRMED, signed_in=True)
+        work = request.path_params["work"]
+        return await run_in_threadpool(self._cancelled, token, session_id, work)
+
     async def _form_body(
         self, request: Request
     ) -> tuple[SecretValue, str | None, bytes] | Response:
-        """The person's token, the session's id, and the form's body; or, in this order, a 403 from
-        another origin that reads nothing, a 401 signed out, a 400 not a form, or a 413 over the
-        cap."""
-        if not from_its_own_origin(request.headers, self._origin):
-            return message(403, text.ANOTHER_ORIGIN, signed_in=False)
-        session_id = request.cookies.get(SESSION_COOKIE)
-        token = self._sessions.token_of(session_id)
-        if token is None:
-            return _signed_out()
-        if not is_a_form(request.headers):
-            return message(400, text.NOT_A_FORM, signed_in=True)
-        body = await body_under_the_cap(request.stream())
-        if body is None:
-            return message(413, text.TOO_LARGE, signed_in=True)
-        return token, session_id, body
+        return await form_body(
+            request,
+            origin=self._origin,
+            sessions=self._sessions,
+            cookie=SESSION_COOKIE,
+            says=message,
+        )
 
     def _answered(
         self, token: SecretValue, session_id: str | None, work: str, number: str, posted: Posted
@@ -294,28 +301,53 @@ class _Pages:
         )
         return self._sent(given, link_to(work), session_id)
 
+    def _cancelled(self, token: SecretValue, session_id: str | None, work: str) -> Response:
+        """The work read again, and the cancel sent. Whether the client may cancel it is the
+        instance's to judge."""
+        named = self._work_again(token, session_id, work, text.NO_SUCH_WORK, act_text.NOTHING_SENT)
+        if isinstance(named, Response):
+            return named
+        if named.place is None:
+            return message(409, text.MOVED_ON, signed_in=True)
+        given = self._caller.act(token, CANCEL, named)
+        if given.refusal is Refusal.CANT_CANCEL:
+            return message(409, act_text.CANT_ACT[Refusal.CANT_CANCEL], signed_in=True)
+        if given.taken is Taken.COULDNT_CHECK:
+            return message(503, act_text.COULDNT_CHECK, signed_in=True)
+        return self._sent(given, link_to(work), session_id)
+
     def _work_again(
-        self, token: SecretValue, session_id: str | None, work: str, none_such: str
+        self,
+        token: SecretValue,
+        session_id: str | None,
+        work: str,
+        none_such: str,
+        not_sent: str = text.NOT_RECORDED,
     ) -> Work | Response:
         """The work an answer or an acceptance names, read again before anything is sent; or, for a
         name with no work or no page, a 404 saying `none_such`; or `_read_again`'s page."""
         if link_to(work) is None:
             return message(404, none_such, signed_in=True)
-        named = self._read_again(token, session_id, work, none_such)
+        named = self._read_again(token, session_id, work, none_such, not_sent)
         if isinstance(named, Exposure):
             return message(404, none_such, signed_in=True)
         return named
 
     def _read_again(
-        self, token: SecretValue, session_id: str | None, work: str, none_such: str
+        self,
+        token: SecretValue,
+        session_id: str | None,
+        work: str,
+        none_such: str,
+        not_sent: str = text.NOT_RECORDED,
     ) -> Work | Exposure | Response:
         """What the record holds by the name `work`, read again before anything is sent; or a 503
-        saying nothing was recorded, when it couldn't be read; or the refusal's page."""
+        saying `not_sent`, when it couldn't be read; or the refusal's page."""
         read = self._caller.read_work(CLIENTS_READS, token, work)
         if read.given is None:
-            return self._not_read(read, text.NOT_RECORDED, session_id, none_such)
+            return self._not_read(read, not_sent, session_id, none_such)
         if isinstance(read.given, UnreadWork):
-            return message(503, text.NOT_RECORDED, signed_in=True)
+            return message(503, not_sent, signed_in=True)
         return read.given
 
     def _sent(self, given: IntakeAnswer, back: str | None, session_id: str | None) -> Response:

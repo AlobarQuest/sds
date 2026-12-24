@@ -29,6 +29,7 @@ from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.decide.answering import CantAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web import wire
+from sds.instance.web.may_do import the_client_may
 from sds.instance.web.record_reply import work_reply
 from sds.intake.answers import Refusal, Taken
 from sds.intake.something_happened import FACTS_WORK
@@ -296,6 +297,7 @@ def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order
         wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
         wire.MAY_ACCEPT: False,
         wire.REFUSAL: "STOPPED",
+        wire.MAY_DO: [],
     }
     work[wire.ENTRIES] = [
         {"kind": "made-up-first", "at": "2026-12-01T00:00:00+00:00"},
@@ -324,7 +326,7 @@ def test_a_work_cancelled_stopped_and_closed_again_shows_closed(
         place=where_it_stands(ending.flow.work, entries),
         versions=(),
     )
-    replied = work_reply(shown)[wire.WORK]
+    replied = work_reply(shown, the_client_may)[wire.WORK]
     read_body[wire.WORKS][0][wire.PLACE] = replied[wire.PLACE]
     instance.replies(200, read_body)
     text = Page(got(change_manager, work_path(), session).text).text

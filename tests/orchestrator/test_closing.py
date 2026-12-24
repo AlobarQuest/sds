@@ -1,11 +1,12 @@
 """Who may close a work, read from where it stands (D-109).
 
 The Warden may close a request that came to them at Propose, and work that SDS raised as stuck at
-Release, until the work is closed, cancelled, stopped, or finished. Every other place is refused by
-name.
+Release, and work that's stopped or past its time limit at any stage, until the work is closed,
+cancelled, or finished. Every other place is refused by name.
 """
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -20,6 +21,7 @@ from sds.orchestrator.entries import (
     Stopped,
 )
 from sds.orchestrator.kind_of_work import Door
+from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stages import LAST, Stage
 from tests.orchestrator.close.conftest import came_to_the_warden, closed
@@ -83,24 +85,19 @@ def test_cancelled_work_is_refused_as_cancelled(flow):
     assert refusal_to_close(place_at(flow, cancelled=cancel), None) is CantClose.CANCELLED
 
 
-def test_work_stopped_before_make_is_refused_as_not_built_yet(flow):
+@pytest.mark.parametrize("stage", Stage)
+def test_stopped_work_may_be_closed_at_each_stage(flow, stage):
     stop = Stopped(
-        work=flow.work, stage=Stage.DECIDE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+        work=flow.work, stage=stage, round=1, by=flow.instance, at=flow.now, reason="a stop"
     )
-    why = refusal_to_close(
-        place_at(flow, Stage.DECIDE, came_to_the_warden=None, stopped=stop), None
-    )
-    assert why is CantClose.STOPPED
-    assert why.value == "closing work stopped before Make isn't built yet"
-
-
-def test_work_stopped_at_make_may_be_closed(flow):
-    """D-150: the close takes it on to Watch and report."""
-    stop = Stopped(
-        work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
-    )
-    place = place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop)
+    place = place_at(flow, stage, came_to_the_warden=None, stopped=stop)
     assert refusal_to_close(place, None) is None
+
+
+@pytest.mark.parametrize("stage", Stage)
+def test_work_past_its_limit_may_be_closed_at_each_stage(flow, stage):
+    past = PastLimit(flow.work, stage, flow.start, timedelta(hours=1))
+    assert refusal_to_close(place_at(flow, stage, came_to_the_warden=None), past) is None
 
 
 def test_finished_work_is_refused_as_finished(flow):
@@ -133,7 +130,7 @@ def test_the_place_reads_the_close_from_the_record(flow):
     assert place.cancelled is None
 
 
-def test_a_close_after_a_stop_has_no_effect(flow):
+def test_a_close_after_a_stop_before_make_counts_and_lifts_the_stop(flow):
     came_to_the_warden(flow)
     stop = Stopped(
         work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.instance, at=flow.now, reason="stop"
@@ -141,8 +138,10 @@ def test_a_close_after_a_stop_has_no_effect(flow):
     flow.record.add(stop)
     flow.record.add(closed(flow))
     place = place_of(flow)
-    assert place.closed is None
-    assert refusal_to_close(place, None) is CantClose.STOPPED
+    assert place.closed == closed(flow)
+    assert place.stopped is None
+    assert place.ends_at_once
+    assert refusal_to_close(place, None) is CantClose.CLOSED
 
 
 def stuck_at_release(flow, **changes):

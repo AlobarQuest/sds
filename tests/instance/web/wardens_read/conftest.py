@@ -10,6 +10,7 @@ one.
 """
 
 import secrets
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,7 +22,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.stages import Stage
 from tests.decide.conftest import proposed, requested
 from tests.instance.web.conftest import BUILD
-from tests.orchestrator.conftest import Flow, InMemoryRecord
+from tests.orchestrator.conftest import START, Flow, InMemoryRecord
 from tests.record.reading.conftest import PORTFOLIO
 
 WARDENS_RECORD = "/warden/record"
@@ -58,9 +59,9 @@ class CountsItsReads(InMemoryRecord):
         super().__init__()
         self.reads = 0
 
-    def page(self, number, people):
+    def page(self, number, people, arrived_before):
         self.reads += 1
-        return super().page(number, people)
+        return super().page(number, people, arrived_before)
 
     def entries(self, work):
         self.reads += 1
@@ -91,6 +92,12 @@ def checker(token):
 @pytest.fixture
 def record():
     return CountsItsReads()
+
+
+@pytest.fixture
+def clock():
+    """Within every stage's limit of the work the tests run."""
+    return lambda: START + timedelta(minutes=30)
 
 
 @pytest.fixture

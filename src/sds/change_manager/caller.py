@@ -1,21 +1,24 @@
 """Change Manager's caller: the one part that calls its instance, to read a page of the works, one
 work, or one onboarding, for the client or for the Warden's view, to add an answer to a proposal
 version or to an onboarding proposed, to add the client's acceptance of a round, or that they don't
-accept it, to add the client's mark that an exposed credential is rotated (HQ decisions D-105,
-D-128, D-129, D-132, and D-174).
+accept it, to add the client's mark that an exposed credential is rotated, and to act on a work: the
+client's cancel, and the Warden's close, retry, and lift (HQ decisions D-105, D-109, D-128, D-129,
+D-132, and D-174).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
 `GET` of each of the client's and the Warden's reads (`CLIENTS_READS`, `WARDENS_READS`) and a `POST`
-of `ANSWERS` there, and nothing else (rule 25): an answer, an onboarding's answer, an acceptance,
-and a mark all go to `ANSWERS`, told apart by their fields, and the Warden's acts aren't among them.
-Each read is told whose paths it's at, so the Warden's reads are the client's at the Warden's paths,
-with the Warden's login token: their replies have the same closed forms, and are judged the same
-way. A work's name goes only in the query of the read of that work, and is logged nowhere. Every
-call sends two secrets, and each goes only in its own header (rule 23): the signed-in person's login
-token as the guard's credential, sent as `Authorization: Bearer`, and Change Manager's credential,
-good only at its own instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged,
-put in a body, or held by an answer the caller gives back; every reason is scrubbed of both.
+of `ANSWERS` and of each act's own path there (`ACT_PATHS`), and nothing else (rule 25): an answer,
+an onboarding's answer, an acceptance, and a mark all go to `ANSWERS`, told apart by their fields.
+The instance takes the cancel only with the client's login token, and the Warden's three only with
+the Warden's. Each read is told whose paths it's at, so the Warden's reads are the client's at the
+Warden's paths, with the Warden's login token: their replies have the same closed forms, and are
+judged the same way. A work's name goes only in the query of the read of that work, and is logged
+nowhere. Every call sends two secrets, and each goes only in its own header (rule 23): the signed-in
+person's login token as the guard's credential, sent as `Authorization: Bearer`, and Change
+Manager's credential, good only at its own instance, as the second secret under `CREDENTIAL_HEADER`.
+Neither is logged, put in a body, or held by an answer the caller gives back; every reason is
+scrubbed of both.
 
 The caller holds where Change Manager's credential is placed (D-168), never the credential: each
 read, answer, and acceptance reads the placed source once, before anything is sent, and uses that
@@ -34,9 +37,9 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
   guard's refusal or `NoAnswer`, named by the error's type. A read's reply that holds either
   secret couldn't check too, before it's read, so no work given back holds one.
 
-An answer, an onboarding's answer, or an acceptance is sent once. With no reply it's couldn't check,
-and the caller never sends it again: the person is told it wasn't recorded. A read is a `GET`, which
-the guard may try again.
+An answer, an onboarding's answer, an acceptance, or an act is sent once. With no reply it's
+couldn't check, and the caller never sends it again: the person is told so. A read
+is a `GET`, which the guard may try again.
 
 `check_credential` is the check, for a rotation (rule 16) and for the instance's lane that puts a
 credential back, that the instance takes Change Manager's credential as it's placed now: one read of
@@ -51,6 +54,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 from typing import Any, Final, NoReturn
 
 import structlog
@@ -87,12 +91,18 @@ from sds.instance.web.wire import (
     ANSWER,
     ANSWERS,
     APPROVE,
+    CANCEL,
+    CANCELS,
     CLIENTS_READS,
+    CLOSE,
+    CLOSES,
     CREDENTIAL_HEADER,
     CREDENTIAL_REFUSED,
     EXPOSURE,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
+    LIFT,
+    LIFTS,
     MEMBER,
     NOT_ACCEPT,
     NUMBER,
@@ -101,6 +111,8 @@ from sds.instance.web.wire import (
     RECORD,
     REFUSAL,
     REFUSE,
+    RETRIES,
+    RETRY,
     ROTATED,
     ROUND,
     STATUSES,
@@ -126,9 +138,14 @@ __all__ = [
     "permit_for",
 ]
 
+# Each act's path, by its name.
+ACT_PATHS: Final = MappingProxyType({CANCEL: CANCELS, CLOSE: CLOSES, RETRY: RETRIES, LIFT: LIFTS})
+# The acts that name the round the person saw.
+NAMES_ITS_ROUND: Final = frozenset({RETRY, LIFT})
 ALLOWED: Final = frozenset(
     {
         ("POST", ANSWERS),
+        *(("POST", path) for path in ACT_PATHS.values()),
         *(
             ("GET", path)
             for reads in (CLIENTS_READS, WARDENS_READS)
@@ -182,8 +199,8 @@ class ReadAnswer[T]:
 
 
 def permit_for(host: str) -> Permit:
-    """Allows a `GET` of each of the client's and the Warden's reads, and a `POST` of an answer, at
-    `host`, and nothing else."""
+    """Allows a `GET` of each of the client's and the Warden's reads, and a `POST` of an answer and
+    of each act on a work, at `host`, and nothing else."""
 
     def permit(method: str, asked_host: str, path: str) -> bool:
         return asked_host == host and (method, path) in ALLOWED
@@ -361,21 +378,38 @@ class Caller:
         body = {WORK: work.work, ROUND: round, ANSWER: acceptance.value, REASON: reason}
         return self._posted(token, body)
 
-    def _posted(self, token: SecretValue, body: dict[str, object]) -> IntakeAnswer:
-        """`body` posted once to `ANSWERS`: stored only for a 200 that's exactly stored."""
+    def act(self, token: SecretValue, act: str, work: Work) -> IntakeAnswer:
+        """The person's act on `work`, which the read gave, by its name in `wire.ACTS`: stored,
+        refused, or couldn't check. A retry and a lift name the round where the read said the work
+        stands. It's sent once."""
+        _check_token(token)
+        if type(work) is not Work or work.place is None:
+            raise ValueError("an act is on a work the read gave, which stands at a stage")
+        path = ACT_PATHS.get(act)
+        if path is None:
+            raise ValueError("an act is one of `wire.ACTS`")
+        body: dict[str, object] = {WORK: work.work}
+        if act in NAMES_ITS_ROUND:
+            body[ROUND] = work.place.round
+        return self._posted(token, body, path)
+
+    def _posted(
+        self, token: SecretValue, body: dict[str, object], path: str = ANSWERS
+    ) -> IntakeAnswer:
+        """`body` posted once to `path`: stored only for a 200 that's exactly stored."""
         credential = read_placed(self._credential, CREDENTIAL)
         if isinstance(credential, str):
-            return self._logged(ANSWERS, None, couldnt_check(credential))
+            return self._logged(path, None, couldnt_check(credential))
         encoded = json.dumps(body, ensure_ascii=False).encode()
-        given = self._send("POST", ANSWERS, token, credential, encoded)
+        given = self._send("POST", path, token, credential, encoded)
         if isinstance(given, IntakeAnswer):
-            return self._logged(ANSWERS, None, given)
+            return self._logged(path, None, given)
         if given.status != STATUSES[Taken.STORED]:
-            return self._logged(ANSWERS, given.status, _not_stored(given))
+            return self._logged(path, given.status, _not_stored(given))
         if _object_from(given.body) != {TAKEN: Taken.STORED.value}:
-            answer = couldnt_check("the instance's reply to an answer isn't stored")
-            return self._logged(ANSWERS, given.status, answer)
-        return self._logged(ANSWERS, given.status, STORED)
+            answer = couldnt_check("the instance's reply isn't stored")
+            return self._logged(path, given.status, answer)
+        return self._logged(path, given.status, STORED)
 
     def _send(
         self,

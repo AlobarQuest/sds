@@ -25,6 +25,7 @@ SDS's own project, for house rule 2's lane, and a rotation reads, writes, and ke
 there through the store, the writer, and the temporaries, on the same token."""
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Any, Final
@@ -97,6 +98,7 @@ from sds.orchestrator.beside_a_restart import ON_THE_APP
 from sds.orchestrator.beside_a_rollback import ROLLS_BACK
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.held_updates import HOLDS
+from sds.orchestrator.stages import Stage
 from sds.record.connects import connected, signs_in
 from sds.record.engine import open_engine
 from sds.record.onboardings import Onboardings
@@ -156,8 +158,10 @@ class PostgresRecordOfWork:
     ) -> Mapping[str, T | UnreadWork]:
         return self._list.gists(gist, named)
 
-    def page(self, number: int, people: frozenset[WaitsFor]) -> NamesOnAPage:
-        return self._pages.page(number, people)
+    def page(
+        self, number: int, people: frozenset[WaitsFor], arrived_before: Mapping[Stage, datetime]
+    ) -> NamesOnAPage:
+        return self._pages.page(number, people, arrived_before)
 
 
 def outside_parts(

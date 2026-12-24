@@ -118,10 +118,10 @@ def test_a_work_that_raises_as_its_shown_is_unread_and_the_others_still_show(
         asked_for(make_flow(work))
     listed, shown = read_the_record.waits_for, read_the_record.refusal_to_answer_version
 
-    def cant_be_listed(work, people):
+    def cant_be_listed(work, people, limits):
         if work.work == "work-a":
             raise ValueError("zz-made-up")
-        return listed(work, people)
+        return listed(work, people, limits)
 
     def cant_be_shown(place, entries, version):
         if version.work == "work-b":

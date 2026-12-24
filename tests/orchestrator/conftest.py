@@ -77,7 +77,7 @@ class InMemoryRecord:
     def gists(self, gist, named=None):
         return read_each(self, gist, named)
 
-    def page(self, number, people):
+    def page(self, number, people, arrived_before=None):
         """A page of its works, as `PostgresWorkPages` gives one, with every work as one that may
         wait, for the reader to judge."""
         added = {}

@@ -37,9 +37,9 @@ class RemembersWhatsRead(InMemoryRecord):
         self.read.append(work)
         return super().entries(work)
 
-    def page(self, number, people):
+    def page(self, number, people, arrived_before):
         self.read.append(f"page {number}")
-        return super().page(number, people)
+        return super().page(number, people, arrived_before)
 
 
 @pytest.fixture

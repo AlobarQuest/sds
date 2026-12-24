@@ -1,6 +1,6 @@
 """Rule 25, the caller's part: its permit lets the guard send only a `GET` of each of the client's
-reads and the Warden's, and a `POST` of an answer, to the instance's address. Anything else, the
-Warden's acts among it, is refused before it's sent."""
+reads and the Warden's, and a `POST` of an answer and of each act on a work, to the instance's
+address. Anything else is refused before it's sent."""
 
 import secrets
 
@@ -24,9 +24,15 @@ READS = [*vars(wire.CLIENTS_READS).values(), *vars(wire.WARDENS_READS).values()]
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [*(("GET", path) for path in READS), ("POST", wire.ANSWERS)],
+    [
+        *(("GET", path) for path in READS),
+        *(
+            ("POST", path)
+            for path in (wire.ANSWERS, wire.CANCELS, wire.CLOSES, wire.RETRIES, wire.LIFTS)
+        ),
+    ],
 )
-def test_rule_25_the_permit_allows_its_reads_and_the_answer(method, path):
+def test_rule_25_the_permit_allows_its_reads_the_answer_and_the_acts(method, path):
     assert permit_for(INSTANCE)(method, INSTANCE, path) is True
 
 
@@ -34,9 +40,12 @@ def test_rule_25_the_permit_allows_its_reads_and_the_answer(method, path):
     ("method", "host", "path"),
     [
         ("POST", INSTANCE, wire.REQUESTS),
-        ("POST", INSTANCE, "/closes"),
-        ("POST", INSTANCE, "/retries"),
-        ("POST", INSTANCE, "/lifts"),
+        ("GET", INSTANCE, wire.CANCELS),
+        ("GET", INSTANCE, wire.CLOSES),
+        ("PUT", INSTANCE, wire.RETRIES),
+        ("DELETE", INSTANCE, wire.LIFTS),
+        ("POST", INSTANCE, wire.CLOSES + "/another"),
+        ("POST", "other.example.test", wire.CLOSES),
         ("POST", INSTANCE, wire.WARDENS_RECORD),
         ("GET", "other.example.test", wire.WARDENS_RECORD),
         ("GET", INSTANCE, wire.ANSWERS),

@@ -16,7 +16,7 @@ from tests.orchestrator.conftest import InMemoryRecord
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
     "names neither a kept stuck entry nor a kept reply at Make, Verify, Release, or Watch and "
-    "report, "
+    "report, nor a kept try of a draft at Propose, "
     "nor a kept stop at Watch and report, at its work, stage, round"
 )
 
@@ -56,16 +56,18 @@ def test_its_row_holds_the_call_name_as_its_name_and_no_body(work):
 
 @pytest.mark.parametrize(
     "stage",
-    [
-        stage
-        for stage in Stage
-        if stage not in (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
-    ],
+    [Stage.INTAKE, Stage.DECIDE],
 )
 def test_a_row_at_another_stage_cant_be_read(work, stage):
     row = row_of(_retried(work)) | {"stage": stage.value, "number": 1}
     with pytest.raises(UnreadableEntryError):
         entry_of(row)
+
+
+def test_a_row_at_propose_is_read(work):
+    """It names the draft's try it follows. No release writes one before the last one reads it."""
+    entry = _retried(work, "3", stage=Stage.PROPOSE)
+    assert is_same_entry(entry_of(row_of(entry) | {"number": 1}), entry)
 
 
 def test_a_row_at_watch_and_report_is_read(work):
