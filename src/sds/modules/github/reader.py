@@ -410,13 +410,7 @@ class GitHubReader:
             contents = self._root_file(commit, LOCK_FILE)
             if contents is None:
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            entries = self._lock_entries(contents)
-            versions = {}
-            for name in asked_names:
-                version = _locked_in(entries, name)
-                if version is None:
-                    raise Unusable("the lock file has no entry for a direct dependency")
-                versions[name] = version
+            versions = _versions_in(self._lock_entries(contents), asked_names)
             return GitHubAnswer(asked, Read.THE_ANSWER, versions)
 
         return self._answer(asked, read)
@@ -827,6 +821,24 @@ def _locked_in(entries: dict[str, object], name: str) -> str | None:
     if not isinstance(version, str) or not version.strip():
         raise Unusable("the lock file's entry for the dependency has no version text")
     return version
+
+
+def _versions_in(entries: dict[str, object], names: Iterable[str]) -> dict[str, str]:
+    """The version the lock file's entries lock for each of `names`, each of which has one."""
+    versions = {}
+    for name in names:
+        version = _locked_in(entries, name)
+        if version is None:
+            raise Unusable("the lock file has no entry for a direct dependency")
+        versions[name] = version
+    return versions
+
+
+def locked_versions_in(text: str, names: Iterable[str]) -> dict[str, str]:
+    """What `GitHubReader.locked_versions` gives, from the lock file's own text: a clone of the
+    repository holds it too. A lock file SDS can't use raises `Unusable`."""
+    asked_names = sorted({a_dependency_name(name) for name in _names_asked(names)})
+    return _versions_in(_entries_in(text), asked_names)
 
 
 def _is_actions(suite: object) -> bool:

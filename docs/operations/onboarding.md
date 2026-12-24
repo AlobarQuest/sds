@@ -1,5 +1,8 @@
 # Onboarding a member, and correcting its onboarding
 
+Before a client has an instance, `sds-readiness` says what an app still needs, and drafts the member's file:
+[What an app needs before it's onboarded](onboarding-readiness.md).
+
 `sds-onboard` does the next step of one member's onboarding and stops, so running it again is always
 safe. The Warden runs it in the instance's container, with the member's file, whose form is in
 `src/sds/members_and_directives/onboarding_file.py`:
