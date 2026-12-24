@@ -34,8 +34,8 @@ The last line is JSON, with each answer and how many questions the draft has.
 
 **`readiness.md`** has a part for each feature: passed, failed, or couldn't check, with what to do about each thing
 that isn't passed. Fix those in the app, clone it again, and run this again. Migrations never passes for an app of a
-kind SDS can't serve, since it needs npm's files too. A lock file with no entry for a direct dependency is one SDS
-can't use, so it fails the kind of app, Update, and Migrations. Expect some couldn't check however ready the app is, because a
+kind SDS can't serve, since it needs npm's files too. A lock file SDS can't use, such as one with no
+entry for a direct dependency, fails the kind of app, Update, and Migrations. Expect some couldn't check however ready the app is, because a
 clone can't say:
 
 - what the default branch's protection requires, which only GitHub knows;
