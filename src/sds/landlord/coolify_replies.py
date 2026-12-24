@@ -27,7 +27,7 @@ from sds.landlord.vendors import AppPlace, AppSettings, AppStorage, AppVariables
 DOMAIN: Final = re.compile(rf"https?://{HOST.pattern}(?::[0-9]{{1,5}})?(?:/[A-Za-z0-9._~/-]*)?")
 NETWORK: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 A_NAME: Final = re.compile(r"[ -~]{1,255}")
-A_PATH: Final = re.compile(r"[/.~][^\x00-\x1f\x7f]{0,4095}")
+A_PATH: Final = re.compile(r"[/.~][^\x00-\x1f\x7f\ud800-\udfff]{0,4095}")
 COMPOSE: Final = "dockercompose"
 
 

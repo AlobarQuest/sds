@@ -7,11 +7,11 @@ order, so the same content has the same one, whenever it's read.
 """
 
 import hashlib
-import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from typing import Any, Final
 
+from sds.checks.json_text import compact_text
 from sds.landlord.asks import Landlord
 from sds.landlord.database_hosts import database_hosts
 from sds.landlord.docker_proof import ProofDocker
@@ -33,8 +33,7 @@ class TakeOverList:
 
     @property
     def fingerprint(self) -> str:
-        whole = json.dumps(self.content, sort_keys=True, separators=(",", ":"))
-        return hashlib.sha256(whole.encode()).hexdigest()
+        return hashlib.sha256(compact_text(self.content).encode()).hexdigest()
 
 
 class _Reading:

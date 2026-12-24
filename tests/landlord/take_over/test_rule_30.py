@@ -92,6 +92,10 @@ def test_rule_30_the_hostings_own_quotes_arent_part_of_a_value(given, value):
         ("app_storage", {"persistent_storages": [MARKER], "file_storages": []}),
         ("app_storage", {"persistent_storages": [VOLUME | {"name": None}], "file_storages": []}),
         ("app_storage", {"persistent_storages": [], "file_storages": [FILE | {"fs_path": "\n"}]}),
+        (
+            "app_storage",
+            {"persistent_storages": [], "file_storages": [FILE | {"fs_path": "/\ud800"}]},
+        ),
         ("app_storage", {"persistent_storages": [], "file_storages": [{"fs_path": MARKER}]}),
         ("app_places", []),
         ("app_places", [{"network": f"{MARKER} x", "server_uuid": "serveruuid1"}]),
