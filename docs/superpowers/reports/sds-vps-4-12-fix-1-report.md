@@ -12,7 +12,7 @@ This holds the whole change: `sds-readiness`, described in `sds-vps-4-12-readine
 
 ## Checks
 
-- `make check`, with `main` merged in: `all checks: passed`, exit 0, with the tests in four parts side by side; 24,223 tests collected, 24,223 passed, 0 recorded failures. The run before it, one test at a time, had one failure: `test_the_clean_tree_is_passed`, which runs the whole suite again, passed its 600-second limit. Nothing but this line changed between the two or after.
+- `make check`, with `main` merged in: `all checks: passed`, exit 0, with the tests in four parts side by side; 24,223 tests collected, 24,223 passed, 0 recorded failures. The run before it, one test at a time, had one failure: `test_the_clean_tree_is_passed`, which runs the whole suite again, was stopped at its 600-second limit. Nothing but this line changed between the two or after.
 - 9 new test cases, 7 of which failed before the code: the three lock files, workspaces, an Update that fails for another reason, a long part, a long host, the longest part allowed, and a line with 100,000 spaces.
 - `/code-review` (medium): two findings, neither fixed: the first concern and the third call below. The risk check: `normal`.
 - Not run: a real app's repository or a real address.
