@@ -22,3 +22,12 @@ date = 2026-12-23
 sds-landlord = "sha256:471daf1428e9a18c383a0c116d50b5b9cbfed3994213eb4d0238cb4d5b688a78"
 sds-instance = "sha256:8f9dcd35c31e03ca286b994335c125707c1325edd5b61681356d93fd9d3b10bf"
 sds-change-manager = "sha256:7c253f2bac49fe1f7eab310282c0e7fe5ade73c9ba2d6f977da1e2947f5a5e88"
+
+[[release]]
+commit = "361ee30599a037fd468634c1280194f79f4eddc0"
+date = 2026-12-24
+
+[release.images]
+sds-landlord = "sha256:e327b4a9608d172664cc4b7b6129c8d90c33d3fece9eff8f9127c935f3d5f8b9"
+sds-instance = "sha256:c9bc0d71d42af4602f314344e27df94b7e3913f0130bb4c45c14c0934aa6543a"
+sds-change-manager = "sha256:aad962046baa2670a379c439e1fd2668e0ecd23dec13fd3a31bec74c8c95e515"
