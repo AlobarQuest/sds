@@ -91,3 +91,24 @@ Do this last, since it stops everything on the server.
 
 Put the settings file back and run the kit. Return the test app to a healthy version. Clear the stop, and
 check that the instance and the landlord are ready.
+
+## Results on the shared server
+
+The tests above, run with the test client devtest on the shared server, 2026-12-23 and 2026-12-24 (UTC).
+The evidence of each, with its times, is in the comments of AppWardens/sds-work#58.
+
+| Test | Release | Result |
+|---|---|---|
+| One update passes all seven stages | `52cafa5d` | Passed, 2026-12-23: approved in Change Manager, released, watched |
+| A failed release goes back | `17d0ddd2` | Passed: the app ran the earlier commit about three and a half minutes after the bad one, the work was held, and `main` got a revert. Nobody acted after the approval |
+| An interrupted rotation finishes | `17d0ddd2` | Passed: the instance was killed as the switch was asked, and the rotation finished by itself after the restart |
+| A rotation, uninterrupted | `361ee305` | Passed: started by `sds-report-exposure` for Change Manager's credential (the age needs a day). Every stage replied, in about four and a half minutes, and the alert that the credential isn't known to work never rose. The alert that the secret is exposed stays open after the rotation ends: AppWardens/sds-work#85 |
+| A reboot needs no person | `17d0ddd2` | Passed: every container and public address came back as before, and the firewall's rules were in place before Docker started |
+| The network limits hold | `361ee305` | Passed, with the firewall rules of AppWardens/sds-work#82: from the apps' network, no answer from a link-local address, an address off the server, or the server's own ports. The first run, on `17d0ddd2`, reached the provider's metadata address. Not tried: a database (the test member has none) and the private ranges themselves, which `verify.py --firewall` covers |
+| Sign-in through the login service | `17d0ddd2` | Passed from both of the client's networks |
+| The record can be restored | `17d0ddd2` | Passed: restored from R2 into an empty database, and every row compared with the live record |
+| The landlord's state can be restored | `361ee305` | Passed: the last release's copy from R2 restored into a scratch volume, six files. A copy made by `361ee305` hasn't been restored yet |
+| A replaced instance gets its files back | `361ee305` | Passed: after the instance was redeployed alone, one put-back pass placed its files and a new landlord credential, about a minute later, with no person |
+| Silence raises an alert | `17d0ddd2` | Passed: each heartbeat alerted about ten minutes after its container stopped. They're warnings, so overnight they wait for the morning digest |
+| The Warden's stop ends all acting | `17d0ddd2` | Passed: an alert, no entry and no ask for six minutes, then a restart once the stop was cleared |
+
