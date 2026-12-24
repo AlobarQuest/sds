@@ -1,7 +1,8 @@
 """The client's record: its database, the two roles, and the migrations (rules 28, 29). The
 migrations run only where the record isn't whole yet: a standing record is a release's to change.
 Where it's whole, a run asks only what the running role may do in it, which changes nothing, so a
-right it isn't meant to have stops every run until it's taken away (rules 26, 28).
+right it isn't meant to have stops every run until it's taken away (rules 26, 28). Only a record one
+release ahead of the image doesn't stop it: what's found there is left for a person to judge.
 Both passwords go on standard input, and the database is told to log no statement (rule 23).
 
 And two checks of the record's backups, which change nothing: whether the landlord's list names the
@@ -88,7 +89,7 @@ try:
         rights = rights_beyond(connection, owner.settings.value_of(RECORD_ROLE))
         ahead = standing(connection) is Standing.ONE_AHEAD
 except SQLAlchemyError as error:
-    print(json.dumps(dict(error=type(error).__name__)))
+    print(json.dumps(dict(event="the rights can't be read", error=type(error).__name__)))
     sys.exit(COULDNT_CHECK)
 print(json.dumps(dict(rights=rights, one_ahead=ahead)))
 """
@@ -265,7 +266,13 @@ def _as_the_owner(kit: Kit, settings: Path, what: str, entrypoint: str, *argumen
     ]
     ran = kit.server.run(command, kit.secrets["record_owner_password"].reveal())
     if ran.code != 0:
-        raise OWNERS_ANSWERS.get(ran.code, couldnt_check)(f"{what} exited {ran.code}")
+        # Its last log line's fixed text and its error's type, which hold no secret (rule 23).
+        line = object_from((ran.output.splitlines() or [""])[-1]) or {}
+        why = ", ".join(
+            each for each in (line.get("event"), line.get("error")) if isinstance(each, str)
+        )
+        reason = f"{what} exited {ran.code}" + (f": {why}" if why else "")
+        raise OWNERS_ANSWERS.get(ran.code, couldnt_check)(reason)
     return ran.output
 
 

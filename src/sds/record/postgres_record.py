@@ -17,7 +17,7 @@ from sqlalchemy import (
     literal_column,
     select,
 )
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 
 from sds.orchestrator.entries import (
     Cancelled,
@@ -188,7 +188,10 @@ def _add[E: Entry | MemberEntry](
     except (SQLAlchemyError, UnicodeError) as error:
         # The database's own message can repeat the row.
         why = _why(error)
-        raise NotAddedError(f"{rows.about(entry)}, isn't known to be added: {why}") from None
+        raise NotAddedError(
+            f"{rows.about(entry)}, isn't known to be added: {why}",
+            no_answer=isinstance(error, OperationalError),
+        ) from None
 
 
 def lock_on(work: str) -> Function:

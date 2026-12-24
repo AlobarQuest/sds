@@ -10,7 +10,7 @@ from sqlalchemy import text
 import sds.record.postgres_record
 import sds.record.work_deletion
 from sds.instance.runner import _moves
-from sds.record.delete_work import FAILED, PASSED
+from sds.record.delete_work import COULDNT_CHECK, FAILED, PASSED
 from sds.record.postgres_record import PostgresWorkList
 from sds.record.read_the_record import read_one_work
 from sds.record.work_deletion import Deleted, Deletion, delete_shown, shown
@@ -131,3 +131,22 @@ def test_a_deletion_at_the_time_of_another_is_undone_and_not_left_unsaid(new_dat
     assert len(database.rows("work-b")) == 1
     assert delete("work-b", at + timedelta(microseconds=1)).answer is Deleted.PASSED
     assert len(deletions(database)) == 2
+
+
+def test_a_database_that_ends_the_transaction_as_the_entry_is_added_is_couldnt_check(
+    two_works, server, deleting, monkeypatch
+):
+    database, (work, _) = two_works
+    rows = database.rows(work)
+    add = sds.record.work_deletion.add_within
+
+    def cut_off(connection, entry):
+        pid = connection.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        server.run(f"SELECT pg_terminate_backend({pid})")
+        return add(connection, entry)
+
+    monkeypatch.setattr(sds.record.work_deletion, "add_within", cut_off)
+    code, logged = deleting(database, work)
+    assert (code, logged[-1]["error"]) == (COULDNT_CHECK, "NotAddedError")
+    assert database.rows(work) == rows
+    assert deletions(database) == ()

@@ -129,7 +129,7 @@ run's. No line holds a secret.
 A run stops, failed, at `record's migrations` while the instance's own role may do more in the record than read and
 add. Each run asks, and changes nothing by asking. `reason` names each right, and whom the role holds it through.
 Take each away as the database's administrator, and run it again. On the run that first makes the record, `reason`
-is only `sds-migrate-record exited 1`: the next run names the rights. On
+only says that there are such rights: the next run names them. On
 [the way back](release-of-sds.md#the-way-back) from a release with a migration, the record is one release ahead of
 the code, which can't tell what the newer release gave the role. Then the run goes on, and `person` in its last
 line names what it found, for you to judge.

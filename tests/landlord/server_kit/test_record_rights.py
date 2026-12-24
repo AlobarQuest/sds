@@ -72,6 +72,15 @@ def test_rights_that_cant_be_read_are_couldnt_check(world, monkeypatch, ran):
     assert (code, lines[-1]["at"], changes) == (3, MIGRATIONS, [])
 
 
+def test_a_check_that_cant_answer_says_why(world, monkeypatch):
+    world.run()
+    ran = Ran(3, '{"event": "the rights can\'t be read", "error": "OperationalError"}\n')
+    monkeypatch.setattr(world.server, "_rights", lambda: ran)
+    code, lines, _ = world.run()
+    reason = "the rights check exited 3: the rights can't be read, OperationalError"
+    assert (code, lines[-2]["reason"]) == (3, reason)
+
+
 def test_on_a_record_one_release_ahead_a_right_found_is_left_for_a_person_to_judge(world):
     """On the way back the last release's code doesn't know what the newer one gave the role."""
     world.run()
@@ -131,4 +140,5 @@ def test_the_script_exits_3_on_a_record_that_doesnt_answer_and_2_on_no_password(
     ran = the_script(path)
     assert ran.returncode == 3
     assert "Traceback" not in ran.stderr
+    assert json.loads(ran.stdout)["error"] == "OperationalError"
     assert the_script(path, password="").returncode == 2

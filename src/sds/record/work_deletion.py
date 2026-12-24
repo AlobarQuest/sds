@@ -29,7 +29,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Held, Lifted
 from sds.orchestrator.stages import Stage
-from sds.record.errors import UnreadableEntryError
+from sds.record.errors import NotAddedError, UnreadableEntryError
 from sds.record.postgres_record import add_within
 from sds.record.rows import WORK_ROWS
 from sds.record.table import ENTRIES
@@ -145,7 +145,10 @@ def delete_shown(
         # Not swallowed: a transaction the database ended is couldn't check.
         return Deletion(Deleted.COULDNT_CHECK, NO_CONNECTION, type(error).__name__)
     except Exception as error:
-        # Not swallowed: a step that fails undoes the transaction, and is named by its type alone.
+        # Not swallowed: as above when the database ended it as the entry was added; and else a step
+        # that fails undoes the transaction, and is named by its type alone.
+        if isinstance(error, NotAddedError) and error.no_answer:
+            return Deletion(Deleted.COULDNT_CHECK, NO_CONNECTION, type(error).__name__)
         return Deletion(Deleted.FAILED, STEP_FAILED, type(error).__name__)
     return _checked_after(engine)
 
