@@ -51,9 +51,9 @@ def test_rule_21_the_alerts_of_a_work_that_ends_are_closed(
     said = []
     now_open = AlertBook.now_open
 
-    def spied(book, group, keys, *, whole):
+    def spied(book, group, keys, *, whole, **others):
         said.append((group, tuple(keys), whole))
-        return now_open(book, group, keys, whole=whole)
+        return now_open(book, group, keys, whole=whole, **others)
 
     monkeypatch.setattr(AlertBook, "now_open", spied)
     waits_at_decide("open-a")
