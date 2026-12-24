@@ -14,10 +14,10 @@ yet is found instead, so one exposure is raised once, not once for each report o
 lane tells the client and the Warden (`sds.intake.exposure_lane`). A secret SDS rotates for itself
 goes to `sds.intake.rotation`'s door instead. No answer repeats what the fact held."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol, cast
+from typing import Final, Protocol, cast
 
 from sds.identity_and_secrets.inventory import CLIENTS_SECRETS, WARDENS_SECRETS
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
@@ -37,6 +37,9 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.exposures import Exposed, exposure_of, exposure_work, is_an_exposure
 from sds.orchestrator.stages import Stage
+from sds.record.work_list import Gist, UnreadWork
+
+EXPOSURE: Final = Gist("an exposed credential's notice", exposure_of)
 
 
 @dataclass(frozen=True)
@@ -54,9 +57,9 @@ class ExposureFact:
 
 
 class ExposureWorks(Protocol):
-    def works(self) -> Sequence[str]: ...
-
-    def entries(self, work: str) -> Sequence[Entry]: ...
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]: ...
 
     def add(self, entry: Entry) -> None: ...
 
@@ -141,10 +144,9 @@ def _started(works: ExposureWorks, reported: ExposureFact) -> IntakeAnswer:
 def _open_notice(works: ExposureWorks, first: Exposed) -> str | None:
     """The notice of the same secret, for the same member, that isn't marked rotated: this fact's
     own, already started, or another. None when there's none."""
-    for work in tuple(works.works()):
-        if not is_an_exposure(work):
-            continue
-        exposure = exposure_of(work, tuple(works.entries(work)))
+    for work, exposure in works.gists(EXPOSURE, is_an_exposure).items():
+        if isinstance(exposure, UnreadWork):
+            raise exposure.error
         if exposure is None or exposure.marked is not None:
             continue
         exposed = exposure.exposed

@@ -350,11 +350,13 @@ class StepKind(Enum):
 @dataclass(frozen=True)
 class Step:
     """`waits_for_the_client` is a wait on a call that asks the client at Decide. Decide asks the
-    client when nothing covers the act, so the wait is an alert (rule 2)."""
+    client when nothing covers the act, so the wait is an alert (rule 2). `a_reply_may_come` says
+    that a station may still give a reply to work that ended at once, which a later step keeps."""
 
     kind: StepKind
     reason: str = ""
     waits_for_the_client: bool = False
+    a_reply_may_come: bool = False
 
     def __post_init__(self) -> None:
         if self.waits_for_the_client and self.kind is not StepKind.WAITING:
@@ -483,8 +485,10 @@ class Orchestrator:
         entries = self.record.entries(work)
         place = where_it_stands(work, entries)
         if place is not None and place.ends_at_once:
-            self._keep_a_finished_reply(place, entries, now)
-            return Step(_ended_as(place))
+            # Asked first, so a reply that comes in between is kept here or by the next step.
+            under_way = self._has_a_call_under_way(place, entries)
+            kept = self._keep_a_finished_reply(place, entries, now)
+            return Step(_ended_as(place), a_reply_may_come=under_way or kept is not None)
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
         if place is not None and place.finished:
@@ -1065,6 +1069,11 @@ class Orchestrator:
             if station.under_way(asked):
                 return Step(StepKind.WAITING, f"{called.name} is still under way")
         return self._keep_a_finished_reply(place, entries, now)
+
+    def _has_a_call_under_way(self, place: Place, entries: Sequence[Entry]) -> bool:
+        return any(
+            station.under_way(asked) for station, _, asked in self._held_by_stations(place, entries)
+        )
 
     def _held_by_stations(
         self, place: Place, entries: Sequence[Entry]

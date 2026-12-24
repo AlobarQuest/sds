@@ -24,15 +24,44 @@ said whose it is, it holds nothing back here: the runner raises it by name on ev
 """
 
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.limits import TimeLimits
-from sds.orchestrator.place import first_entry, restart_of, where_it_stands
-from sds.orchestrator.under_way import asks_on_the_app, is_acting
+from sds.orchestrator.place import restart_of, where_it_stands
+from sds.orchestrator.under_way import Asks, asks_of, asks_on_the_app, is_acting
 from sds.record.member_entries import MemberName
-from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.record.work_list import Gist, UnreadWork, WorkList, member_of
 from sds.release.restart import is_the_restarts_read
+
+
+@dataclass(frozen=True)
+class OnTheApp:
+    """A work's member, whether it's a restart, what it asked of the member's app and waits on, and,
+    for a restart that waits, whether it has read the app's health since it asked."""
+
+    member: MemberName | None
+    is_a_restart: bool
+    asks: Asks | None
+    has_read: bool
+
+    def is_acting(self, limits: TimeLimits, now: datetime) -> bool:
+        return self.asks is not None and self.asks.acts(limits, now)
+
+
+def on_the_app(work: str, entries: Sequence[Entry]) -> OnTheApp:
+    is_a_restart, asks = restart_of(work, entries) is not None, asks_of(work, entries)
+    has_read = False
+    if is_a_restart and asks is not None:
+        place = where_it_stands(work, entries)
+        assert place is not None
+        has_read = any(is_the_restarts_read(ask.name) for ask in asks_on_the_app(place, entries))
+    return OnTheApp(member_of(work, entries), is_a_restart, asks, has_read)
+
+
+ON_THE_APP: Final = Gist("what a work asked of its member's app", on_the_app)
 
 
 def why_it_waits(
@@ -47,9 +76,8 @@ def why_it_waits(
     for other, theirs in _the_members_others(work, entries, works):
         if isinstance(theirs, UnreadWork):
             return f"the work waits at Release while {other}, of its member, can't be read"
-        their_restart = restart_of(other, theirs) is not None
-        if (is_a_restart or their_restart) and is_acting(other, theirs, limits, now):
-            what = "the restart " if their_restart else ""
+        if (is_a_restart or theirs.is_a_restart) and theirs.is_acting(limits, now):
+            what = "the restart " if theirs.is_a_restart else ""
             return f"the work waits at Release while {what}{other}, of its member, is under way"
     return None
 
@@ -64,30 +92,17 @@ def why_a_rollback_waits(
             # The app is on the failed release, so a work that can't be read doesn't keep it there.
             # The runner raises that work by name on every pass.
             continue
-        if restart_of(other, theirs) is None or not is_acting(other, theirs, limits, now):
-            continue
-        place = where_it_stands(other, theirs)
-        assert place is not None
-        if not any(is_the_restarts_read(ask.name) for ask in asks_on_the_app(place, theirs)):
+        if theirs.is_a_restart and not theirs.has_read and theirs.is_acting(limits, now):
             return f"the rollback waits while the restart {other}, of its member, is under way"
     return None
 
 
 def _the_members_others(
     work: str, entries: Sequence[Entry], works: WorkList
-) -> Iterator[tuple[str, tuple[Entry, ...] | UnreadWork]]:
-    """Each other work of the work's member, by name, with its entries or as unread."""
-    first = first_entry(work, entries)
-    assert first is not None
-    member = MemberName(client=first.client, name=first.member)
-    for other in sorted(works.works()):
-        if other == work:
-            continue
-        theirs = read_work(works, other)
-        if isinstance(theirs, UnreadWork):
-            its_member = theirs.member
-        else:
-            opening = first_entry(other, theirs)
-            its_member = opening and MemberName(client=opening.client, name=opening.member)
-        if its_member == member:
+) -> Iterator[tuple[str, OnTheApp | UnreadWork]]:
+    """Each other work of the work's member, by name, or as unread."""
+    member = member_of(work, entries)
+    assert member is not None
+    for other, theirs in works.gists(ON_THE_APP).items():
+        if other != work and theirs.member == member:
             yield other, theirs

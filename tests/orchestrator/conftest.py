@@ -44,6 +44,7 @@ from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import check_kind
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
+from sds.record.work_list import read_each
 from sds.record.work_pages import WORKS_ON_A_PAGE, NamesOnAPage
 from sds.watch_and_report.stage import WatchAndReportStage
 
@@ -72,6 +73,9 @@ class InMemoryRecord:
     def works(self):
         """Every work it holds, as `PostgresWorkList` lists them."""
         return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
+    def gists(self, gist, named=None):
+        return read_each(self, gist, named)
 
     def page(self, number, people):
         """A page of its works, as `PostgresWorkPages` gives one, with every work as one that may

@@ -197,6 +197,13 @@ class Place:
             return False
         return self.line.outcome in (Outcome.DONE, Outcome.NOTHING_NEEDED)
 
+    @property
+    def at_its_end(self) -> bool:
+        """Whether nothing is left for SDS to do with the work itself: it ended at once, or it's
+        finished and no stop shows. Only an entry added to it changes that, though a station may
+        still give the reply to a call of work that ended at once (`conveyor.Step`)."""
+        return self.ends_at_once or (self.finished and self.stopped is None)
+
 
 def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
     """None when the work hasn't entered the flow."""

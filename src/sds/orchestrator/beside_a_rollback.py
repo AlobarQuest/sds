@@ -27,45 +27,55 @@ other member's work waits for it.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final
 
 from sds.orchestrator.entries import Entry
-from sds.orchestrator.place import Place, first_entry, where_it_stands
+from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
-from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.record.work_list import Gist, UnreadWork, WorkList, member_of
 from sds.watch_and_report.catching_up import catching_up
 from sds.watch_and_report.revert import rollback_asked
+
+
+@dataclass(frozen=True)
+class _RollsBack:
+    """A work's member, and why a release of the member's other work waits for it, or None when it
+    doesn't. Work that has ended, closed or cancelled, still holds one back while its hold stands
+    and the branch is behind."""
+
+    member: MemberName | None
+    why: str | None
+
+
+def _rolls_back(work: str, entries: Sequence[Entry]) -> _RollsBack:
+    member, place = member_of(work, entries), where_it_stands(work, entries)
+    if place is None:
+        return _RollsBack(member, None)
+    waits = f"the work waits at Release while {work}, of its member, is rolled back"
+    if catching_up(place, entries) is not None:
+        return _RollsBack(member, f"{waits}: the wait ends {_what_ends_it(place)}")
+    return _RollsBack(member, waits if _goes_back(place, tuple(entries)) else None)
+
+
+ROLLS_BACK: Final = Gist("whether a work is rolled back", _rolls_back)
 
 
 def why_it_waits_for_a_rollback(work: str, entries: Sequence[Entry], works: WorkList) -> str | None:
     """Why the work, at Release, waits, or None when it doesn't. The caller gives work that names
     its member and isn't a restart. Raises when the record can't be read."""
-    first = first_entry(work, entries)
-    assert first is not None
-    member = MemberName(client=first.client, name=first.member)
-    for other in sorted(works.works()):
+    member = member_of(work, entries)
+    assert member is not None
+    for other, theirs in works.gists(ROLLS_BACK).items():
         if other == work:
             continue
-        theirs = read_work(works, other)
         if isinstance(theirs, UnreadWork):
             if theirs.may_be_of(member):
                 return f"the work waits at Release while {other} can't be read"
-            continue
-        their_first = first_entry(other, theirs)
-        if their_first is None or (their_first.client, their_first.member) != (
-            first.client,
-            first.member,
-        ):
-            continue
-        place = where_it_stands(other, theirs)
-        if place is None:
-            continue
-        waits = f"the work waits at Release while {other}, of its member, is rolled back"
-        if catching_up(place, theirs) is not None:
-            return f"{waits}: the wait ends {_what_ends_it(place)}"
-        if _goes_back(place, theirs):
-            return waits
+        elif theirs.member == member and theirs.why is not None:
+            return theirs.why
     return None
 
 

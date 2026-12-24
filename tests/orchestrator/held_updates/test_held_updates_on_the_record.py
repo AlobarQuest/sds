@@ -134,4 +134,7 @@ def test_it_meets_the_protocol():
         def opening(self, work):
             return None
 
+        def gists(self, gist, named=None):
+            return {}
+
     assert reads(HeldUpdatesOnTheRecord(Empty())) == ()

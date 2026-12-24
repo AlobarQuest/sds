@@ -52,6 +52,10 @@ the code here. Pending work is in `PROJECT.md`.
   new field is read one release before it's written, and a release adds one migration at most.
   `src/sds/record/last_release.py` holds it, and `docs/operations/release-of-sds.md` says how a
   release is made and undone.
+- A pass never reads a finished work again (`src/sds/record/works_in_memory.py`). So code that looks
+  over every work, in a lane, a station, or a step, asks `WorkList.gists` for a `Gist`: what it needs
+  of one work, worked out from that work's entries alone, never from the time or a setting. Add a new
+  one to `GISTS` in `src/sds/instance/outside.py`; a test compares the two.
 - Every rule and house rule has a test, or an entry on `src/sds/checks/rules_without_tests.toml`
   that says what brings it. `README.md` says when an entry comes off.
 - Nothing turns lint, format, or types off: no suppression comment, and no configuration file for

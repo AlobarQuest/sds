@@ -1,19 +1,17 @@
 """The record, on PostgreSQL. `add` on either record is the one path that adds an entry."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from itertools import groupby
 from typing import Any
 
-from sqlalchemy import Connection, Engine, Function, Table, func, insert, select
+from sqlalchemy import Connection, Engine, Function, Table, func, insert, literal_column, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from sds.orchestrator.entries import (
     Cancelled,
     Entry,
-    Happened,
     Replied,
-    Requested,
     Retried,
-    SecretToRotate,
     Stuck,
     is_repeat,
 )
@@ -25,7 +23,9 @@ from sds.record.errors import (
     RefusedReplyError,
     RefusedRetriedError,
     RefusedStuckError,
+    UnreadableEntryError,
 )
+from sds.record.last_entries import LastEntry, last_entries
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_entries import is_repeat as is_repeat_about_member
 from sds.record.onboarding_approval import refusal_of_onboarding
@@ -35,9 +35,7 @@ from sds.record.rows import MEMBER_ROWS, WORK_ROWS, Rows
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
 from sds.record.table import ENTRIES, MEMBER_ENTRIES, SCHEMA
-
-# The kinds of entry that open a work and say whose it is.
-OPENINGS = tuple(kind.__name__ for kind in (Requested, Happened, SecretToRotate))
+from sds.record.work_list import OPENINGS, Gist, UnreadWork, read_each
 
 
 class PostgresRecord:
@@ -76,17 +74,23 @@ class PostgresWorkList:
 
     def works(self) -> tuple[str, ...]:
         with self._engine.connect() as connection:
-            return tuple(connection.execute(select(ENTRIES.c.work).distinct()).scalars())
+            return tuple(last_entries(connection))
 
     def entries(self, work: str) -> tuple[Entry, ...]:
         with self._engine.connect() as connection:
             return entries_of(connection, work)
 
     def opening(self, work: str) -> Entry | None:
-        rows = select(ENTRIES).where(ENTRIES.c.work == work, ENTRIES.c.kind.in_(OPENINGS))
+        kinds = [kind.__name__ for kind in OPENINGS]
+        rows = select(ENTRIES).where(ENTRIES.c.work == work, ENTRIES.c.kind.in_(kinds))
         with self._engine.connect() as connection:
             found = [WORK_ROWS.entry_of(row._asdict()) for row in connection.execute(rows)]
         return found[0] if len(found) == 1 else None
+
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> dict[str, T | UnreadWork]:
+        return read_each(self, gist, named)
 
 
 class PostgresMemberRecord:
@@ -174,6 +178,32 @@ def entries_of(connection: Connection, work: str) -> tuple[Entry, ...]:
     """Raises on an entry that can't be read whole, in place of leaving it out."""
     rows = select(ENTRIES).where(ENTRIES.c.work == work).order_by(ENTRIES.c.number)
     return tuple(WORK_ROWS.entry_of(row._asdict()) for row in connection.execute(rows))
+
+
+type ReadToItsLast = tuple[LastEntry, tuple[Entry, ...]]
+
+
+def entries_of_each(
+    connection: Connection, works: Iterable[str]
+) -> dict[str, ReadToItsLast | UnreadableEntryError]:
+    """The entries of each of `works`, as `entries_of` gives them, with which one is its last; or
+    what one that can't be read raised. A work the record holds no entry about isn't given."""
+    rows = (
+        select(ENTRIES, literal_column("xmin::text").label("added_by"))
+        .where(ENTRIES.c.work == func.any(list(works)))
+        .order_by(ENTRIES.c.work, ENTRIES.c.number)
+    )
+    found: dict[str, ReadToItsLast | UnreadableEntryError] = {}
+    for work, grouped in groupby(connection.execute(rows), key=lambda row: row.work):
+        its = list(grouped)
+        try:
+            entries = tuple(WORK_ROWS.entry_of(row._asdict()) for row in its)
+        except UnreadableEntryError as error:
+            # Not swallowed: given to the caller, in place of the work's entries.
+            found[work] = error
+        else:
+            found[work] = LastEntry(its[-1].number, its[-1].added_by), entries
+    return found
 
 
 def member_entries_of(connection: Connection, member: MemberName) -> tuple[MemberEntry, ...]:
