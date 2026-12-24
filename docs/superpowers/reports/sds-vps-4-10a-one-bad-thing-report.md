@@ -13,7 +13,9 @@ Outcome: done
 
 ## Checks
 
-@@CHECKS@@
+- `make check`: `all checks: passed`, on this branch merged with `main` at `32ba804a`: 24,587 tests collected, 24,587 passed. It ran as CI runs it, in 4 parts and the other checks, then combined. `many_works/` in both places keeps its limits.
+- Three earlier whole runs failed. The first found two tests: `intake/test_add_a_request.py`, reordered here, and the proof that runs the suite in a copy, which hit its 600 s limit. In the others, this machine's test database ran out of connections, then memory ran out.
+- `/code-review` found 3 things: one is fixed, and two are concerns below. The risk check says `high-risk`, so the vendor review ran three times (Claude and Codex finished, agy is off by configuration), before the merge. Of its 6 findings, 4 are fixed and 2 are left, both under concerns.
 - Failing first: each new test ran against `28b7e98a`'s code and failed for its point, and the review's fixes failed without the fix. Points 3 and 4 ran on PostgreSQL 18 here; CI uses 16.
 - Assertions changed because behavior did: a read refused whole is now one line (`record/pages/test_the_pages.py`, `record/reading/` (3 files), `web/client_paths/reading/test_the_read_route.py`, `members_and_directives/rotation/test_the_record.py`, `intake/exposure/test_the_read.py`); a second token check fetches nothing, so `intake/test_add_a_request.py` has its failed fetch first (`identity_and_secrets/test_rule_26.py`); one encryption key beside good ones is skipped, so that case holds it alone (`test_rule_30.py`); `delete_work/conftest.py` lifts its holds. Kind counts and one moved call site were updated.
 
@@ -24,7 +26,7 @@ Once a release that reads `WorkDeleted` is out and `last_release.toml` is writte
 ## Concerns
 
 - The server kit (`deploy/server/kit_record.py`, `MIGRATED`) skips the migration command once the grants exist, so a second kit run doesn't check the rights again after exit 1 or 3. It isn't in this handoff's files. The kit should ask again.
-- An unreadable work whose readable entries don't say whose it is keeps its name on its line, as before.
+- An unreadable work whose readable entries don't say whose it is keeps its name on its line, as before, and an existing test holds that. The vendor review would hide it.
 - The record's own names take a place on a page and in the page count, as its backups already do.
 - "Is it held" is also worked out in `orchestrator/held_updates.py`, which isn't this handoff's.
 - The command names what a role holds. An admin option on a role that itself holds nothing isn't named, since it gives no reach into the record.
