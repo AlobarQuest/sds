@@ -13,7 +13,8 @@ This PR holds the whole change: `sds-readiness`, described in `sds-vps-4-12-read
 
 ## Checks
 
-- `make check`, with `main` merged in: RESULT
+- The whole check, with `main` merged in: `all checks: passed`, exit 0; 24,545 tests collected, 24,545 passed, 0 recorded failures. It was run by the commands CI uses (`check-part` for each of four parts, `check-others`, `check-combined`), with part 4 after the rest. Only this line changed after it.
+- Two runs of `make check` as one command, with four parts at once, failed before that. In both, part 4 was killed when the machine ran out of memory, and the test that runs the whole suite again passed its 600-second limit. The first also found a listed word in a new test, since fixed; in the second, one more test that runs `make check` failed, with its types check unanswered. Both tests passed in the run above.
 - 13 new test cases, 10 of which failed before the code: a dependency not locked, no dependencies, a version locked in another form, hosts too long in each of the file's two places, the longest host allowed, a correction with a long host, and the command's own refusal.
 - `/code-review` (medium) of this round: no fault in the change. Of four findings, two led to clearer words in a page and a report, one is the last call below, and one is outside this change and was given to HQ. The risk check: `normal`.
 - Not run: a real app's repository or a real address.
