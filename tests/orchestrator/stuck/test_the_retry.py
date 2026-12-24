@@ -25,7 +25,7 @@ def test_it_is_refused_at_intake_and_at_decide(flow, stage):
         retried_entry(flow, stage=stage)
 
 
-@pytest.mark.parametrize("call_name", ["", "  ", None, 1])
+@pytest.mark.parametrize("call_name", ["  ", None, 1])
 def test_it_is_refused_without_a_call_name(flow, call_name):
     with pytest.raises(
         ValueError,

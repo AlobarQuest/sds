@@ -37,7 +37,7 @@ there says.
   (rule 30); or that it had no reply yet; or that Release deployed no app to read. Watch and
   report's own line, naming each round branch, stays its own (D-152).
 
-The Warden's second close of work stopped at Watch and report is that stage's account (D-153): it
+The Warden's second close of ended work, at Make or later, is Watch and report's account (D-153): it
 names each round branch SDS left (`sds.watch_and_report.branches.branches_left`), by the name SDS
 gave it, or says that none was left.
 

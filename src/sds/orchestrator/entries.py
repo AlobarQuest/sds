@@ -655,8 +655,14 @@ def is_stop_name(name: object) -> bool:
 
 def names_a_stop_at(stage: Stage, name: object) -> bool:
     """Whether `name`, at `stage`, is a stop's name where the Warden's retry names a stop (D-153).
-    There, a retry of that name lifts a stop, and no stuck entry has it (D-158)."""
-    return Stopped in RETRY_NAMES.get(stage, ()) and is_stop_name(name)
+    There, a retry of that name lifts a stop, and no stuck entry has it (D-158).
+
+    At Watch and report it's any stop's name. At Make, Verify, and Release it's the first stop's
+    alone, "": a number there may be a call's name, which a retry there names. So a retry lifts no
+    later stop there, and the Warden's second close ends one."""
+    if Stopped not in RETRY_NAMES.get(stage, ()):
+        return False
+    return is_stop_name(name) if stage is Stage.WATCH_AND_REPORT else name == ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -814,16 +820,18 @@ class Retried(Entry):
     or on work waiting at Release past its time limit (D-144, D-145), at the stage and round where
     the work stands. Or the Warden retries Watch and report on work stuck there (D-158), on work
     waiting there on a failed health read when SDS can't say whether the app was failing before the
-    merge (D-157 A), or on work closed or cancelled that SDS stopped there (D-153). It isn't a
-    failed round, so the round doesn't change and rule 37's count doesn't move.
+    merge (D-157 A). Or the Warden retries work closed or cancelled that SDS stopped at Make or
+    later (D-153): before Watch and report, the stage doesn't run again, and the work goes on to
+    Watch and report. It isn't a failed round, so the round doesn't change and rule 37's count
+    doesn't move.
 
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
     the call name of the `Stuck` it retries, so one retry answers one stuck entry. At Propose it's
     the number of the draft's try it follows, the `DraftTried`'s name. For other waiting work it's
     the call name of the latest `Replied` at the stage in the round, at Make, at Verify, at Release,
     or, for the failed health read, at Watch and report, so a retry sent again with no new reply is
-    a repeat. At Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so
-    one retry lifts one stop, and any other name names a stuck entry or a reply. It holds no text of
+    a repeat. A stop's name (`names_a_stop_at`) names the `Stopped` it lifts, so one retry lifts one
+    stop, and any other name names a stuck entry or a reply. It holds no text of
     its own and none of GitHub's words.
     """
 
@@ -874,14 +882,15 @@ class Lifted(Entry):
 # name: at Propose, a draft's try; at Make, a stuck entry or a reply (D-165, which applies D-145 at
 # Make); at Verify, a reply (D-145 read for Verify, since Verify raises no work as stuck); at
 # Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck entry
-# (D-158), a reply (D-157 A), or a stop (D-153). `names_a_stop_at` tells a stop apart by the name.
+# (D-158) or a reply (D-157 A); and at each from Make on, a stop on work that had ended (D-153).
+# `names_a_stop_at` tells a stop apart by the name.
 # The Warden's act, not the record, takes a retry naming a reply at Watch and report only for a
 # failed health read (`sds.orchestrator.retrying`).
 RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
     Stage.PROPOSE: (DraftTried,),
-    Stage.MAKE: (Stuck, Replied),
-    Stage.VERIFY: (Replied,),
-    Stage.RELEASE: (Stuck, Replied),
+    Stage.MAKE: (Stuck, Replied, Stopped),
+    Stage.VERIFY: (Replied, Stopped),
+    Stage.RELEASE: (Stuck, Replied, Stopped),
     Stage.WATCH_AND_REPORT: (Stuck, Replied, Stopped),
 }
 
@@ -938,16 +947,17 @@ class Closed(Entry):
     """The Warden closes work that came to them, that SDS raised as stuck, that waits past its time
     limit, that SDS holds at Watch and report, or that SDS stopped, at the stage and round where it
     stands. Closed held work stays held until the Warden lifts the hold. Or the Warden closes, a
-    second time, work closed or cancelled that SDS stopped at Watch and report (D-153): the second
-    close, which ends the work where it stands.
+    second time, work closed or cancelled that SDS stopped at Make or later, or that's past Watch
+    and report's time limit (D-153): the second close, which ends the work where it stands.
 
     `ends_stop` is None for a first close, and for a second close the number of the stop it ends
-    at its place. `account` is what was done at that stage (`check_account`); a second close
-    always holds Watch and report's. A first close's name is "", as every close stored before the
-    second close is (rule 28), so a work has one first close in one place. A second close's name is
-    `second_close_name`'s for its stop, as a retry names the stop it lifts, so it never shares a key
-    with a first close at Watch and report, or with a second close of another stop. Who may close
-    what is `sds.orchestrator.closing`'s to say.
+    at its place, or, when no stop shows there, the number the next one would have
+    (`sds.orchestrator.place.stop_a_second_close_names`). `account` is what was done at that stage
+    (`check_account`); a second close always holds Watch and report's. A first close's name is "",
+    as every close stored before the second close is (rule 28), so a work has one first close in one
+    place. A second close's name is `second_close_name`'s for its stop, as a retry names the stop it
+    lifts, so it never shares a key with a first close at Watch and report, or with a second close
+    of another stop. Who may close what is `sds.orchestrator.closing`'s to say.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
@@ -962,8 +972,8 @@ class Closed(Entry):
             return
         if type(self.ends_stop) is not int or self.ends_stop < 1:
             raise ValueError("the stop a second close ends is named by its number, from 1")
-        if self.stage is not Stage.WATCH_AND_REPORT:
-            raise ValueError("a second close is at Watch and report")
+        if self.stage not in FROM_MAKE:
+            raise ValueError("a second close is at Make or later")
         if self.account is None:
             raise ValueError("a second close holds Watch and report's account")
 

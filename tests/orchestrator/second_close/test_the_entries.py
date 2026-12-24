@@ -1,4 +1,4 @@
-"""D-153: the second close is a `Closed` at Watch and report that holds that stage's account. Its
+"""D-153: the second close is a `Closed` at Make or later that holds Watch and report's account. Its
 name is the name of the stop it ends, so it never shares a key with a first close, or with a second
 close of another stop."""
 
@@ -33,10 +33,13 @@ def test_a_first_and_a_second_close_at_one_place_have_different_keys():
     assert (first.second, second.second, later.second) == (False, True, True)
 
 
-@pytest.mark.parametrize("stage", [Stage.MAKE, Stage.VERIFY, Stage.RELEASE])
-def test_a_second_close_is_only_at_watch_and_report(stage):
-    with pytest.raises(ValueError, match="Watch and report"):
-        closed(stage=stage)
+@pytest.mark.parametrize("stage", Stage)
+def test_a_second_close_is_only_at_make_or_later(stage):
+    if stage in (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT):
+        assert closed(stage=stage).second
+        return
+    with pytest.raises(ValueError, match="^a second close is at Make or later$"):
+        closed(stage=stage, account=None)
 
 
 def test_a_second_close_holds_its_account():

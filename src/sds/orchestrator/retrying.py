@@ -30,11 +30,13 @@ has nothing to retry (D-156 change 4). Each is refused as not stuck or waiting, 
 words, since the model gives none of them a retry. Closed or cancelled work is refused even when a
 stuck entry stands there, since the record alone takes a retry of it.
 
-The Warden may retry work that's closed or cancelled, and that SDS stopped at Watch and report
-where it stands (D-153): the retry names the stop and lifts it, and the stage runs again
-(`stop_to_lift`). Once the Warden has closed the work a second time, a retry is refused as closed,
-even when the first end was a cancel. Retrying any other stopped work isn't built yet, and it's
-refused in those words, not refused for good, even when the work is stuck too.
+The Warden may retry work that's closed or cancelled, and that SDS stopped at Watch and report where
+it stands (D-153): the retry names the stop and lifts it, and the stage runs again (`stop_to_lift`).
+A retry that lifts a stop at an earlier stage is read, and refused here until the last release reads
+it too (rule 29, `stop_the_warden_may_act_on`). Once the Warden has closed the work a second time, a
+retry is refused as closed, even when the first end was a cancel. Retrying any other stopped work
+isn't built yet, and it's refused in those words, not refused for good, even when the work is stuck
+too.
 
 The Warden may retry a request at Propose past its time limit when its drafts used every try since
 the last retry there and no reply is kept: the draft station gives the draft its tries again
@@ -53,9 +55,16 @@ from collections.abc import Sequence
 from enum import Enum
 
 from sds.orchestrator.closing import CantClose
-from sds.orchestrator.entries import RETRY_NAMES, STUCK_AT, Entry, Requested, Stopped, stages_said
+from sds.orchestrator.entries import (
+    STUCK_AT,
+    Entry,
+    Requested,
+    Stopped,
+    names_a_stop_at,
+    stages_said,
+)
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import Place, stop_on_ended_work
+from sds.orchestrator.place import Place, stop_the_warden_may_act_on
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import (
     WAITS_AT,
@@ -145,8 +154,7 @@ def _refusal_at_propose(
 
 
 def stop_to_lift(place: Place) -> Stopped | None:
-    """The stop the Warden's retry lifts, where that stage's retry names a stop: the stop on ended
-    work (`stop_on_ended_work`, D-153)."""
-    if Stopped not in RETRY_NAMES.get(place.stage, ()):
-        return None
-    return stop_on_ended_work(place)
+    """The stop the Warden's retry lifts, where a retry can name it (`names_a_stop_at`): the stop on
+    ended work (`stop_the_warden_may_act_on`, D-153)."""
+    stop = stop_the_warden_may_act_on(place)
+    return stop if stop is not None and names_a_stop_at(stop.stage, stop.name) else None

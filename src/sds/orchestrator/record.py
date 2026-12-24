@@ -24,9 +24,9 @@ class Record(Protocol):
         Adding a `Stuck` raises, without repeating it, when the record holds no `Replied` of its
         call name at its work, stage, and round. Adding a `Retried` raises, without repeating it,
         when the record holds no entry of a kind `entries.RETRY_NAMES` gives for its stage, of its
-        name, at its work, stage, and round: a `DraftTried` at Propose, a `Stuck` or a `Replied` at
-        Make or at Release, a `Replied` at Verify, a `Stuck`, a `Replied`, or a `Stopped` at Watch
-        and report, where a stop's name names a `Stopped` alone.
+        name, at its work, stage, and round: a `DraftTried` at Propose; a `Stuck`, a `Replied`, or
+        a `Stopped` at Make, at Release, or at Watch and report; a `Replied` or a `Stopped` at
+        Verify. A stop's name (`entries.names_a_stop_at`) names a `Stopped` alone.
         Adding a `Cancelled` at Watch and report raises, without repeating it, unless the record
         holds a `Held` at its work, stage, and round, and no `Lifted` there: the client cancels held
         work from the hold (`sds.record.cancelled_check`).

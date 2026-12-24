@@ -180,7 +180,7 @@ def test_a_stop_after_a_cancel_still_shows(flow):
     assert flow.step().kind is StepKind.STOPPED
 
 
-def test_a_cancel_after_a_stop_lost_the_race(flow):
+def test_a_cancel_after_a_stop_counts_and_lifts_it(flow):
     flow.run_to(Stage.MAKE)
     flow.record.add(
         Stopped(
@@ -189,8 +189,9 @@ def test_a_cancel_after_a_stop_lost_the_race(flow):
     )
     cancel(flow)
     place = place_of(flow)
-    assert place.cancelled is None
-    assert flow.step().kind is StepKind.STOPPED
+    assert (place.cancelled, place.stopped) == (flow.of(Cancelled)[0], None)
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
 
 
 def test_work_that_needed_nothing_has_reached_release_and_is_finished(flow):

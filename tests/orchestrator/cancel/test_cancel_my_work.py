@@ -188,8 +188,9 @@ def test_a_cancel_that_loses_the_race_to_release_is_refused_and_kept_with_no_eff
     assert flow.run_accepted().kind is StepKind.FINISHED
 
 
-def test_a_cancel_that_loses_the_race_to_a_stop_is_refused_and_kept_with_no_effect(flow, cancel):
-    """The conveyor stops the work between the path's read and its add."""
+def test_a_cancel_that_a_stop_came_in_before_is_stored_and_ends_the_work(flow, cancel):
+    """The conveyor stops the work between the path's read and its add. The record reads the work as
+    cancelled, so the answer says so. A cancel sent once the work is stopped is refused."""
     flow.run_to(Stage.MAKE)
     stopped = Stopped(
         work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
@@ -200,14 +201,26 @@ def test_a_cancel_that_loses_the_race_to_a_stop_is_refused_and_kept_with_no_effe
             self.record.add(stopped)
             super().add(entry)
 
-    answer = cancel(record=StopsFirst(flow.record))
-    assert answer.refusal is Refusal.CANT_CANCEL
-    assert CantCancel.STOPPED.value in answer.reason
+    assert cancel(record=StopsFirst(flow.record)) == STORED
     [kept] = flow.of(Cancelled)
     entries = flow.record.entries(flow.work)
     assert entries.index(kept) > entries.index(stopped)
-    assert placed(flow).cancelled is None
-    assert flow.step().kind is StepKind.STOPPED
+    assert (placed(flow).cancelled, placed(flow).stopped) == (kept, None)
+    assert flow.run().kind is StepKind.FINISHED
+
+
+def test_a_cancel_of_work_already_stopped_is_refused_and_adds_nothing(flow, cancel):
+    """Until the last release reads a cancel after a stop as this one does (rule 29)."""
+    flow.run_to(Stage.MAKE)
+    flow.record.add(
+        Stopped(
+            work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="x"
+        )
+    )
+    answer = cancel()
+    assert answer.refusal is Refusal.CANT_CANCEL
+    assert CantCancel.STOPPED.value in answer.reason
+    assert flow.of(Cancelled) == []
 
 
 def test_a_cancel_that_loses_the_race_to_another_cancel_is_refused_as_already_cancelled(

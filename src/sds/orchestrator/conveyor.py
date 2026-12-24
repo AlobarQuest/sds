@@ -37,10 +37,11 @@ each read for their own round.
 Work cancelled or closed at Make or later goes on, once the Warden's stop is clear: its later stages
 each get a "nothing was needed" line, it moves to Watch and report, and that stage runs and deletes
 its round branches (D-148, `next_move.after_the_end`). A stop after the cancel or the close still
-stops it, until the Warden's retry at Watch and report lifts it (D-153): then the stage runs again,
-and a kept reply is used as it is, so a branch already deleted isn't asked again.
-Or the Warden closes it a second time (D-153): the work ends there, as closed, with no stage run
-and no call placed, whatever the Warden's stop says.
+stops it, until the Warden's retry lifts it (D-153): then Watch and report runs again, and a kept
+reply is used as it is, so a branch already deleted isn't asked again. Lifted at an earlier stage,
+the work goes on to Watch and report as above, and the stage it stopped at doesn't run again. Or the
+Warden closes it a second time (D-153): the work ends there, as closed, with no stage run and no
+call placed, whatever the Warden's stop says.
 
 Each stop is numbered at its place, its work, stage, and round: the step counts the stops the
 record holds there, and the next one gets the next number, so a stop after a retry is a new entry
