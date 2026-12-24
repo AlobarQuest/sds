@@ -21,8 +21,13 @@ They never show a wrong list. It ends when both images are the new release. The 
 
 - `make check`: `all checks: passed`, with 23,992 tests passed and 0 failed.
 - With 5,000 finished works on real PostgreSQL, the list took 0.08 to 0.13 s, and one work's read about 1 ms. The test
-  allows 3 s and 8 entries read of each work's 17, and takes well under a minute with its load. The first CI run failed on that
-  limit, then 4: PostgreSQL 16 reads 5 where 18 reads 3. Only the limit changed.
+  allows 3 s and 8 entries read of each work's 17, and takes well under a minute with its load.
+- CI's first run failed on that limit, then 4: PostgreSQL 16 reads 5 where 18 reads 3. Only the limit changed.
+- CI's second run failed on one test this doesn't touch, `test_a_lines_readers_take_time_that_grows_with_its_length` in
+  `tests/checks/test_secret_files_check.py`: a ratio of two times was 32.3, and its limit is 31.6. It passed in the same
+  run's other pass over the tests. It's unchanged here. A third run came with this line.
+- One local `make check` failed when the type checker was killed and a nested check ran out of time on a busy machine.
+  The next one, on the same commit, passed.
 - `/code-review` found 3 things. Fixed: a stopped work with a later cancel or close stays among those that wait. The
   other two are under concerns: a last page that lists no work, and where a marked credential is listed.
 - The risk check says `high-risk`, so the vendor review ran: Claude and Codex finished, agy is off by configuration. It
@@ -32,6 +37,7 @@ They never show a wrong list. It ends when both images are the new release. The 
 
 ## Concerns
 
+- That timing test can fail CI for any change. It needs a look of its own.
 - The names' query still visits a few rows of every work inside PostgreSQL: about 1 s at 50,000 works. Going lower
   needs a schema change.
 - Every page of the list reads each waiting work whole, with no limit, and each member's onboarding record.
