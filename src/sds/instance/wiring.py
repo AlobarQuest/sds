@@ -4,6 +4,7 @@
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
 reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), house rule 2's
 (`rotation_lane`), the lane that raises an exposed credential SDS can't rotate (`exposure_lane`),
+the lane that raises an exposed secret SDS is rotating (`ExposedRotationsLane`),
 the lane that tracks the age of the client's own secrets (`client_ages_lane`), the lane that puts
 Change Manager's credential back (`credential_lane`), and the lane that has the instance's own
 record backed up (`record_backup_lane`). What the instance reaches outside itself, and what needs a
@@ -122,6 +123,7 @@ from sds.instance.settings import Settings
 from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
 from sds.intake.client_ages_lane import ClientAgeReport, ClientAgesLane
+from sds.intake.exposed_rotations_lane import ExposedRotationReport, ExposedRotationsLane
 from sds.intake.exposure_lane import ExposureLane, ExposureReport
 from sds.intake.exposure_settings import (
     EXPOSURE_RAISED_AGAIN_EVERY,
@@ -225,6 +227,7 @@ type Report = (
     | BackupMissed
     | RotationReport
     | ExposureReport
+    | ExposedRotationReport
     | ClientAgeReport
     | CredentialReport
     | RecordBackupReport
@@ -466,6 +469,11 @@ def wire(
             ),
             off_the_loop(
                 "the exposed credentials' lane", SaysWhereItLooked(exposures), only_alerts=True
+            ),
+            off_the_loop(
+                "the exposed secrets' rotations' lane",
+                ExposedRotationsLane(outside.record, outside.stop),
+                only_alerts=True,
             ),
             off_the_loop(
                 "the ages lane of the secrets SDS doesn't rotate",

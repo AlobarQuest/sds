@@ -35,13 +35,15 @@ work it starts are `npm_texts.NPM_TEXTS`.
 Through the "something happened" door, a secret SDS makes for itself that's due to be rotated
 (`rotation`): a fact, from a module, that the secret is exposed (house rule 1) or past its rotation
 age (house rule 2). Checked, it starts one work of the kind a rotation, whose first entry is the
-fact itself, naming the client and no member, and no member's record holds it; a secret that
-already has a rotation open finds that work. It gives the same three answers. Its rotation lane
-(`rotation_lane`), given the store's reader of when a secret last changed, the rotation age, and the
-Warden's stop, reports each secret past its age through that door, and gives Intake's answer for
-each, none for a secret within its age, or couldn't check for a read that failed. The rotation age
-and how often the lane runs are settings whose defaults the lane declares. The stage's line for a
-rotation names its secret.
+fact itself, naming the client and no member, and no member's record holds it; a secret past its age
+that already has a rotation open finds that work, and an exposed one finds only an open rotation
+that's for an exposure and hasn't asked for its switch. Its lane for the exposed secrets SDS is
+rotating (`exposed_rotations_lane`) gives each one's open rotation, and what that waits for. It
+gives the same three answers. Its rotation lane (`rotation_lane`), given the store's reader of when
+a secret last changed, the rotation age, and the Warden's stop, reports each secret past its age
+through that door, and gives Intake's answer for each, none for a secret within its age, or couldn't
+check for a read that failed. The rotation age and how often the lane runs are settings whose
+defaults the lane declares. The stage's line for a rotation names its secret.
 
 Its exposure door (`exposure`, rules 24 and 30) takes an exposed secret of the client's own at the
 client's vendors, which SDS can't rotate, from a module: checked whole, and its client and member

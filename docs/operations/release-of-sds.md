@@ -241,7 +241,23 @@ Never take a migration back.
 5. Check both digests, and that `/health/live` gives `<last>`. Then resume the pass, and clear the stop.
 
 If the landlord itself is what's wrong, ask the Warden before going back to its last image: nothing checks that
-the last release's landlord reads the state the new one wrote.
+the last release's landlord reads the state the new one wrote. Two things are known of it:
+
+- **Its list.** This release's kit gives the client's record a `role`, and the last landlord refuses a list that has
+  one, so every ask would be refused. So do all of the steps above first, with the new landlord still running: the
+  last release's kit, in step 4, writes the list without it. Then, before you remove the new landlord's container,
+  look:
+
+  ```sh
+  docker exec <landlord> grep -n role /var/lib/sds-landlord/clients.toml
+  ```
+
+  If it still gives a line, such as when more than one client is on the list and the kit leaves it alone, take each
+  `role` out with [the list's own command](server-run.md#changing-the-landlords-list), and look again. Never edit the
+  file in place. Without a `role`, a rotation of the record's password couldn't check, and changes nothing. The new
+  release's kit writes it again when you go forward; for another client, put it back with the command.
+- **When each client's credential was made.** The last landlord leaves that file as it is, and doesn't watch the
+  ages. A credential it makes has no known time, so the new landlord raises that one until there's another.
 
 To go forward again, start from the top. A record that's migrated already has no migration to apply.
 

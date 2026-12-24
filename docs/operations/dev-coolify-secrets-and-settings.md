@@ -94,6 +94,7 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_RELEASES_ADDRESS` | unset | Where [the list of approved releases](releases.md) is read: a file on a branch of a public GitHub repository, `https://raw.githubusercontent.com/<owner>/<repository>/<branch>/<file>`. This repository's `deploy/releases.toml` on `main` when it's unset |
 | `SDS_LANDLORD_RELEASE_LIMIT_SECONDS` | unset | Seconds a part may run another release than the approved one until that raises an alert, from 3600 to 604800; 86400, 24 hours, when it's unset |
 | `SDS_LANDLORD_RELEASE_HEARTBEAT_FILE` | unset | Where the running release's heartbeat's address is placed; `/run/sds/release-heartbeat-address` when it's unset, which is where the kit places it, so the kit refuses a settings file that gives this |
+| `SDS_LANDLORD_CREDENTIAL_AGE_DAYS` | unset | The age in days, from 1 to 90, from which [a client's landlord credential](exposed-secret.md#a-secret-thats-only-old) raises an alert; 90 when it's unset |
 | `SDS_LANDLORD_MIGRATION_CPU_MILLICORES` | unset | The CPU limit on one migration's build and on its run, in millicores, at most 64000; set all three migration settings or none, with no default. Unset, a migrate ask is couldn't check |
 | `SDS_LANDLORD_MIGRATION_MEMORY_MIB` | unset | The memory limit on one migration's build and on its run, in MiB, at most 262144; set with the other two |
 | `SDS_LANDLORD_MIGRATION_SECONDS` | unset | The time limit on one migration's build and on its run, each, in seconds, at most 1800; set with the other two |

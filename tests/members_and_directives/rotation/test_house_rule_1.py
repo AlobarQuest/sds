@@ -133,14 +133,14 @@ def test_house_rule_1_a_second_exposure_before_the_switch_finds_the_open_rotatio
     assert flow.record.works() == (first.work,)
 
 
-def test_house_rule_1_a_second_exposure_from_the_switch_on_is_reported_again(exposed):
+def test_house_rule_1_a_second_exposure_from_the_switch_on_is_a_rotation_of_its_own(exposed):
     exposed.step_until(lambda: exposed.asked_for(Step.SWITCH))
     work = exposed.work
     second = exposed.report(WhyRotate.EXPOSED, fact="found in another made-up log")
 
-    assert second.taken is Taken.COULDNT_CHECK
-    assert "reported again" in second.reason
-    assert exposed.record.works() == (work,)
+    assert second.taken is Taken.STORED
+    assert second.work != work
+    assert exposed.record.works() == (work, second.work)
 
 
 def test_house_rule_1_the_old_value_is_kept_aside_before_the_swap_and_deleted_after(exposed):

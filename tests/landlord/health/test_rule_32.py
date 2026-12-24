@@ -3,6 +3,7 @@ range for it, or that isn't a whole number, refuses the start by its name."""
 
 import pytest
 
+from sds.identity_and_secrets.secret_ages import ROTATION_AGE
 from sds.landlord.settings import SettingError, settings_from
 from tests.landlord.test_settings import GOOD
 
@@ -31,6 +32,17 @@ def test_rule_32_the_release_checks_settings_are_held_to_the_codes_own_and_empty
             with pytest.raises(SettingError) as refused:
                 settings_from(GOOD | {name: value})
             assert refused.value.settings == (name,)
+
+
+def test_rule_32_a_credentials_age_may_only_be_shortened_and_empty_is_the_rotation_age():
+    name = "SDS_LANDLORD_CREDENTIAL_AGE_DAYS"
+    assert settings_from(GOOD).credential_age_days == ROTATION_AGE.days == 90
+    assert settings_from(GOOD | {name: ""}) == settings_from(GOOD)
+    assert settings_from(GOOD | {name: "1"}).credential_age_days == 1
+    for bad in ("0", "91", "x", "-1", "1.5"):
+        with pytest.raises(SettingError) as refused:
+            settings_from(GOOD | {name: bad})
+        assert refused.value.settings == (name,)
 
 
 @pytest.mark.parametrize(

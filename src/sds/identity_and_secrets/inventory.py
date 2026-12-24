@@ -138,8 +138,10 @@ CLIENTS_SECRETS: Final = (MODEL_SECRET,)
 WARDENS_SECRETS: Final = (ALERT_HUB_TOKEN, BITWARDEN_TOKEN, LANDLORD_CREDENTIAL)
 # Those that SDS doesn't rotate and can read the age of, which it raises at its own rotation age.
 AGES_RAISED: Final = (MODEL_SECRET, ALERT_HUB_TOKEN)
-# Those whose age the instance can't read, and why: the server's kit, which placed each, knows.
+# Those whose age the instance can't read, and why. The landlord made its credential, so it watches
+# that one's age (`sds.landlord.credential_times`). The Warden made the Bitwarden token, whose date
+# nothing in SDS can read, so its age is watched by nothing.
 NO_AGE_HERE: Final = {
     BITWARDEN_TOKEN: "it's the token every read of the store is made with, and is in no store",
-    LANDLORD_CREDENTIAL: "the instance has only its placed file, whose time is its container's",
+    LANDLORD_CREDENTIAL: "the landlord made it, knows when, and raises its age itself",
 }

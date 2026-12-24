@@ -14,13 +14,15 @@ from sds.identity_and_secrets.inventory import (
     RECORD_PASSWORD,
     ROTATED,
 )
-from sds.instance.report_exposure import COULDNT_CHECK, OPEN, REFUSED, WAITS
+from sds.instance.report_exposure import COULDNT_CHECK, NOT_KNOWN, OPEN, REFUSED, WAITS
 from sds.intake.exposure_report import NO_NAME, NOT_FOR_A_MEMBER, Response
+from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import SecretToRotate, WhyRotate
 from sds.orchestrator.exposures import Exposed
 from sds.orchestrator.stop import Switch
-from tests.instance.report_exposure.conftest import NOW
+from tests.instance.report_exposure.conftest import CLIENT, NOW
 
 
 @pytest.mark.parametrize("secret", [each.name for each in INVENTORY])
@@ -119,3 +121,41 @@ def test_a_report_under_the_stop_is_kept_and_says_that_the_rotation_waits(report
 
     assert (rotation.code, notice.code) == (OPEN, OPEN) and len(parts.record.kept) == 2
     assert rotation.line["waits"] == WAITS and "waits" not in notice.line
+
+
+@pytest.mark.parametrize("secret", ROTATED)
+def test_an_exposure_beside_an_open_rotation_is_recorded_and_says_what_it_waits_for(
+    report, parts, secret
+):
+    scheduled = a_secret_to_rotate(
+        parts.record,
+        RotationFact(
+            client=CLIENT.name,
+            secret=secret,
+            why=WhyRotate.PAST_ITS_AGE,
+            fact="past a made-up age",
+            by=Actor(ActorKind.MODULE, "a made-up module"),
+            at=NOW - timedelta(days=1),
+        ),
+    ).work
+
+    done = report(secret)
+
+    assert done.code == OPEN and done.line["work"] != scheduled
+    assert parts.record.works() == (scheduled, done.line["work"])
+    assert f"until {scheduled}" in done.line["waits"]
+
+
+def test_an_exposure_whose_wait_cant_be_read_is_still_said_to_be_recorded(report, parts):
+    entries = parts.record.entries
+
+    def unread_once_recorded(work):
+        if entries(work):
+            raise OSError("made-up failure")
+        return entries(work)
+
+    parts.record.entries = unread_once_recorded
+
+    done = report(RECORD_PASSWORD)
+    assert done.code == OPEN and done.line["waits"] == NOT_KNOWN
+    assert "made-up failure" not in done.said

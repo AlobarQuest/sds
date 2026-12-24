@@ -9,12 +9,15 @@ secret's making.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
-from typing import NoReturn, Protocol
+from typing import Final, NoReturn, Protocol
 
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
+
+# The age at which a secret is due a new value (house rule 2). A setting may only shorten it.
+ROTATION_AGE: Final = timedelta(days=90)
 
 
 class Changed(Enum):

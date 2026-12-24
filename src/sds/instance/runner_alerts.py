@@ -40,6 +40,7 @@ class RunnerAlert(Enum):
     BACKUP_MISSED = "A member's last good backup is older than a night"
     RECORD_BACKUP_MISSED = "The last good backup of an instance's own record is older than a night"
     EXPOSED_CREDENTIAL = "A credential SDS can't rotate is exposed"
+    EXPOSED_AND_ROTATING = "A secret SDS rotates is exposed"
     CREDENTIAL_NOT_KNOWN_TO_WORK = "Change Manager's credential isn't known to work"
     CLIENTS_SECRET_PAST_ITS_AGE = "A client's own secret is past its rotation age"
     SECRET_PAST_ITS_AGE = "A secret SDS makes for itself is past its rotation age"

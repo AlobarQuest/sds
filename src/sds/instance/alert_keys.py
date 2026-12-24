@@ -138,6 +138,11 @@ def exposure_key(instance: str, work: str) -> str:
     return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
 
 
+def exposed_rotation_key(instance: str, work: str) -> str:
+    """One key for each rotation of an exposed secret, open until the rotation ends."""
+    return f"sds:{key_part(instance)}:exposed-rotation:{key_part(work)}"
+
+
 def client_age_key(instance: str, secret: str) -> str:
     """One key for each secret past its age, whoever rotates it."""
     return f"sds:{key_part(instance)}:client-age:{key_part(secret)}"

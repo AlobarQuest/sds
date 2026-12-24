@@ -1,7 +1,12 @@
 """The landlord's health as a whole: every check, by its name in the health answer. `/health/ready`
 gives it, and the heartbeat sends what it calls for. It asks no vendor: it reads what each schedule
 last found, and the list, the free disk, and the note of the last good copy of the landlord's state,
-which are the server's own. That copy is a check only once it's set (`state_copy`)."""
+which are the server's own. That copy is a check only once it's set (`state_copy`).
+
+Each client's credential's age (`credential_times`) is beside those checks, not one of them: a
+landlord is as ready with an old credential, and the kit, which waits for it to be ready, is what
+places a new one. The health answer shows it, and the heartbeat sends what both call for
+(`health_of`), so an old one, or one whose time isn't known, is an alert."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -9,6 +14,7 @@ from typing import Final
 
 from sds.checks.result import Result, combine
 from sds.landlord.asks import Landlord
+from sds.landlord.credential_times import credential_ages
 from sds.landlord.launch_network import readiness as firewalls_readiness
 
 STATE_BACKUP: Final = "state_backup"
@@ -26,9 +32,21 @@ class Readiness:
     @property
     def whole(self) -> Result:
         """Failed outranks couldn't check, with every reason there is."""
-        name, each = "the landlord's readiness", tuple(self.checks.values())
-        reason = "; ".join(one.reason for one in each if one.reason)
-        return Result(name, combine(name, each).answer, reason)
+        return _whole("the landlord's readiness", *self.checks.values())
+
+
+def _whole(name: str, *each: Result) -> Result:
+    reason = "; ".join(one.reason for one in each if one.reason)
+    return Result(name, combine(name, each).answer, reason)
+
+
+def ages_of(landlord: Landlord) -> Result:
+    return credential_ages(landlord.hashes, landlord.credential_age, landlord.launches.now())
+
+
+def health_of(landlord: Landlord) -> Result:
+    """What the heartbeat sends: the readiness, and each client's credential's age."""
+    return _whole("the landlord's health", readiness_of(landlord).whole, ages_of(landlord))
 
 
 def readiness_of(landlord: Landlord) -> Readiness:

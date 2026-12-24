@@ -142,14 +142,24 @@ def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
     assert len(flow.record.works()) == 1
 
 
-def test_house_rule_2_an_exposure_during_an_open_rotation_for_its_age_is_reported_again(flow):
+def test_house_rule_2_an_exposure_beside_a_rotation_for_its_age_is_a_rotation_of_its_own(flow):
     [scheduled] = lane(flow, changed(91)).report(NOW)
 
     exposed = flow.report(WhyRotate.EXPOSED)
 
-    assert exposed.taken is Taken.COULDNT_CHECK
-    assert "reported again" in exposed.reason
-    assert flow.record.works() == (answered(scheduled).work,)
+    assert exposed.taken is Taken.STORED
+    assert flow.record.works() == (answered(scheduled).work, exposed.work)
+
+
+def test_house_rule_2_a_secret_past_its_age_stays_past_it_beside_an_exposures_rotation(flow):
+    lane(flow, changed(91)).report(NOW)
+    flow.report(WhyRotate.EXPOSED)
+
+    # Verify's write-back changed the store's value, so the store says it changed just now.
+    [again] = lane(flow, changed(0)).report(NOW + timedelta(hours=1))
+
+    assert again.past
+    assert len(flow.record.works()) == 2
 
 
 def test_house_rule_2_the_age_is_read_from_the_last_switch_in_the_record_not_the_store(flow):

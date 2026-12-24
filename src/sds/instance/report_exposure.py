@@ -11,21 +11,24 @@ tells the Warden and the client until it's marked rotated. `docs/operations/expo
 which, for each secret. Run again while that's open, it finds it and starts nothing more.
 
 The report is taken whatever the Warden's stop says: it's an entry, and the instance tells of it. A
-rotation waits until the stop is cleared, and the command says so.
+rotation waits until the stop is cleared, and until another rotation of the same secret has ended,
+and then goes on by itself. The command says which it waits for.
 
 It ends in one JSON log line on stdout, which says which response is open and by which work, or why
-there's none. It exits 0 for a response that's open, 2 for a report that's refused, and 3 when it
-couldn't check, which reports nothing: run it again.
+there's none. It exits 0 for a response that's open, also when it waits, 2 for a report that's
+refused, and 3 when it couldn't check: run it again, which finds the response if it was started.
+
+A value may have been given anywhere on the command line. So a command line that isn't in its form
+is refused in fixed words, which never repeat any of it, and an error is named by its type alone.
 """
 
 import argparse
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, NoReturn
 
 import structlog
-from sqlalchemy.exc import SQLAlchemyError
 
 from sds.instance.instance_secrets import sdk_for
 from sds.instance.json_logs import configure_logging
@@ -39,6 +42,7 @@ from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside
 from sds.intake.answers import Taken
 from sds.intake.exposure_report import COMMAND, ExposureReported, Response, report_an_exposure
+from sds.orchestrator.beside_a_rotation import why_a_rotation_waits
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
 
@@ -48,6 +52,21 @@ OPEN: Final = 0
 REFUSED: Final = 2
 COULDNT_CHECK: Final = 3
 WAITS: Final = "the Warden's stop isn't clear, so the rotation waits until it is"
+NOT_KNOWN: Final = "whether the rotation waits for another couldn't be read"
+NOT_IN_FORM: Final = (
+    "the command line isn't in its form: --settings, --secret, and --by, and --member if the secret"
+    " is for one; nothing given is repeated here, since it may hold a value"
+)
+
+
+class _BadArgumentsError(Exception):
+    """The command line isn't in its form. It holds none of it."""
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """`message` repeats what was given, so it goes nowhere."""
+        raise _BadArgumentsError
 
 
 def the_instances_parts(settings: Settings) -> Outside:
@@ -69,20 +88,26 @@ def main(
     parts_of: Callable[[Settings], Outside] = the_instances_parts,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
-    parser = argparse.ArgumentParser(prog=COMMAND, description="Report that a secret is exposed.")
+    parser = _Parser(
+        prog=COMMAND, description="Report that a secret is exposed.", allow_abbrev=False
+    )
     parser.add_argument("--settings", type=Path, required=True, help="the instance's settings")
     parser.add_argument("--secret", required=True, help="the secret's name, never its value")
     parser.add_argument("--member", help="the client's member the secret is for, if any")
     parser.add_argument("--by", required=True, help="the name of the Warden running it")
-    arguments = parser.parse_args(argv)
     configure_logging()
+    try:
+        arguments = parser.parse_args(argv)
+    except _BadArgumentsError:
+        # Not swallowed: the report is refused, in words that repeat nothing given.
+        LOG.error("the report is refused", reason=NOT_IN_FORM)
+        return REFUSED
     try:
         settings = read_the_instances_settings(arguments.settings)
     except SettingsRefusedError as refusal:
         LOG.error("the report is refused: the settings", problems=list(refusal.problems))
         return REFUSED
     configure_logging(settings.value_of(INSTANCE_NAME))
-    outside = parts_of(settings)
     report = ExposureReported(
         client=settings.value_of(CLIENT_NAME),
         secret=arguments.secret,
@@ -91,11 +116,12 @@ def main(
         at=now(),
     )
     try:
+        outside = parts_of(settings)
         with outside.rotation_turn():
             reported = report_an_exposure(outside.record, outside.members, report)
-    except SQLAlchemyError as error:
+    except Exception as error:
         # Not swallowed: said as couldn't check, by the error's type, since its text can hold a part
-        # of the record's address.
+        # of the record's address, or of what was given.
         LOG.error("the report couldn't be checked", reason=type(error).__name__)
         return COULDNT_CHECK
     answer = reported.answer
@@ -105,9 +131,8 @@ def main(
         LOG.error(said, reason=answer.reason)
         return REFUSED if refused else COULDNT_CHECK
     more = {}
-    if reported.response is Response.ROTATION:
-        if read_stop(outside.stop, Stage.INTAKE).switch is not Switch.CLEAR:
-            more["waits"] = WAITS
+    if reported.response is Response.ROTATION and (waits := _waits(outside, answer.work)):
+        more["waits"] = waits
     LOG.info(
         "the exposure is reported",
         secret=report.secret,
@@ -117,3 +142,17 @@ def main(
         **more,
     )
     return OPEN
+
+
+def _waits(outside: Outside, work: str | None) -> str:
+    """What the rotation waits for: the Warden's stop, another rotation of its secret, or both.
+    Empty: nothing."""
+    held = read_stop(outside.stop, Stage.INTAKE).switch is not Switch.CLEAR
+    try:
+        assert work is not None
+        beside = why_a_rotation_waits(work, outside.record.entries(work), outside.record)
+    except Exception as error:
+        # Not swallowed: the exposure is recorded, which the command says, beside this.
+        LOG.error("what the rotation waits for couldn't be read", error=type(error).__name__)
+        beside = NOT_KNOWN
+    return "; ".join(why for why in (WAITS if held else None, beside) if why)

@@ -1,7 +1,8 @@
 """Which of the landlord's own files go into a copy of its state (`state_copy`): a list the code
 declares, never whatever is on its volume.
 
-- The client list and its last good copy (`client_list`), the credentials' hashes (`credentials`),
+- The client list and its last good copy (`client_list`), the credentials' hashes (`credentials`)
+  and when each was made (`credential_times`),
   the buckets file (`backup_settings`), the journals (`journal`), and the note of the running
   release (`release_note`), each by its own name's shape.
 - Any other file, or folder, is left out and named, but the landlord's own locks, dumps, and note of
@@ -25,6 +26,7 @@ from typing import Final
 
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.client_list import KEPT, LOCK
+from sds.landlord.credential_times import times_beside
 from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS
 from sds.landlord.launches import is_a_launch_name
 from sds.landlord.logs import log
@@ -120,7 +122,7 @@ class StateFiles:
         return {name for name in given if here / name in journals}
 
     def _goes_in(self, path: Path) -> bool:
-        kept = {self.state / KEPT, self.state / RELEASE_NOTE}
+        kept = {self.state / KEPT, self.state / RELEASE_NOTE, times_beside(self.hashes)}
         if path in {self.clients, self.hashes, self.buckets} | kept:
             return True
         if path.suffix != RECORD:

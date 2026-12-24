@@ -34,7 +34,7 @@ from typing import Final, Protocol
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.identity_and_secrets.rotation_record import switched_at
 from sds.identity_and_secrets.rotation_values import check_rotated
-from sds.identity_and_secrets.secret_ages import Changed, ReadsAges, changed_at
+from sds.identity_and_secrets.secret_ages import ROTATION_AGE, Changed, ReadsAges, changed_at
 from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.people import Client
@@ -46,8 +46,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
 
-# The defaults of house rule 2's two settings.
-ROTATION_AGE: Final = timedelta(days=90)
+# How often the lane runs, when no setting says.
 LANE_EVERY: Final = timedelta(hours=1)
 PAST_ITS_AGE: Final = "{secret} past its rotation age, last changed {at}"
 NOT_SWITCHED: Final = "{secret} due again: the rotation that began {began} didn't switch it"
@@ -147,11 +146,11 @@ class RotationLane:
         unread = [each for each in read.unread if self._rotates(secret, each.opening)]
         if unread:
             return RotationReport(secret, couldnt_check(unread_reason(unread)))
-        switched, unswitched = self._rotations(secret, read)
+        switched, unswitched, for_its_age = self._rotations(secret, read)
         past = switched is not None and now - switched >= self.rotation_age
         if unswitched is not None:
             said = NOT_SWITCHED.format(secret=secret, began=unswitched.at.isoformat())
-            past = past or unswitched.why is WhyRotate.PAST_ITS_AGE
+            past = past or for_its_age
         else:
             if switched is None:
                 changed = changed_at(self.ages, self.client, secret)
@@ -186,10 +185,12 @@ class RotationLane:
             secret,
         )
 
-    def _rotations(self, secret: str, read: _Read) -> tuple[datetime | None, SecretToRotate | None]:
+    def _rotations(
+        self, secret: str, read: _Read
+    ) -> tuple[datetime | None, SecretToRotate | None, bool]:
         """When the record's last rotation of the secret switched it, and the first entry of the
         latest rotation of it since then that hasn't switched it; None for either when there's
-        none."""
+        none. And whether any such rotation was for its age: one can wait beside an exposure's."""
         switched: datetime | None = None
         began: list[SecretToRotate] = []
         for work, entries in read.whole.items():
@@ -202,4 +203,5 @@ class RotationLane:
             elif switched is None or at > switched:
                 switched = at
         since = [each for each in began if switched is None or each.at > switched]
-        return switched, max(since, key=lambda each: each.at, default=None)
+        for_its_age = any(each.why is WhyRotate.PAST_ITS_AGE for each in since)
+        return switched, max(since, key=lambda each: each.at, default=None), for_its_age

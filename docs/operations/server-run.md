@@ -330,6 +330,10 @@ settings file without these settings, so add them to an older one from the examp
 `heartbeat` says `set up`, `not set up` with no address placed, or `couldn't check` when what's placed
 can't be read or isn't an address. It doesn't change the status.
 
+`credential_ages` is `passed` when every client's landlord credential is within its age. It doesn't change the
+status, but the heartbeat counts it: `failed` is one that's too old, and `couldn't check` one whose time isn't
+known. [Make a new one](exposed-secret.md#a-secret-thats-only-old).
+
 **The heartbeat** goes to the self-hosted Healthchecks every `SDS_LANDLORD_HEARTBEAT_SECONDS`, so a
 landlord that stops, or loses Docker, still raises an alert. It says success when every check passed,
 and failure when one failed. When one couldn't check it sends nothing, and Healthchecks alerts on the

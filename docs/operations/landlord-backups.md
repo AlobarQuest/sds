@@ -127,7 +127,7 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
   tried again, and one missed while the landlord was down is made when it starts. It waits its turn with
   the clients' backups, one at a time.
 - **What goes in** (`src/sds/landlord/state_files.py`): the client list and its last good copy, the
-  credentials' hashes, the buckets file, the journals of launches, created resources, restarts,
+  credentials' hashes and when each credential was made, the buckets file, the journals of launches, created resources, restarts,
   backups, and migrations, and [the running release's note](releases.md#the-time-limit). Nothing else does. The log line `left out of the state's copy` names each
   other file or folder it found. No secret goes in: not a dump, not a placed file, and not a file that a
   `credential` line names, wherever it is.

@@ -34,7 +34,7 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
 from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
 from sds.landlord.r2 import R2
-from sds.landlord.readiness import readiness_of
+from sds.landlord.readiness import health_of
 from sds.landlord.reaper import reap_every
 from sds.landlord.release_note import RELEASE_NOTE
 from sds.landlord.running_parts import running_parts
@@ -87,7 +87,7 @@ def schedules(
     asks, beats = settings.check_seconds, settings.heartbeat_seconds
 
     def beat() -> None:
-        landlord.heartbeat.beat(readiness_of(landlord).whole)
+        landlord.heartbeat.beat(health_of(landlord))
 
     copies = landlord.state_copies
     failed = "a copy of the landlord's state failed"
@@ -171,6 +171,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         state_copies=None
         if backups is None
         else StateCopies(_state_files(settings, backups), backups, launches),
+        credential_age=timedelta(days=settings.credential_age_days),
     )
 
 
