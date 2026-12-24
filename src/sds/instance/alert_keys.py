@@ -6,8 +6,9 @@ a counter, such as a run of four digits (`sds.modules.alert_hub.alert`). The ins
 work's, a member's, and a dependency's can hold other characters, so each goes into a key as its
 `key_part`: the first 20 hex digits of its SHA-256, each written as a letter from a to p. The same
 name always gives the same part, so the same condition always has the same key, and alert-hub
-counts an alert sent again as a repeat (rule 21). The alert's title names the work; the key doesn't
-have to.
+counts an alert sent again as a repeat (rule 21). What has to reach the Warden each time it's
+raised, held work and an exposure's telling, has a key for each time instead, ended in alert-hub's
+raised-again segment. The alert's title names the work; the key doesn't have to.
 """
 
 import hashlib
@@ -134,8 +135,15 @@ def credential_key(instance: str, state: str) -> str:
 
 
 def exposure_key(instance: str, work: str) -> str:
-    """One key for each exposure's notice, raised each time it's told."""
+    """One key for each exposure's notice: its first telling's, and what the key of any other alert
+    about the notice starts with."""
     return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
+
+
+def telling_key(instance: str, work: str, number: int) -> str:
+    """One key for each telling of an exposure, by its `number` in the record, from 1: alert-hub
+    tells no one of a repeat on a key whose alert is open."""
+    return raised_again(exposure_key(instance, work), number - 1)
 
 
 def exposed_rotation_key(instance: str, work: str) -> str:

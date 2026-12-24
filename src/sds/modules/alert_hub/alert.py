@@ -11,17 +11,17 @@ Only an alert is sent, never a notice: alert-hub stores and delivers every notic
 notice sent again is delivered again (`src/engine/lifecycle.ts`, lines 222-254), and a retry of one
 isn't safe (rule 21).
 
-A key holds no time or counter, so the same condition always has the same key, except for one
-stated segment. A held change is raised to the Warden again after a set time (rule 21), so its key
-may end in one raised-again segment, `:r<n>`, where n is a whole number from 1 with no leading
-zero; `raised_again` writes it. A first raise has no segment. A key's segments are split by `:`,
-and a segment is matched whole: one that is `r` followed by digits or by nothing reads as a
-raised-again segment, wherever it stands. Only the one well-formed segment at the key's end is
-taken; any other, such as a bare `:r`, `:r0`, `:r01`, one that isn't last, or a second one, is
-refused by name. A segment that only starts with `r` and a digit, such as `:r2d2`, is part of a
-name. A shape can't tell a counter from a name's own number, so the check refuses, in the key
-without its raised-again segment, what a time or a counter usually looks like: a run of four digits
-or more (a year, a date, an epoch, a large count) and a clock time.
+A key holds no time or counter, so the same condition always has the same key, except for one stated
+segment. A held change (rule 21) and an exposed credential SDS can't rotate (rule 24) are each
+raised to the Warden again after a set time, so the key may end in one raised-again segment,
+`:r<n>`, where n is a whole number from 1 with no leading zero; `raised_again` writes it. A first
+raise has no segment. A key's segments are split by `:`, and a segment is matched whole: one that is
+`r` followed by digits or by nothing reads as a raised-again segment, wherever it stands. Only the
+one well-formed segment at the key's end is taken; any other, such as a bare `:r`, `:r0`, `:r01`,
+one that isn't last, or a second one, is refused by name. A segment that only starts with `r` and a
+digit, such as `:r2d2`, is part of a name. A shape can't tell a counter from a name's own number, so
+the check refuses, in the key without its raised-again segment, what a time or a counter usually
+looks like: a run of four digits or more (a year, a date, an epoch, a large count) and a clock time.
 
 No reason here repeats a field's text: a reason names the field and what's wrong with it.
 """
@@ -69,8 +69,8 @@ class Alert:
 
 
 def raised_again(key: str, count: int | None) -> str:
-    """`key` ended in the raised-again segment for `count`, the times a held change has been raised
-    again. A count of 0 or None leaves the key as it is."""
+    """`key` ended in the raised-again segment for `count`, the times what it's about has been
+    raised again. A count of 0 or None leaves the key as it is."""
     if count is None:
         return key
     if type(count) is not int or count < 0:

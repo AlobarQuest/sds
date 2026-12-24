@@ -7,9 +7,12 @@ rotated, it adds the instance's next `ToldOfExposure`: the first at once, and ea
 interval has passed since the last. Change Manager shows the client each one from the record. When
 the Warden is told, the alert is sent first (`raise_to_warden`), and the telling is kept only once
 it was sent: a send that fails keeps nothing and is couldn't check, so the next run raises it
-again, and an alert sent twice has one key, which alert-hub counts as a repeat (rule 21). The
-interval is the member's own setting, or the instance's; the Warden is told unless the instance's
-switch is off or the member is named in `exposure_warden_not_told_for`
+again. Each telling is an alert of its own, on a key that holds its number, so each one reaches the
+Warden, who closes each in alert-hub. A telling sent twice has the same key both times, which
+alert-hub counts as a repeat (rule 21).
+
+The interval is the member's own setting, or the instance's; the Warden is told unless the
+instance's switch is off or the member is named in `exposure_warden_not_told_for`
 (`sds.intake.exposure_settings`), and always of a secret only the Warden can rotate. A notice with
 its mark adds nothing, so nothing is raised after the client marks it. SDS stops nothing.
 

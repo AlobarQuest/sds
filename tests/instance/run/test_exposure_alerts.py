@@ -8,6 +8,7 @@ from datetime import datetime
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import ALERT_HUB_TOKEN, LANDLORD_CREDENTIAL
+from sds.instance.alert_keys import exposure_key
 from sds.instance.reporting import Looked
 from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert, raise_exposure
@@ -40,7 +41,7 @@ def told(number, warden, member=None):
     return ExposureReport(work=WORK, secret=SECRET, member=member, number=number, warden=warden)
 
 
-def exposed(record, clock):
+def exposed(record, clock, secret=SECRET):
     record.add(
         Exposed(
             work=WORK,
@@ -49,7 +50,7 @@ def exposed(record, clock):
             by=Actor(ActorKind.MODULE, "the secret store module"),
             at=clock(),
             client="client-made-up",
-            secret=SECRET,
+            secret=secret,
             fact="found at a made-up place",
         )
     )
@@ -59,13 +60,14 @@ def tellings(record):
     return [entry for entry in record.entries(WORK) if type(entry) is ToldOfExposure]
 
 
-def test_a_telling_raised_to_the_warden_is_keyed_by_its_notice(sender, hub):
+def test_a_telling_raised_to_the_warden_is_keyed_by_its_notice_and_its_number(sender, hub):
     for report in (told(1, True), told(2, True, "member-1")):
         assert raise_exposure(sender, "instance-made-up", report) is True
 
     first, again = hub.sent
     assert first["title"] == RunnerAlert.EXPOSED_CREDENTIAL.title
-    assert first["key"] == again["key"]
+    assert first["key"] == exposure_key("instance-made-up", WORK)
+    assert again["key"] == f"{first['key']}:r1"
     assert SECRET in first["message"] and "member-1" in again["message"]
     assert "made-up place" not in first["message"] + again["message"]
 
