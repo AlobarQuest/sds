@@ -75,6 +75,13 @@ def held_twice(
     return tuple(clashes)
 
 
+def holders_of(uuid: str, clients: Mapping[str, Client], created: Created) -> frozenset[str]:
+    """The clients that hold the app or database `uuid`, as either, or as their record, listed or
+    not."""
+    held = (*_created(created), *_listed(clients), *_records(clients))
+    return frozenset(each.client for each in held if (each.what, each.value) == (RESOURCE, uuid))
+
+
 def _created(created: Created) -> Iterator[_Held]:
     for name, record in created.items():
         at = f"the landlord's record of {name}, for {record[CLIENT]}"

@@ -127,9 +127,9 @@ def test_a_database_that_holds_anything_is_refused_before_it_is_written_to(recor
 
 def test_the_live_record_is_refused_and_unchanged(recording):
     key = recording.backed_up()
-    before = [recording.record.rows(work) for work in WORKS]
+    before = [recording.record.rows(work, "number, *") for work in WORKS]
     assert recording.restore(key, recording.record).answer is Answer.FAILED
-    assert [recording.record.rows(work) for work in WORKS] == before
+    assert [recording.record.rows(work, "number, *") for work in WORKS] == before
 
 
 def refused_before_anything_ran(recording, key, container):

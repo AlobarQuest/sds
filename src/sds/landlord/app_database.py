@@ -26,13 +26,20 @@ from sds.landlord.vendors import AppSettings, VendorFailed
 
 SCHEME: Final = re.compile(r"postgres(?:ql)?(?:\+[a-z0-9_-]+)?://", re.IGNORECASE)
 HOST: Final = r"[a-z0-9][a-z0-9._-]*"
-# An address, whole. A `/`, `?`, `#`, or `@` in its password has to be percent-encoded, or where its
-# host starts isn't certain, so one that isn't is an address that can't be read.
-ADDRESS: Final = re.compile(
-    rf"{SCHEME.pattern}(?:[^\s/?#@]*@)?(?P<host>{HOST})(?::[0-9]+)?"
-    r"(?:/[^\s/?#@]*)?(?:\?(?P<options>[^\s#@]*))?",
-    re.IGNORECASE,
-)
+
+
+def address_of(scheme: re.Pattern[str]) -> re.Pattern[str]:
+    """An address that starts as `scheme` does, whole. A `/`, `?`, `#`, or `@` in its password has
+    to be percent-encoded, or where its host starts isn't certain, so one that isn't is an address
+    that can't be read."""
+    return re.compile(
+        rf"{scheme.pattern}(?:[^\s/?#@]*@)?(?P<host>{HOST})(?::[0-9]+)?"
+        r"(?:/[^\s/?#@]*)?(?:\?(?P<options>[^\s#@]*))?",
+        re.IGNORECASE,
+    )
+
+
+ADDRESS: Final = address_of(SCHEME)
 # The options that name a host of their own, which PostgreSQL's clients take over the address's.
 NAMES_A_HOST: Final = frozenset({"host", "hostaddr", "service", "servicefile"})
 # The settings PostgreSQL's clients read a host from when nothing else gives one, and the ones that
@@ -45,10 +52,10 @@ UNREADABLE: Final = "a setting of the app names a database's host in a way that 
 SEVERAL: Final = "the app's settings name the asked database and another"
 
 
-def host_in(address: str) -> str | None:
-    """The one host the PostgreSQL address `address` connects to, in lowercase, or None when it
-    can't be read or doesn't say just one."""
-    read = ADDRESS.fullmatch(address)
+def host_in(address: str, shape: re.Pattern[str] = ADDRESS) -> str | None:
+    """The one host that `address`, a PostgreSQL one unless `shape` is another's (`address_of`),
+    connects to, in lowercase, or None when it can't be read or doesn't say just one."""
+    read = shape.fullmatch(address)
     if read is None:
         return None
     options = {name.lower() for name, _ in parse_qsl(read["options"] or "", keep_blank_values=True)}

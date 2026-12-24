@@ -66,6 +66,10 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   references resolved, used when it's given as text): each one its running container has, so not a
   preview's, and not one marked as for the build alone. Coolify's token needs its `read:sensitive`
   ability for the values. They go to the migration's container alone, never into a reason.
+- What a takeover lists of an application (`coolify_replies` checks each): its name and domains,
+  from the same one read; its storage (`GET /api/v1/applications/{uuid}/storages`); the networks and
+  servers it runs on (`GET /api/v1/applications/{uuid}/destinations`); and every variable but a
+  preview's, from its `envs`. Each is answered `200`.
 - Coolify's own version is text, not JSON (`GET /api/v1/version`, answered `200`), such as `4.7.13`:
   `coolify_version` judges it.
 - The restart, the logs, the engine, the host, the source, the branch, and the settings are
@@ -91,10 +95,20 @@ from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.landlord.app_database import host_in
 from sds.landlord.clients import APP_ID, REPOSITORY_NAME
+from sds.landlord.coolify_replies import (
+    domains_in,
+    name_in,
+    places_in,
+    storage_in,
+    variables_in,
+)
 from sds.landlord.vendors import (
     AppBranch,
+    AppPlace,
     AppSettings,
     AppSource,
+    AppStorage,
+    AppVariables,
     HostEntry,
     NewResource,
     NothingMade,
@@ -285,6 +299,23 @@ class Coolify:
                 raise VendorFailed("Coolify's list holds a variable with no value")
             settings[key] = value
         return AppSettings(settings)
+
+    def app_name(self, app: str) -> str:
+        return name_in(self._application(app))
+
+    def app_domains(self, app: str) -> tuple[str, ...]:
+        return domains_in(self._application(app))
+
+    def app_storage(self, app: str) -> tuple[AppStorage, ...]:
+        given = object_from(self._send("GET", f"{APPLICATIONS}/{app}/storages", None, 200))
+        return storage_in(given or {})
+
+    def app_places(self, app: str) -> tuple[AppPlace, ...]:
+        path = f"{APPLICATIONS}/{app}/destinations"
+        return places_in(list_from(self._send("GET", path, None, 200)))
+
+    def app_variables(self, app: str) -> AppVariables:
+        return variables_in(list_from(self._send("GET", f"{APPLICATIONS}/{app}/envs", None, 200)))
 
     def app_named(self, project: str, environment: str, name: str) -> str | None:
         return self._named(project, environment, "applications", name)

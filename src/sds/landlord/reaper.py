@@ -11,11 +11,12 @@ is: the record isn't what says whose it is or when it expires.
 
 The reaper acts only on what is the landlord's own by its label and its name both
 (`is_the_landlords`): a launch, or its network, named as `launch_name` names one, a probe named as
-`launch_network` names one, or a migration's run, or its build's network, named as `run_name` names
-one, and that run's image, tagged with its commit. The network of a build still going in this
-landlord (`Launches.migrating`) is left, whatever its expiry says. Any other, even one with the
-label, is never touched, and such a container is logged. One of its own whose expiry can't be read
-couldn't check: it's left, and logged, never taken as expired.
+`launch_network` names one, a migration's run, or its build's network, named as `run_name` names
+one, that run's image, tagged with its commit, or a backup's proof that a killed command left
+(`backup_proof`). The network of a build still going in this landlord (`Launches.migrating`) is
+left, whatever its expiry says. Any other, even one with the label, is never touched, and such a
+container is logged. One of its own whose expiry can't be read couldn't check: it's left, and
+logged, never taken as expired.
 
 `reap`, and the image pass for a migration's image left with no run (`left_images`), run once at
 start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass that fails is logged,
@@ -53,8 +54,8 @@ NOT_REMOVED: Final = "it can't be removed, so it's left for the next pass"
 
 
 def reap(launches: Launches) -> list[str]:
-    """Removes each launch, migration's run, probe, and network of the first two past its expiry;
-    the names removed."""
+    """Removes each launch, migration's run, probe, backup's proof, and network of the first two
+    past its expiry; the names removed."""
     now, docker = launches.now(), launches.docker
     removed = [
         container.name

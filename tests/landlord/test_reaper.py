@@ -5,10 +5,11 @@ import threading
 
 from sds.identity_and_secrets.landlord_launch import START_PATH
 from sds.identity_and_secrets.landlord_launch_run import RUN_PATH
-from sds.landlord.launches import CLIENT_LABEL, EXPIRES_LABEL, KIND_LAUNCH, LABEL
+from sds.landlord.launch_network import CONTROL_NETWORK
+from sds.landlord.launches import CLIENT_LABEL, EXPIRES_LABEL, KIND_LAUNCH, KIND_PROOF, LABEL
 from sds.landlord.reaper import reap, reap_every
 from sds.landlord.vendors import NewContainer
-from tests.landlord.conftest import fake_launches, log_lines, start_body, started
+from tests.landlord.conftest import PINNED_IMAGE, fake_launches, log_lines, start_body, started
 
 
 def test_an_expired_launch_is_reaped_and_is_gone_from_then_on(landlord, docker):
@@ -76,6 +77,19 @@ def test_only_the_landlords_own_expired_containers_and_networks_are_reaped(landl
     assert sorted(reap(landlord.launches)) == sorted([left_behind, probe])
     assert set(docker.containers_) == {standing, "not-the-landlords"}
     assert set(docker.networks_) == {standing, "someone-elses", "someone-elses-app"}
+
+
+def test_a_backups_proof_a_killed_command_left_is_reaped_at_its_time_limit(landlord, docker):
+    left, other = "proof-" + "a" * 32, "proof-of-something-else"
+    labels = {LABEL: KIND_PROOF, EXPIRES_LABEL: "2026-12-15T20:01:00+00:00"}
+    for name in (left, other):
+        docker.create_container(
+            name, NewContainer(PINNED_IMAGE, ("x",), labels, CONTROL_NETWORK, 1, 1, "/")
+        )
+    assert reap(landlord.launches) == []
+    landlord.launches.now.move(60)
+    assert reap(landlord.launches) == [left]
+    assert set(docker.containers_) == {other}
 
 
 def test_an_error_in_a_pass_is_logged_and_never_ends_the_reaper(landlord, capfd):

@@ -37,6 +37,7 @@ ENDED_OR_EXPIRED: Final = "the launch has ended or is past its time limit"
 KIND_LAUNCH: Final = "launch"
 KIND_PROBE: Final = "probe"
 KIND_MIGRATION: Final = "migration"
+KIND_PROOF: Final = "proof"
 CLIENT_LABEL: Final = f"{LABEL}.client"
 WORK_LABEL: Final = f"{LABEL}.work"
 ROUND_LABEL: Final = f"{LABEL}.round"
@@ -50,6 +51,8 @@ EXPIRES_LABEL: Final = f"{LABEL}.expires-at"
 LAUNCH_NAME: Final = re.compile(r"launch-[0-9a-f]{32}")
 # A migration's run's name, as `migrations.run_name` gives it.
 MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
+# The name of a backup's proof's container, as `backup_proof` makes it.
+PROOF_NAME: Final = re.compile(r"proof-[0-9a-f]{32}")
 # What a probe's name is, before its launch's: one on the launch's network, and its control.
 PROBE_PREFIX: Final = "probe-"
 CONTROL_PREFIX: Final = "control-"
@@ -168,14 +171,17 @@ def _is_probed(network: str) -> bool:
 
 
 def is_the_landlords(container: Container) -> bool:
-    """Whether the landlord made the container: a launch, a migration's run, or a probe, by its
-    label and its name both. What the reaper removes and what counts against a client's share. A
-    network of a launch's or a migration's build is the landlord's by the same two."""
+    """Whether the landlord made the container: a launch, a migration's run, a probe, or a backup's
+    proof, by its label and its name both. What the reaper removes, and what counts against a
+    client's share when it's labelled with its client, as a proof isn't. A network of a launch's or
+    a migration's build is the landlord's by the same two."""
     kind, name = container.labels.get(LABEL), container.name
     if kind == KIND_LAUNCH:
         return is_a_launch_name(name)
     if kind == KIND_MIGRATION:
         return is_a_run_name(name)
+    if kind == KIND_PROOF:
+        return PROOF_NAME.fullmatch(name) is not None
     if kind == KIND_PROBE:
         return any(
             name.startswith(prefix) and _is_probed(name.removeprefix(prefix))

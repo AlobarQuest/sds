@@ -68,6 +68,10 @@ class LocalPostgres:
         self.before(command)
         self.executed.append(tuple(command))
         self.ran_in.append(name)
+        return self._local(command, given)
+
+    def _local(self, command, given):
+        """Runs the command on this machine, with a container's settings."""
         ran = subprocess.run(command, env=self.settings, input=given, capture_output=True)
         return ran.returncode, ran.stdout, ran.stderr
 

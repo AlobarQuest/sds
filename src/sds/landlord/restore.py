@@ -30,7 +30,6 @@ does no harm (rule 21). No line holds an entry's content, a credential, or a too
 """
 
 import argparse
-import io
 import os
 import sys
 from collections.abc import Mapping, Sequence
@@ -43,13 +42,8 @@ from sds.identity_and_secrets.landlord_backup import key_time
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import FileBody
 from sds.landlord.__main__ import landlord_from
-from sds.landlord.backup_settings import (
-    MOST_DUMP_SECONDS,
-    Backups,
-    read_buckets,
-    read_storage_credential,
-)
-from sds.landlord.backups import NO_BACKUPS, NO_BUCKET
+from sds.landlord.backup_settings import MOST_DUMP_SECONDS, Backups
+from sds.landlord.backups import NO_BACKUPS
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import ListError
 from sds.landlord.docker_input import DockerWithInput
@@ -70,12 +64,12 @@ from sds.landlord.record_manifest import (
     ROWS,
     Manifest,
     differences,
-    manifest_from,
-    manifest_key,
     tables_from,
 )
 from sds.landlord.settings import SettingError, settings_from
-from sds.landlord.vendors import PastCap, RestoringDocker, VendorFailed
+from sds.landlord.source_database import asked_of
+from sds.landlord.stored_backups import stored_backup
+from sds.landlord.vendors import RestoringDocker, VendorFailed
 
 CHECK: Final = "the restore"
 LOOK: Final = "look at what the database holds before another try"
@@ -172,16 +166,8 @@ def _refuse_if_live(clients: ClientList, docker: InspectingDocker, asked: Asked)
 
 def _download(backups: Backups, docker: RestoringDocker, asked: Asked, file: IO[bytes]) -> Manifest:
     """Writes the backup into `file`, once the database is known to be empty, and checks it."""
-    bucket = read_buckets(backups.settings.buckets).get(asked.client)
-    if bucket is None:
-        raise _Ended(Answer.COULDNT_CHECK, NO_BUCKET)
-    credential = read_storage_credential(bucket)
-    if isinstance(credential, str):
-        raise _Ended(Answer.COULDNT_CHECK, credential)
-    stored = backups.storage.get(bucket.name, credential, manifest_key(asked.backup), MOST_MANIFEST)
-    manifest = manifest_from(stored)
-    if manifest is None:
-        raise _Ended(Answer.COULDNT_CHECK, "the backup's manifest isn't one")
+    stored = stored_backup(backups, asked.client, asked.backup)
+    manifest = stored.manifest()
     log(
         "restoring a backup",
         client=asked.client,
@@ -192,15 +178,13 @@ def _download(backups: Backups, docker: RestoringDocker, asked: Asked, file: IO[
         database=asked.database,
     )
     _refuse_unless_empty(docker, asked)
-    backups.storage.get_into(bucket.name, credential, asked.backup, manifest.size, file)
-    sha256 = FileBody(file, manifest.size).sha256().hex()
-    if sha256 != manifest.sha256:
+    if not stored.download(manifest, file):
         raise _Ended(Answer.FAILED, "the dump isn't the one its manifest names; nothing is written")
     return manifest
 
 
 def _refuse_unless_empty(docker: RestoringDocker, asked: Asked) -> None:
-    held = _asked_of_it(docker, asked, count_command(asked.database, MOST_DUMP_SECONDS)).strip()
+    held = _answer_of(docker, asked, count_command(asked.database, MOST_DUMP_SECONDS)).strip()
     if not held.isdigit():
         raise _Ended(Answer.COULDNT_CHECK, "the database didn't say whether it's empty")
     if int(held) != 0:
@@ -223,8 +207,8 @@ def _restore(docker: RestoringDocker, asked: Asked, dump: FileBody) -> None:
 
 def _compared(docker: RestoringDocker, asked: Asked, manifest: Manifest) -> Result:
     try:
-        line = _asked_of_it(docker, asked, describe_command(asked.database, MOST_DUMP_SECONDS))
-    except (VendorFailed, _Ended) as error:
+        line = _answer_of(docker, asked, describe_command(asked.database, MOST_DUMP_SECONDS))
+    except VendorFailed as error:
         reason = f"the backup is restored, but couldn't be compared with its manifest: {error}"
         return Result(CHECK, Answer.COULDNT_CHECK, reason)
     tables = tables_from(line)
@@ -235,17 +219,9 @@ def _compared(docker: RestoringDocker, asked: Asked, manifest: Manifest) -> Resu
     return Result(CHECK, Answer.PASSED)
 
 
-def _asked_of_it(docker: RestoringDocker, asked: Asked, command: tuple[str, ...]) -> bytes:
+def _answer_of(docker: RestoringDocker, asked: Asked, command: tuple[str, ...]) -> bytes:
     """What the database answers to one of the landlord's own queries."""
-    into = io.BytesIO()
-    try:
-        ran = docker.execute_into(asked.container, command, into, MOST_DUMP_SECONDS, MOST_MANIFEST)
-    except PastCap:
-        raise _Ended(Answer.COULDNT_CHECK, "the database's answer ran past its cap") from None
-    if ran.exit_code != 0:
-        reason = failed_reason("psql", ran.exit_code, ran.output)
-        raise _Ended(Answer.COULDNT_CHECK, reason)
-    return into.getvalue()
+    return asked_of(docker, asked.container, command, MOST_DUMP_SECONDS, MOST_MANIFEST)
 
 
 if __name__ == "__main__":
