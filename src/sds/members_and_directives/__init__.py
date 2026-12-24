@@ -43,10 +43,10 @@ landlord's names for the member's databases, each once, or none, refusing a name
 their reader gives out the member and them, or raises as the others do. The readers on the record
 give out the client's members, what's known of each, its version limits, its footprint's parts, its
 repository, the npm members, and what each one's lock file installs at its default branch, with why
-Make can't update a direct dependency it can't, from the entries stored: none stored is none, and a record or
-reply that can't be read is couldn't check. A footprint file gives out onboarding's entry, the
-landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a file
-that fails its checks or gives no answer. The onboarding command's steps give out where a run
+Make can't update a direct dependency it can't, from the entries stored: none stored is none, and a
+record or reply that can't be read is couldn't check. A footprint file gives out onboarding's entry,
+the landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a
+file that fails its checks or gives no answer. The onboarding command's steps give out where a run
 stopped: Change Manager asked for and the onboarding proposed; the client's answer awaited; refused,
 by the client or with a reason; couldn't check, with a reason; or onboarding's entry on the record,
 once, with the features on, after the client's approval and the landlord's creates. The readiness
