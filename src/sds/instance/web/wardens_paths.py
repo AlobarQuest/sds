@@ -1,15 +1,14 @@
-"""The Warden's act, beside the client's paths and the Warden's reads (HQ decisions D-128 and
+"""The Warden's acts, beside the client's paths and the Warden's reads (HQ decisions D-128 and
 D-131). Change Manager's credential opens it too, and it takes only the Warden's login,
 on a token made for the Warden's system-wide view.
 
 - `POST /closes` takes `work`, the work's name, and gives it to
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
-  instance's time. The Warden closes a request that came to the Warden, work that Make raised as
-  stuck (D-165), work that Release raised as stuck (D-127), work that Watch and report raised as
-  stuck after a failed health check, when a step of the rollback was refused, failed, or couldn't
-  be checked (D-158, D-162), or work waiting at Release or
-  at Watch and report past its time limit (D-144, D-145, D-152), which at Watch and report includes
-  a failed health check with no rollback asked (D-157 A).
+  instance's time. The Warden closes unfinished work that's stopped or past its time limit, at any
+  stage, a request that came to the Warden, work that Make raised as stuck (D-165), work that
+  Release raised as stuck (D-127), work that Watch and report raised as stuck after a failed health
+  check, when a step of the rollback was refused, failed, or couldn't be checked (D-158, D-162), or
+  held work (D-156).
 - `POST /retries` takes `work`, the work's name, and `round`, the round where the work stands, and
   gives them to `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token
   and the instance's time. The Warden retries Make on work that Make raised as stuck (D-165),
@@ -27,7 +26,7 @@ on a token made for the Warden's system-wide view.
 
 The close and the retry read the time limit of the stage where the work stands from the
 `TimeLimits` the path is given, at the instance's time; the lift reads no time limit.
-Phase 2 builds this path for tests only; no Change Manager page calls it.
+The Warden's page in Change Manager calls each, where `sds.instance.web.may_do` says the Warden may.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
 bearer token, then the body. `close_the_work`, `retry_the_work`, and `lift_the_hold` each check the
@@ -50,6 +49,14 @@ from fastapi.responses import JSONResponse
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.instance.web.arriving import OpenedCall, arrived, given, only, ready, reply
+from sds.instance.web.wire import (
+    CLOSE_FIELDS,
+    CLOSES,
+    LIFT_FIELDS,
+    LIFTS,
+    RETRIES,
+    RETRY_FIELDS,
+)
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
@@ -59,12 +66,6 @@ from sds.orchestrator.one_act import Arrival
 from sds.orchestrator.record import Record
 from sds.orchestrator.retry_the_work import RetryArrival, retry_the_work
 
-CLOSES: Final = "/closes"
-CLOSE_FIELDS: Final = frozenset({"work"})
-RETRIES: Final = "/retries"
-RETRY_FIELDS: Final = frozenset({"work", "round"})
-LIFTS: Final = "/lifts"
-LIFT_FIELDS: Final = frozenset({"work", "round"})
 PREFIX: Final = "Warden's path"
 
 

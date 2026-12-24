@@ -1,7 +1,7 @@
 """D-150: the Warden may close work SDS stopped after Make, because a model's budget ran out (rule
 37) or the record refused an entry for a secret's shape (rule 23). The close takes the work to
-Watch and report, which deletes its round branches (D-148). Stopped work that never reached Make is
-refused by name, as before.
+Watch and report, which deletes its round branches (D-148). Stopped work that never reached Make
+ends where it stands.
 
 Each work here is `Watching`'s, with Watch and report's own stage joined. The close fixture's
 arrival is for the same work, at the same time.
@@ -9,10 +9,9 @@ arrival is for the same work, at the same time.
 
 import pytest
 
-from sds.intake.answers import STORED, Refusal, Taken
+from sds.intake.answers import STORED
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall, Reply
-from sds.orchestrator.closing import CantClose
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Closed, Outcome, Stopped
 from sds.orchestrator.stage_contract import Returned
@@ -133,13 +132,13 @@ def test_work_stopped_at_watch_and_report_is_closed_and_the_stage_runs_again(clo
 
 
 @pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.PROPOSE, Stage.DECIDE])
-def test_stopped_work_before_make_is_refused_by_name(stage, close):
+def test_stopped_work_before_make_is_closed_and_ends_where_it_stands(stage, close):
     watching = Watching()
     flow = watching.run_to(stage)
     flow.record.add(
         Stopped(work=flow.work, stage=stage, round=1, by=flow.instance, at=flow.now, reason="x")
     )
-    answer = close(record=flow.record)
-    assert answer.taken is Taken.REFUSED
-    assert answer.reason == f"{Refusal.CANT_CLOSE.value}: {CantClose.STOPPED.value}"
-    assert flow.of(Closed) == []
+    assert close(record=flow.record) == STORED
+    [entry] = flow.of(Closed)
+    assert (entry.stage, entry.account) == (stage, None)
+    assert flow.step().kind is StepKind.CLOSED

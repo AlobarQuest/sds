@@ -33,8 +33,14 @@ def test_the_wardens_token_reads_every_work_as_the_clients_read_gives_it(
     assert [work["work"] for work in response.json()["works"]] == ["work-a", "work-b"]
     assert response.json() == read("/record?page=1", headers(token=token)).json()
     clients = read("/record/work?work=work-a", headers(token=token)).json()
-    assert read(ONE_WORK).json() == clients
     assert clients["work"]["work"] == "work-a"
+    # Each read says what its own reader may do.
+    wardens = read(ONE_WORK).json()
+    assert (clients["work"]["place"].pop("may_do"), wardens["work"]["place"].pop("may_do")) == (
+        ["cancel"],
+        [],
+    )
+    assert wardens == clients
     assert response.headers["cache-control"] == "no-store"
 
 

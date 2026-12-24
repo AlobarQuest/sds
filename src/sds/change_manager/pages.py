@@ -1,9 +1,10 @@
 """Change Manager's pages, as plain HTML built with the standard library: no template, no script, no
 style, and nothing loaded from anywhere.
 
-A work's page has, after where it stands, a form to accept the round and one not to accept it with
-a reason, when the read says the person may (D-132). The work's entries already show what was
-made, so the section adds no second view of it.
+A work's page has, while the read says the person may cancel the work, a form to cancel it, with a
+box to confirm (D-109, `act_forms`). It has, after where it stands, a form to accept the round and
+one not to accept it with a reason, when the read says the person may (D-132). The work's entries
+already show what was made, so the section adds no second view of it.
 
 The home page lists the works that wait for the person first, in a list of their own, on every page
 of the list, then one page of all the works, newest first, with links to the newer and older pages.
@@ -36,13 +37,14 @@ from urllib.parse import quote
 
 from fastapi.responses import HTMLResponse
 
-from sds.change_manager import acceptance_form
+from sds.change_manager import acceptance_form, act_text
 from sds.change_manager import page_text as text
+from sds.change_manager.act_forms import CANCEL_FORM
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Acceptance, Choice
 from sds.change_manager.reading import ListedWork, Page, Place, UnreadWork, Version, Work
 from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
-from sds.instance.web.wire import FINGERPRINT_PREFIX, PAGE, THE_CLIENT
+from sds.instance.web.wire import CANCEL, FINGERPRINT_PREFIX, PAGE, THE_CLIENT
 
 PAGE_HEADERS: Final = {
     "Cache-Control": "no-store",
@@ -71,6 +73,10 @@ def answer_path(work_link: str, number: int) -> str:
 
 def acceptance_path(work_link: str, round: int) -> str:
     return f"{work_link}/rounds/{round}/acceptance"
+
+
+def cancel_path(work_link: str) -> str:
+    return f"{work_link}/{CANCEL}"
 
 
 def shown_fingerprint(version: Version) -> str:
@@ -180,7 +186,7 @@ def work_page(work: Work) -> HTMLResponse:
     body = (
         f"<p>{escaped(work.client)}: {escaped(member_shown(work.member))}</p>"
         f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}"
-        f"{_acceptance(work)}"
+        f"{_acceptance(work)}{_cancel(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
         f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work)}"
         f'<p><a href="{HOME_PATH}">{text.BACK}</a></p>'
@@ -255,6 +261,14 @@ def _acceptance(work: Work) -> str:
         f'<textarea id="acceptance-reason" name="{REASON}"></textarea>'
         f'<button type="submit">{text.NOT_ACCEPT}</button></form>'
     )
+
+
+def _cancel(work: Work) -> str:
+    """The form to cancel the work, when the person may and the work has a link; else nothing."""
+    link = link_to(work.work)
+    if link is None or work.place is None or CANCEL not in work.place.may_do:
+        return ""
+    return f"<h2>{act_text.CANCEL_HEADING}</h2>{CANCEL_FORM.shown(escaped(cancel_path(link)))}"
 
 
 def _version(work: Work, version: Version) -> str:

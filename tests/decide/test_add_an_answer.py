@@ -12,6 +12,7 @@ from sds.orchestrator.entries import (
     Answer,
     Answered,
     Cancelled,
+    Closed,
     Moved,
     Outcome,
     StageLine,
@@ -168,6 +169,20 @@ def test_cancelled_work_is_refused(at_decide, answer):
         )
     )
     cant_answer(answer(), CantAnswer.CANCELLED)
+    assert at_decide.of(Answered) == []
+
+
+def test_work_the_warden_closed_at_decide_is_refused(at_decide, answer):
+    at_decide.record.add(
+        Closed(
+            work=at_decide.work,
+            stage=Stage.DECIDE,
+            round=1,
+            by=at_decide.warden,
+            at=at_decide.now,
+        )
+    )
+    cant_answer(answer(), CantAnswer.FINISHED)
     assert at_decide.of(Answered) == []
 
 

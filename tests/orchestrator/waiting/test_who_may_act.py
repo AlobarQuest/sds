@@ -3,8 +3,9 @@ where it stands and whether it's past its limit (HQ decisions D-135, D-144, D-14
 
 Work is waiting when it stands at Verify, at Release, or at Watch and report, past that stage's
 limit, and isn't stuck, finished, closed, cancelled, or stopped; at Verify, with no line. The Warden
-may close it, and may retry it at Verify and at Release. A retry is refused while a call at Release
-has no reply, and when nothing at Release has replied in the round; a close isn't.
+may close work past its limit at any stage, and may retry waiting work at Verify and at Release. A
+retry is refused while a call at Release has no reply, and when nothing at Release has replied in
+the round; a close isn't.
 """
 
 from dataclasses import replace
@@ -116,7 +117,7 @@ def test_work_at_verify_within_its_limit_is_refused_both_acts(flow):
     assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
-def test_work_with_verifys_line_waits_for_the_client_and_is_refused_both_acts(flow):
+def test_work_with_verifys_line_past_its_limit_may_be_closed_and_is_refused_a_retry(flow):
     line = StageLine(
         work=flow.work,
         stage=Stage.VERIFY,
@@ -129,7 +130,8 @@ def test_work_with_verifys_line_waits_for_the_client_and_is_refused_both_acts(fl
     place = waiting_place(flow, stage=Stage.VERIFY, line=line)
     past_there = past(flow, Stage.VERIFY)
     assert refusal_to_retry(place, past_there, ()) is CantRetry.NOT_STUCK_OR_WAITING
-    assert refusal_to_close(place, past_there) is CantClose.DIDNT_COME_TO_THE_WARDEN
+    assert refusal_to_close(place, past_there) is None
+    assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
 def test_work_stopped_at_verify_may_be_closed_and_is_refused_a_retry(flow):
@@ -149,10 +151,12 @@ def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
     "stage",
     [stage for stage in Stage if stage not in WAITS_AT],
 )
-def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
+def test_work_past_its_limit_before_make_may_be_closed_and_is_refused_a_retry(flow, stage):
     place = waiting_place(flow, stage=stage)
-    assert refusal_to_retry(place, past(flow, stage), ()) is CantRetry.NOT_STUCK_OR_WAITING
-    assert refusal_to_close(place, past(flow, stage)) is CantClose.DIDNT_COME_TO_THE_WARDEN
+    at_propose = stage is Stage.PROPOSE
+    why = CantRetry.AT_PROPOSE if at_propose else CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_retry(place, past(flow, stage), ()) is why
+    assert refusal_to_close(place, past(flow, stage)) is None
 
 
 @pytest.mark.parametrize(

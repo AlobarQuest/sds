@@ -34,9 +34,11 @@ The Warden may retry work that's closed or cancelled, and that SDS stopped at Wa
 where it stands (D-153): the retry names the stop and lifts it, and the stage runs again
 (`stop_to_lift`). Once the Warden has closed the work a second time, a retry is refused as closed,
 even when the first end was a cancel. Retrying any other stopped work isn't built yet, and it's
-refused in those words, not refused for good, even when the work is stuck too. Every fact this reads
-is in `Place`, the `PastLimit` the act's caller gives, or the entries the act read, so there's no
-couldn't check here. The texts a close's refusal says too are the close's
+refused in those words, not refused for good, even when the work is stuck too. So is retrying a
+request at Propose: SDS reads such a retry and gives it its effect
+(`sds.propose.draft_station`), and it writes none until the last release reads one too (rule 29).
+Every fact this reads is in `Place`, the `PastLimit` the act's caller gives, or the entries the act
+read, so there's no couldn't check here. The texts a close's refusal says too are the close's
 (`sds.orchestrator.closing`).
 """
 
@@ -67,6 +69,7 @@ class CantRetry(Enum):
     CANCELLED = CantClose.CANCELLED.value
     STOPPED = "retrying stopped work isn't built yet"
     FINISHED = CantClose.FINISHED.value
+    AT_PROPOSE = "retrying work at Propose isn't turned on yet; it can be closed"
     NOT_STUCK_OR_WAITING = (
         f"the work isn't stuck at {stages_said(STUCK_AT)}, or waiting at "
         f"{stages_said(_RETRIED_BY_ITS_REPLY)} past its time limit, or waiting at Watch and report "
@@ -99,12 +102,18 @@ def refusal_to_retry(
         waits(place, past)
         for waits in (is_waiting_at_make, is_waiting_at_verify, is_waiting_at_release)
     ):
-        return CantRetry.NOT_STUCK_OR_WAITING
+        return _not_waiting(place, past)
     if place.unanswered is not None:
         return CantRetry.A_CALL_IS_OUT
     if place.replied is None:
         return CantRetry.NOTHING_REPLIED
     return None
+
+
+def _not_waiting(place: Place, past: PastLimit | None) -> CantRetry:
+    if place.stage is Stage.PROPOSE and past is not None:
+        return CantRetry.AT_PROPOSE
+    return CantRetry.NOT_STUCK_OR_WAITING
 
 
 def stop_to_lift(place: Place) -> Stopped | None:

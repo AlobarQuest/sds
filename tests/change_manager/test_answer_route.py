@@ -404,8 +404,9 @@ class Form(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
-        if tag == "form" and (attributes.get("action") or "").startswith(WORKS_PATH):
+        if tag == "form" and (attributes.get("action") or "").endswith("/answer"):
             self.action = attributes["action"]
+            self.inputs = []
         elif tag in {"input", "textarea"} and self.action is not None:
             self.inputs.append(attributes)
 

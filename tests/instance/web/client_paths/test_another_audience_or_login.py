@@ -8,7 +8,7 @@ conftest.py`'s, taken as they are, in place of the checker that knows one token.
 
 import pytest
 
-from sds.orchestrator.entries import Answered
+from sds.orchestrator.entries import Answered, Cancelled
 from tests.identity_and_secrets.conftest import checker, keys_sender, login_service, outbound
 
 __all__ = ["checker", "keys_sender", "login_service", "outbound"]
@@ -47,6 +47,20 @@ def test_another_audience_or_login_is_refused_on_the_answer_path(
         {"taken": "refused", "refusal": "LOGIN_REFUSED"},
     )
     assert [entry for entry in record.entries(at_decide.work) if type(entry) is Answered] == []
+
+
+def test_another_audience_or_login_is_refused_on_the_cancel_path(
+    post, headers, other_token, at_decide, record
+):
+    """Another client's person has another login, and the Warden another audience and login."""
+    sent = headers(authorization=f"Bearer {other_token.reveal()}")
+    response = post("/cancels", {"work": at_decide.work}, sent_headers=sent)
+    assert (response.status_code, response.json()) == (
+        400,
+        {"taken": "refused", "refusal": "LOGIN_REFUSED"},
+    )
+    assert [entry for entry in record.entries(at_decide.work) if type(entry) is Cancelled] == []
+    assert post("/cancels", {"work": at_decide.work}).json() == {"taken": "stored"}
 
 
 def test_another_audience_or_login_is_refused_on_the_request_path(

@@ -5,6 +5,7 @@ gives the member's Release part, an app that doesn't deploy.
 """
 
 from dataclasses import replace
+from types import MappingProxyType
 
 import pytest
 
@@ -33,8 +34,8 @@ class RecordInPages(PostgresRecord):
         super().__init__(engine)
         self.pages = PostgresWorkPages(engine)
 
-    def page(self, number, people):
-        return self.pages.page(number, people)
+    def page(self, number, people, arrived_before=MappingProxyType({})):
+        return self.pages.page(number, people, arrived_before)
 
 
 @pytest.fixture
@@ -75,9 +76,9 @@ def make_flow(record):
     return make
 
 
-def a_page(record, number=1, people=EVERYONE, members=PORTFOLIO):
+def a_page(record, number=1, people=EVERYONE, members=PORTFOLIO, limits=None):
     """A page of the client's works, which the record gives."""
-    page = read_a_page(record, members, number, people)
+    page = read_a_page(record, members, number, people, limits)
     assert isinstance(page, RecordPage)
     return page
 

@@ -10,7 +10,7 @@ import pytest
 from sds.orchestrator.entries import Answered
 
 
-@pytest.mark.parametrize("path", ["/answers", "/requests"])
+@pytest.mark.parametrize("path", ["/answers", "/requests", "/cancels"])
 def test_rule_30_a_refused_token_is_refused_before_a_malformed_body(post, headers, path):
     response = post(path, content=b"\xff not json", sent_headers=headers(authorization="Bearer x"))
     assert response.json() == {"taken": "refused", "refusal": "LOGIN_REFUSED"}

@@ -17,6 +17,7 @@ from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.record.samples import VERSION_2
 from tests.change_manager.conftest import WORK, nonce_of, read_page, read_work
+from tests.change_manager.test_reading import PLACE
 from tests.change_manager.test_sign_in import state_of
 
 
@@ -126,7 +127,13 @@ def test_rule_30_a_key_of_the_wrong_type_couldnt_check(
             wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
             wire.MAY_ACCEPT: False,
             wire.REFUSAL: None,
+            wire.MAY_DO: [],
         },
+        PLACE | {wire.MAY_DO: ["approve"]},
+        PLACE | {wire.MAY_DO: [1]},
+        PLACE | {wire.MAY_DO: [["close"]]},
+        PLACE | {wire.MAY_DO: ["close", "close"]},
+        PLACE | {wire.MAY_DO: "close"},
     ],
 )
 def test_rule_30_a_place_not_of_its_form_couldnt_check(caller, instance, token, work_body, place):

@@ -59,7 +59,7 @@ def refusal_to_answer(
 ) -> CantAnswer | None:
     """None: the work stands at Decide in `round`, with no line there yet and no expiry, and when it
     came in because something happened, `entries` hold Decide's call to the client in `round`. So
-    it may be answered."""
+    it may be answered. Work the Warden closed at Decide ended there, so it's finished."""
     if place is None:
         return CantAnswer.NOT_AT_DECIDE
     if place.stopped is not None:
@@ -70,6 +70,8 @@ def refusal_to_answer(
         return CantAnswer.FINISHED
     if (place.stage, place.round) != (Stage.DECIDE, round):
         return CantAnswer.NOT_AT_DECIDE
+    if place.closed is not None:
+        return CantAnswer.FINISHED
     if any(isinstance(entry, Expired) and entry.round == round for entry in entries):
         return CantAnswer.EXPIRED
     if place.line is not None:

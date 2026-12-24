@@ -71,8 +71,9 @@ from sds.identity_and_secrets.private_hosts import Private, PrivateHost
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web import wire
 from sds.instance.web.application import web_application
+from sds.instance.web.may_do import the_client_may
 from sds.instance.web.record_reply import work_reply
-from sds.instance.web.wire import ANSWERS, CLIENTS_READS
+from sds.instance.web.wire import CLIENTS_READS
 from sds.intake.answers import Refusal, Taken
 from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.actors import ActorKind
@@ -203,12 +204,13 @@ class MadeUpInstance:
 
 @dataclass
 class AnswersAfterReading(MadeUpInstance):
-    """The made-up instance, giving `answer_reply` to an answer, and `reply` to a read."""
+    """The made-up instance, giving `answer_reply` to an answer and to an act on a work, and `reply`
+    to a read."""
 
     answer_reply: Reply = field(default_factory=lambda: Reply(200, b'{"taken": "stored"}'))
 
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
-        if url.endswith(ANSWERS):
+        if method == "POST":
             self.sent.append((method, url, dict(headers), body))
             return self.answer_reply
         return super().__call__(method, url, headers, body, timeout)
@@ -220,7 +222,7 @@ class AnswersAfterReading(MadeUpInstance):
         )
 
     def answers_sent(self):
-        return [sent for sent in self.sent if sent[1].endswith(ANSWERS)]
+        return [sent for sent in self.sent if sent[0] == "POST"]
 
 
 @pytest.fixture
@@ -272,7 +274,7 @@ def shown_work(work=WORK, version=VERSION):
 @pytest.fixture
 def read_body():
     """A whole record of one work, as the instance's reads give its parts, for a test to change."""
-    work = json.loads(json.dumps(work_reply(shown_work())[wire.WORK]))
+    work = json.loads(json.dumps(work_reply(shown_work(), the_client_may)[wire.WORK]))
     return {wire.WORKS: [work], wire.UNREAD: [], wire.ONBOARDINGS: [], wire.EXPOSURES: []}
 
 
@@ -366,35 +368,46 @@ def waiting_for_acceptance(at_decide):
     return run
 
 
-@pytest.fixture
-def real_caller(record, onboardings, token, credential_text, placed):
-    """The caller, over the guard, to the real web application on `record`, with its credential
-    read from `placed`, which the instance takes until a test places another value."""
+def calls_the_real_instance(
+    record, onboardings, credential_text, placed, *, checker, wardens_checker=None, clock=None
+):
+    """The caller, over the guard, to the real web application on `record`, with its credential read
+    from `placed`. With no checker for the Warden, every login of theirs is refused; with no clock,
+    it's the time of the record's last entry."""
     alerts = AlertSender(
         ALERTS_HOST,
         SecretValue(MADE_UP_TOKEN),
         Outbound(MadeUpAlertHub(), sleep=lambda seconds: None),
         timeout=5.0,
     )
+    unknown = SecretValue(f"made-up-other-{secrets.token_hex(16)}")
     application = web_application(
         BUILD,
         create_engine(UNUSED_DATABASE),
         alerts,
         ErrorSetup(),
-        checker=KnowsOneToken(token),
-        wardens_checker=KnowsOneToken(SecretValue(f"made-up-other-{secrets.token_hex(16)}")),
+        checker=checker,
+        wardens_checker=wardens_checker or KnowsOneToken(unknown),
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
         members=lambda: PORTFOLIO,
         onboardings=onboardings,
-        clock=lambda: max(entry.at for entry in record.kept),
+        clock=clock or (lambda: max(entry.at for entry in record.kept)),
         limits=Flow().limits,
         alerts=lambda: Result("alerts", Answer.PASSED),
         runner=lambda: LOOK,
         heartbeat=lambda: SetUp.SET_UP,
     )
-    outbound = to_the_instance(ToTheApplication(application))
-    return Caller(INSTANCE, outbound, placed)
+    return Caller(INSTANCE, to_the_instance(ToTheApplication(application)), placed)
+
+
+@pytest.fixture
+def real_caller(record, onboardings, token, credential_text, placed):
+    """The caller, over the guard, to the real web application on `record`, with its credential
+    read from `placed`, which the instance takes until a test places another value."""
+    return calls_the_real_instance(
+        record, onboardings, credential_text, placed, checker=KnowsOneToken(token)
+    )
 
 
 @pytest.fixture
@@ -402,12 +415,6 @@ def real_caller_checking_logins(record, onboardings, credential_text, login_serv
     """The caller, over the guard, to the real web application on `record`, whose login check is
     the real one, over the made-up login service's published keys: a token that service signs for
     `LOGIN` names that person."""
-    alerts = AlertSender(
-        ALERTS_HOST,
-        SecretValue(MADE_UP_TOKEN),
-        Outbound(MadeUpAlertHub(), sleep=lambda seconds: None),
-        timeout=5.0,
-    )
     checker = LoginTokenChecker(
         issuer=ISSUER,
         keys_address=KEYS_ADDRESS,
@@ -418,25 +425,8 @@ def real_caller_checking_logins(record, onboardings, credential_text, login_serv
             KeysSender(keys_reply(login_service.published())), sleep=lambda seconds: None
         ),
     )
-    application = web_application(
-        BUILD,
-        create_engine(UNUSED_DATABASE),
-        alerts,
-        ErrorSetup(),
-        checker=checker,
-        wardens_checker=KnowsOneToken(SecretValue(f"made-up-other-{secrets.token_hex(16)}")),
-        credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
-        record=record,
-        members=lambda: PORTFOLIO,
-        onboardings=onboardings,
-        clock=lambda: max(entry.at for entry in record.kept),
-        limits=Flow().limits,
-        alerts=lambda: Result("alerts", Answer.PASSED),
-        runner=lambda: LOOK,
-        heartbeat=lambda: SetUp.SET_UP,
-    )
-    outbound = to_the_instance(ToTheApplication(application))
-    return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))
+    placed = source_of(SecretValue(credential_text))
+    return calls_the_real_instance(record, onboardings, credential_text, placed, checker=checker)
 
 
 # Change Manager's settings.

@@ -52,6 +52,8 @@ def cases(post, headers, answer_body, request_body, application_with, secrets_he
     return {
         "an answer stored": lambda: post("/answers", answer_body()),
         "a request stored": lambda: post("/requests", request_body()),
+        "a cancel stored": lambda: post("/cancels", {"work": answer_body()["work"]}),
+        "a token as a cancel's work": lambda: post("/cancels", {"work": token.reveal()}),
         "a token in the text": lambda: post("/requests", request_body(text=token.reveal())),
         "a credential in the reason": lambda: post("/answers", answer_body(reason=secrets_held[0])),
         "a credential as the name": lambda: post("/requests", request_body(name=secrets_held[0])),
@@ -84,6 +86,8 @@ def cases(post, headers, answer_body, request_body, application_with, secrets_he
 CASES = [
     "an answer stored",
     "a request stored",
+    "a cancel stored",
+    "a token as a cancel's work",
     "a token in the text",
     "a credential in the reason",
     "a credential as the name",
@@ -109,7 +113,7 @@ def test_rule_23_neither_secret_reaches_a_response_log_line_or_alert(
     assert "Traceback" not in written
 
 
-@pytest.mark.parametrize("path", ["/answers", "/requests"])
+@pytest.mark.parametrize("path", ["/answers", "/requests", "/cancels"])
 def test_rule_23_a_server_errors_alert_holds_neither_secret(
     application_with, answer_body, request_body, headers, hub, capsys, caplog, secrets_held, path
 ):
@@ -118,7 +122,8 @@ def test_rule_23_a_server_errors_alert_holds_neither_secret(
     def clock():
         raise RuntimeError(" ".join(secrets_held))
 
-    body = answer_body() if path == "/answers" else request_body()
+    bodies = {"/answers": answer_body(), "/requests": request_body(), "/cancels": {"work": "a"}}
+    body = bodies[path]
     response = application_with(clock=clock).post(path, json=body, headers=headers())
     assert response.status_code == 500
     [sent] = hub.sent

@@ -1,12 +1,12 @@
-"""Whether work is waiting at a stage in `WAITS_AT`, Make, Verify, Release, or Watch and report:
-the Warden's close reads each, and the Warden's retry reads Make's, Verify's, and Release's, and
-Watch and report's on a failed health read alone (HQ decisions D-144, D-145, D-152, D-157 A, and
-D-165).
+"""Whether work is waiting at a stage in `WAITS_AT`, Make, Verify, Release, or Watch and report,
+which the Warden's retry reads: Make's, Verify's, and Release's, and Watch and report's on a failed
+health read alone (HQ decisions D-144, D-145, D-152, D-157 A, and D-165). The Warden's close reads
+only whether work is past its limit (`past_its_limit`), at any stage (`sds.orchestrator.closing`).
 
 Work waits at Make when an ask there couldn't check after rule 21's tries (D-165, which applies
 D-145 at Make). Work waits at Verify when a check there couldn't check after rule 21's tries, so
 Verify gave no line (D-135 and D-145, read for Verify). Work at Verify with its line waits for the
-client's acceptance, not for the Warden, so it isn't waiting here. Work waits at Release when the
+client's acceptance, which no retry gives, so it isn't waiting here. Work waits at Release when the
 app hasn't reported the merged commit by Release's time limit, or a Release call couldn't check
 after rule 21's tries. It waits at Watch and report when the app reported another commit, or the
 read couldn't check after the tries (D-149), or when the app failed its health check after the
@@ -17,7 +17,8 @@ stopped, and at Verify has no line. Whether work waiting at Watch and report wai
 retry is read from its record too, by `health_after.health_failed`.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from sds.orchestrator.entries import Entry
@@ -38,8 +39,24 @@ def past_its_limit(limits: TimeLimits, place: Place, at: datetime) -> PastLimit 
     return limits.past(place, at)
 
 
+@dataclass(frozen=True)
+class LimitsAt:
+    """The stages' time limits, read at one time, `at`."""
+
+    limits: TimeLimits
+    at: datetime
+
+    def past(self, place: Place) -> PastLimit | None:
+        return past_its_limit(self.limits, place, self.at)
+
+    def arrived_before(self) -> Mapping[Stage, datetime]:
+        """For each stage, the time that all work past its limit there arrived before. Work the
+        Warden retried there may have arrived before it and be within its limit."""
+        return {stage: self.at - self.limits.of(stage) for stage in Stage}
+
+
 def is_waiting(place: Place, past: PastLimit | None) -> bool:
-    """Waiting at a stage in `WAITS_AT`: the Warden may close it."""
+    """Waiting at a stage in `WAITS_AT`."""
     return (
         past is not None
         and place.stage in WAITS_AT
