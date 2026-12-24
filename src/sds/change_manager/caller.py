@@ -1,20 +1,21 @@
-"""Change Manager's caller: the one part that calls its instance, to read the record, to add an
-answer to a proposal version or to an onboarding proposed, to add the client's acceptance of a
-round, or that they don't accept it, to add the client's mark that an exposed credential is
-rotated, and to read the record for the Warden's view (HQ decisions D-105, D-128, D-129, D-132,
-and D-174).
+"""Change Manager's caller: the one part that calls its instance, to read a page of the works, one
+work, or one onboarding, for the client or for the Warden's view, to add an answer to a proposal
+version or to an onboarding proposed, to add the client's acceptance of a round, or that they don't
+accept it, to add the client's mark that an exposed credential is rotated (HQ decisions D-105,
+D-128, D-129, D-132, and D-174).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
-`GET` of `RECORD`, a `GET` of `WARDENS_RECORD`, and a `POST` of `ANSWERS` there, and nothing else
-(rule 25): an answer, an onboarding's answer, an acceptance, and a mark all go to `ANSWERS`, told
-apart by their fields, and the Warden's acts aren't among them. The Warden's read (`wardens_read`)
-is the client's read at the Warden's path, with the Warden's login token: its reply has the same
-closed form, and is judged the same way. Every call sends two secrets, and each goes only in its own
-header (rule 23): the signed-in person's login token as the guard's credential, sent as
-`Authorization: Bearer`, and Change Manager's credential, good only at its own instance, as the
-second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held by an answer the
-caller gives back; every reason is scrubbed of both.
+`GET` of each of the client's and the Warden's reads (`CLIENTS_READS`, `WARDENS_READS`) and a `POST`
+of `ANSWERS` there, and nothing else (rule 25): an answer, an onboarding's answer, an acceptance,
+and a mark all go to `ANSWERS`, told apart by their fields, and the Warden's acts aren't among them.
+Each read is told whose paths it's at, so the Warden's reads are the client's at the Warden's paths,
+with the Warden's login token: their replies have the same closed forms, and are judged the same
+way. A work's name goes only in the query of the read of that work, and is logged nowhere. Every
+call sends two secrets, and each goes only in its own header (rule 23): the signed-in person's login
+token as the guard's credential, sent as `Authorization: Bearer`, and Change Manager's credential,
+good only at its own instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged,
+put in a body, or held by an answer the caller gives back; every reason is scrubbed of both.
 
 The caller holds where Change Manager's credential is placed (D-168), never the credential: each
 read, answer, and acceptance reads the placed source once, before anything is sent, and uses that
@@ -24,8 +25,8 @@ Change Manager's credential and never its value, and nothing is sent.
 
 Every reply is one of three answers (build quality 2), using Intake's `Taken` and `Refusal`:
 
-- 200: stored, for an answer or an acceptance whose reply is exactly `{taken: stored}`; the works,
-  for a read whose reply is in its closed form (`sds.change_manager.reading`, rule 30).
+- 200: stored, for an answer or an acceptance whose reply is exactly `{taken: stored}`; what was
+  asked for, for a read whose reply is in its closed form (`sds.change_manager.reading`, rule 30).
 - 400 that's exactly `{taken: refused, refusal: <a Refusal member's name>}`: refused, naming it.
 - 403: couldn't check, naming Change Manager's credential, which the instance refused. It's never
   refused: the person did nothing wrong.
@@ -47,9 +48,10 @@ answer is one of the three, holding no value.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Any, Final, NoReturn
 
 import structlog
 
@@ -57,11 +59,14 @@ from sds.change_manager.reading import (
     Exposure,
     NotItsForm,
     Onboarding,
+    Page,
     Place,
     UnreadWork,
     Version,
     Work,
-    works_of,
+    one_onboarding_of,
+    one_work_of,
+    page_of,
 )
 from sds.checks.json_object import object_from as _object_from
 from sds.checks.result import Answer
@@ -82,6 +87,7 @@ from sds.instance.web.wire import (
     ANSWER,
     ANSWERS,
     APPROVE,
+    CLIENTS_READS,
     CREDENTIAL_HEADER,
     CREDENTIAL_REFUSED,
     EXPOSURE,
@@ -90,6 +96,7 @@ from sds.instance.web.wire import (
     MEMBER,
     NOT_ACCEPT,
     NUMBER,
+    PAGE,
     REASON,
     RECORD,
     REFUSAL,
@@ -98,8 +105,9 @@ from sds.instance.web.wire import (
     ROUND,
     STATUSES,
     TAKEN,
-    WARDENS_RECORD,
+    WARDENS_READS,
     WORK,
+    ReadPaths,
 )
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, Taken, couldnt_check, refused
 
@@ -109,6 +117,7 @@ __all__ = [
     "Choice",
     "Exposure",
     "Onboarding",
+    "Page",
     "Place",
     "ReadAnswer",
     "UnreadWork",
@@ -117,7 +126,16 @@ __all__ = [
     "permit_for",
 ]
 
-ALLOWED: Final = frozenset({("GET", RECORD), ("GET", WARDENS_RECORD), ("POST", ANSWERS)})
+ALLOWED: Final = frozenset(
+    {
+        ("POST", ANSWERS),
+        *(
+            ("GET", path)
+            for reads in (CLIENTS_READS, WARDENS_READS)
+            for path in (reads.page, reads.work, reads.onboarding)
+        ),
+    }
+)
 TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
@@ -145,31 +163,27 @@ class Acceptance(Enum):
 
 
 @dataclass(frozen=True)
-class ReadAnswer:
-    """Stored gives the works, the unread ones, the onboardings, and the exposed credentials;
-    refused names its refusal; refused and couldn't check give a reason, and no works."""
+class ReadAnswer[T]:
+    """Stored gives what was asked for, `given`; refused names its refusal; refused and couldn't
+    check give a reason, and nothing read."""
 
     taken: Taken
-    works: tuple[Work, ...] = ()
-    unread: tuple[UnreadWork, ...] = ()
-    onboardings: tuple[Onboarding, ...] = ()
-    exposures: tuple[Exposure, ...] = ()
+    given: T | None = None
     refusal: Refusal | None = None
     reason: str = ""
 
     def __post_init__(self) -> None:
         answer = IntakeAnswer(self.taken, self.refusal, self.reason)
-        given = self.works or self.unread or self.onboardings or self.exposures
-        if answer.taken is not Taken.STORED and given:
-            raise ValueError("only stored gives works")
+        if (answer.taken is Taken.STORED) is (self.given is None):
+            raise ValueError("stored gives what was read, and nothing else does")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a read has three answers; compare its `taken` with `is`")
 
 
 def permit_for(host: str) -> Permit:
-    """Allows a `GET` of the record or of the Warden's read, and a `POST` of an answer, at `host`,
-    and nothing else."""
+    """Allows a `GET` of each of the client's and the Warden's reads, and a `POST` of an answer, at
+    `host`, and nothing else."""
 
     def permit(method: str, asked_host: str, path: str) -> bool:
         return asked_host == host and (method, path) in ALLOWED
@@ -202,42 +216,55 @@ class Caller:
     def __repr__(self) -> str:
         return f"Caller(host={self._host!r})"
 
-    def read(self, token: SecretValue) -> ReadAnswer:
-        """The person's works, as the record holds them, read with their login token."""
-        return self._read(RECORD, token)
+    def read_page(self, reads: ReadPaths, token: SecretValue, number: int) -> ReadAnswer[Page]:
+        """Page `number` of the client's works, read with the login token of the person whose
+        `reads` they are."""
+        query = (PAGE, str(number))
+        return self._read(reads.page, query, token, lambda reply: page_of(reply, number))
 
-    def wardens_read(self, token: SecretValue) -> ReadAnswer:
-        """Every work of the client, as the record holds them, read with the Warden's login
-        token."""
-        return self._read(WARDENS_RECORD, token)
+    def read_work(
+        self, reads: ReadPaths, token: SecretValue, work: str
+    ) -> ReadAnswer[Work | UnreadWork | Exposure]:
+        """The work named `work` alone, that it couldn't be read, or the exposed credential by that
+        name."""
+        return self._read(reads.work, (WORK, work), token, lambda reply: one_work_of(reply, work))
 
-    def _read(self, path: str, token: SecretValue) -> ReadAnswer:
-        """The works the read at `path` gives, read with `token`."""
+    def read_onboarding(
+        self, reads: ReadPaths, token: SecretValue, member: str
+    ) -> ReadAnswer[Onboarding]:
+        """The onboarding proposed last for `member` alone."""
+        query = (MEMBER, member)
+        return self._read(
+            reads.onboarding, query, token, lambda reply: one_onboarding_of(reply, member)
+        )
+
+    def _read[T](
+        self, path: str, query: tuple[str, str], token: SecretValue, form: Callable[[object], T]
+    ) -> ReadAnswer[T]:
+        """What the read at `path` gives for `query`, read with `token`, in its `form`."""
         _check_token(token)
         credential = read_placed(self._credential, CREDENTIAL)
         if isinstance(credential, str):
-            return self._logged(path, None, _read_answer(couldnt_check(credential)))
-        given = self._send("GET", path, token, credential, None)
+            return self._logged(path, None, _not_given(couldnt_check(credential)))
+        given = self._send("GET", path, token, credential, None, query)
         if isinstance(given, IntakeAnswer):
-            return self._logged(path, None, _read_answer(given))
+            return self._logged(path, None, _not_given(given))
         if given.status != STATUSES[Taken.STORED]:
-            return self._logged(path, given.status, _read_answer(_not_stored(given)))
+            return self._logged(path, given.status, _not_given(_not_stored(given)))
         held = [token, credential]
         if any(secret.reveal().encode(errors="surrogatepass") in given.body for secret in held):
-            answer = ReadAnswer(Taken.COULDNT_CHECK, reason=HOLDS_A_SECRET)
-            return self._logged(path, given.status, answer)
+            return self._logged(path, given.status, _not_given(couldnt_check(HOLDS_A_SECRET)))
         try:
-            read = works_of(_object_from(given.body))
+            read = form(_object_from(given.body))
         except NotItsForm as error:
             # Not swallowed: a reply not in its form couldn't check, naming where, never a value.
             reason = scrub(f"the read's reply: {error}", held)
-            return self._logged(path, given.status, ReadAnswer(Taken.COULDNT_CHECK, reason=reason))
+            return self._logged(path, given.status, _not_given(couldnt_check(reason)))
         except RecursionError:
             # Not swallowed: a reply nested too deep to read couldn't check.
-            answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")
-            return self._logged(path, given.status, answer)
-        answer = ReadAnswer(Taken.STORED, read.works, read.unread, read.onboardings, read.exposures)
-        return self._logged(path, given.status, answer)
+            answer = couldnt_check("the read's reply is nested too deep")
+            return self._logged(path, given.status, _not_given(answer))
+        return self._logged(path, given.status, ReadAnswer(Taken.STORED, read))
 
     def check_credential(self) -> Answer:
         """Whether the instance takes Change Manager's credential as it's placed now: passed,
@@ -357,6 +384,7 @@ class Caller:
         token: SecretValue | None,
         credential: SecretValue,
         body: bytes | None,
+        *query: tuple[str, str],
     ) -> Reply | IntakeAnswer:
         """The instance's reply, or couldn't check naming the error's type, scrubbed of both
         secrets. With no `token`, no login is sent."""
@@ -368,7 +396,7 @@ class Caller:
                 method,
                 self._host,
                 path,
-                query=(),
+                query=query,
                 headers=headers,
                 permit=self._permit,
                 credential=token,
@@ -383,7 +411,9 @@ class Caller:
             held = [credential] if token is None else [token, credential]
             return couldnt_check(scrub(reason, held))
 
-    def _logged[A: (IntakeAnswer, ReadAnswer)](self, path: str, status: int | None, answer: A) -> A:
+    def _logged[A: IntakeAnswer | ReadAnswer[Any]](
+        self, path: str, status: int | None, answer: A
+    ) -> A:
         """One line naming the path, the status, and the answer: never a secret, a body, or a
         reason's text."""
         refusal = answer.refusal.name if answer.refusal is not None else None
@@ -431,5 +461,5 @@ def _not_stored(reply: Reply) -> IntakeAnswer:
     return couldnt_check(f"the instance's reply isn't one of its answers: status {reply.status}")
 
 
-def _read_answer(answer: IntakeAnswer) -> ReadAnswer:
+def _not_given(answer: IntakeAnswer) -> ReadAnswer[Any]:
     return ReadAnswer(answer.taken, refusal=answer.refusal, reason=answer.reason)

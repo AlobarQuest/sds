@@ -4,7 +4,7 @@ cancel and its stop read as the record holds them."""
 
 import pytest
 
-from sds.instance.web.record_reply import reply_of
+from sds.instance.web.record_reply import work_reply
 from sds.orchestrator.place import where_it_stands
 from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownWork
@@ -38,15 +38,16 @@ def test_the_reply_says_a_work_closed_again_is_closed_and_not_stopped(how):
         place=where_it_stands(work, entries),
         versions=(),
     )
-    [replied] = reply_of((shown,), (), ())["works"]
+    replied = work_reply(shown)["work"]
     what_it_says(replied["place"], how)
 
 
 @pytest.mark.parametrize("how", ENDINGS)
-def test_the_read_route_says_a_work_closed_again_is_closed_and_not_stopped(read, make_flow, how):
+def test_the_read_route_says_a_work_closed_again_is_closed_and_not_stopped(
+    read_one, make_flow, how
+):
     work, entries = closed_again(how)
     flow = make_flow(work)
     for entry in entries:
         flow.record.add(entry)
-    [shown] = read().json()["works"]
-    what_it_says(shown["place"], how)
+    what_it_says(read_one(work)["place"], how)

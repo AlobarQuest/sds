@@ -10,8 +10,8 @@ without a final slash, is a 404, never a redirect that would hold its query.
 It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
 app's running commit (D-142), the check of its credential (`credential_check`), which a rotation
 asks, the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out,
-the client's pages (`page_routes`), which read and answer through the caller, and the Warden's page
-(`wardens_view`), which only reads. The client's and the Warden's sign-ins each have their own
+the client's pages (`page_routes`), which read and answer through the caller, and the Warden's pages
+(`wardens_view`), which only read. The client's and the Warden's sign-ins each have their own
 pending sign-ins, sealed with its own key, and sessions. Sign-out and the answer take a POST only
 from Change Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager
 has no database, and what ready would mean for it isn't settled. An exception nothing else answers

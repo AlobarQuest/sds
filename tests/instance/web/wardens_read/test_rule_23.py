@@ -14,7 +14,7 @@ def cases(read, headers, application_with, credential_text, wardens_token):
         "a read": lambda: read(),
         "a wrong credential": lambda: read(sent_headers=headers(credential=wardens_token.reveal())),
         "couldn't check the token": lambda: application_with(wardens_checker=CantCheck()).get(
-            "/warden/record", headers=headers()
+            "/warden/record?page=1", headers=headers()
         ),
         "the credential as the token": lambda: read(
             sent_headers={

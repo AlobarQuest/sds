@@ -17,7 +17,13 @@ from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
 from sds.intake.answers import Taken
-from tests.change_manager.conftest import INSTANCE, AnswersAfterReading, to_the_instance
+from tests.change_manager.conftest import (
+    INSTANCE,
+    AnswersAfterReading,
+    read_work,
+    the_work,
+    to_the_instance,
+)
 
 FAILED_READS = [
     (CredentialAnswer(Read.NOT_THERE), None, " isn't there"),
@@ -46,7 +52,7 @@ def made_up_credential():
 
 def test_a_good_credential_is_sent_in_its_header(caller, instance, token, read_body, credential):
     instance.replies(200, read_body)
-    assert caller.read(token).taken is Taken.STORED
+    assert read_work(caller, token).taken is Taken.STORED
     assert sent_credentials(instance) == [credential.reveal()]
 
 
@@ -56,7 +62,7 @@ def test_a_credential_in_a_placed_file_is_sent(instance, token, read_body, crede
     path.chmod(0o400)
     caller = Caller(INSTANCE, to_the_instance(instance), PlacedFile(path))
     instance.replies(200, read_body)
-    assert caller.read(token).taken is Taken.STORED
+    assert read_work(caller, token).taken is Taken.STORED
     assert sent_credentials(instance) == [credential.reveal()]
 
 
@@ -66,12 +72,12 @@ def test_the_credential_is_read_once_at_each_call_never_when_built(
     caller = Caller(INSTANCE, to_the_instance(answering), placed)
     assert placed.reads == 0
     answering.replies(200, read_body)
-    read = caller.read(token)
+    work = the_work(caller, token)
     assert placed.reads == 1
-    [version] = read.works[0].versions
+    [version] = work.versions
     assert caller.answer(token, version, Choice.APPROVE).taken is Taken.STORED
     assert placed.reads == 2
-    assert caller.accept(token, read.works[0], 1, Acceptance.ACCEPT).taken is Taken.STORED
+    assert caller.accept(token, work, 1, Acceptance.ACCEPT).taken is Taken.STORED
     assert placed.reads == 3
 
 
@@ -79,10 +85,10 @@ def test_a_credential_rotated_in_place_is_sent_at_the_next_call(
     caller, instance, placed, token, read_body, credential
 ):
     instance.replies(200, read_body)
-    caller.read(token)
+    read_work(caller, token)
     rotated = made_up_credential()
     placed.holds(rotated)
-    caller.read(token)
+    read_work(caller, token)
     assert sent_credentials(instance) == [credential.reveal(), rotated.reveal()]
 
 
@@ -92,13 +98,13 @@ def test_a_failed_read_of_the_credential_couldnt_check_and_sends_nothing(
 ):
     caller = Caller(INSTANCE, to_the_instance(answering), placed)
     answering.replies(200, read_body)
-    work = caller.read(token).works[0]
+    work = the_work(caller, token)
     [version] = work.versions
     answering.sent.clear()
     placed.answer = answer
     placed.raises = raises
     answers = [
-        caller.read(token),
+        read_work(caller, token),
         caller.answer(token, version, Choice.APPROVE),
         caller.accept(token, work, 1, Acceptance.ACCEPT),
     ]

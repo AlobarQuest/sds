@@ -13,19 +13,17 @@ from tests.change_manager.test_rule_30 import changed, couldnt, read_with
 COMMIT = "1" * 40
 
 
-def read_with_place(caller, instance, token, read_body, place):
-    return read_with(
-        caller, instance, token, changed(read_body, wire.WORKS, 0, wire.PLACE, to=place)
-    )
+def read_with_place(caller, instance, token, work_body, place):
+    return read_with(caller, instance, token, changed(work_body, wire.WORK, wire.PLACE, to=place))
 
 
 @pytest.fixture
-def shown(caller, instance, token, read_body):
+def shown(caller, instance, token, work_body):
     """What the page shows for a place whose rollback's commit is the one given."""
 
     def show(said):
         place = PLACE | {wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: said}
-        [work] = read_with_place(caller, instance, token, read_body, place).works
+        work = read_with_place(caller, instance, token, work_body, place).given
         return place_shown(work.place)
 
     return show
@@ -51,12 +49,12 @@ def test_the_commit_is_escaped(shown):
 
 
 @pytest.mark.parametrize("said", [True, 0, [], {}])
-def test_any_other_type_couldnt_check(caller, instance, token, read_body, said):
+def test_any_other_type_couldnt_check(caller, instance, token, work_body, said):
     place = PLACE | {wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: said}
-    assert couldnt(read_with_place(caller, instance, token, read_body, place))
+    assert couldnt(read_with_place(caller, instance, token, work_body, place))
 
 
-def test_a_place_without_it_couldnt_check(caller, instance, token, read_body):
+def test_a_place_without_it_couldnt_check(caller, instance, token, work_body):
     key = wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP
     place = {name: value for name, value in PLACE.items() if name != key}
-    assert couldnt(read_with_place(caller, instance, token, read_body, place))
+    assert couldnt(read_with_place(caller, instance, token, work_body, place))

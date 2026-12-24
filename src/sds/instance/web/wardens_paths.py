@@ -1,5 +1,5 @@
-"""The Warden's act: the fourth path on the instance, beside the client's three (HQ decisions
-D-128 and D-131). Change Manager's credential opens it too, and it takes only the Warden's login,
+"""The Warden's act, beside the client's paths and the Warden's reads (HQ decisions D-128 and
+D-131). Change Manager's credential opens it too, and it takes only the Warden's login,
 on a token made for the Warden's system-wide view.
 
 - `POST /closes` takes `work`, the work's name, and gives it to

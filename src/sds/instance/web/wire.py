@@ -7,27 +7,31 @@ instance's web framework, the record, Decide, or the orchestrator.
 
 - The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
   `Authorization` with the `BEARER` scheme, in any case.
-- The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, the client's
-  acceptance of a round, told apart by `ROUND`, the client's answer to an onboarding proposed,
-  told apart by `MEMBER`, or the client's mark that an exposed credential is rotated, told apart by
-  `EXPOSURE`), and `REQUESTS` (add a request), with the fields each POST takes; and
-  `WARDENS_RECORD`, the Warden's read, whose reply is the read's.
+- The paths: the client's reads (`CLIENTS_READS`), each a `GET`: a page of the works, one work, and
+  one onboarding; the Warden's reads (`WARDENS_READS`), whose replies have the same forms;
+  `ANSWERS` (add an answer to a proposal version, the client's acceptance of a round, told apart by
+  `ROUND`, the client's answer to an onboarding proposed, told apart by `MEMBER`, or the client's
+  mark that an exposed credential is rotated, told apart by `EXPOSURE`), and `REQUESTS` (add a
+  request), with the fields each POST takes.
+- What a read is asked for, one query parameter each: `PAGE`, which `page_number` reads on both
+  sides, `WORK`, and `MEMBER`.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
-- The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
-  `sds.instance.web.record_reply` states it: a version says whether the client may answer it
-  (`MAY_ANSWER`), and a work's place whether the client may accept its round (`MAY_ACCEPT`), each
-  beside a `REFUSAL`. A work's place also says whether its record says it was merged but not
-  deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was changed but not deployed
-  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check, and the commit the app
-  runs while its default branch catches up with a rollback (`RUNS_WHILE_THE_BRANCH_CATCHES_UP`), or
-  null when it doesn't. The read also gives the
-  client's onboardings (`ONBOARDINGS`): each member's onboarding proposed last, with its content,
-  its fingerprint, the client's answer to it or null, and whether the client may answer it. And it
-  gives each exposed credential SDS can't rotate (`EXPOSURES`): its notice's name, the secret, the
-  member or null, how many times it was raised, and who marked it rotated, or null.
+- The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the reads' replies, as
+  `sds.instance.web.record_reply` states them. A page of works lists each by its name, its member,
+  and the person it waits for (`WAITS_FOR`). One work, whole, holds its versions, each saying
+  whether the client may answer it (`MAY_ANSWER`), and its place, saying whether the client may
+  accept its round (`MAY_ACCEPT`), each beside a `REFUSAL`. A work's place also says whether its
+  record says it was merged but not deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was
+  changed but not deployed (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check,
+  and the commit the app runs while its default branch catches up with a rollback
+  (`RUNS_WHILE_THE_BRANCH_CATCHES_UP`), or null when it doesn't. An onboarding is the one proposed
+  last for its member, with its content, its fingerprint, the client's answer to it or null, and
+  whether the client may answer it. An exposed credential SDS can't rotate gives its notice's name,
+  the secret, the member or null, how many times it was raised, and who marked it rotated, or null.
 """
 
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
@@ -36,10 +40,24 @@ from sds.intake.answers import Taken
 CREDENTIAL_HEADER: Final = "X-Change-Manager-Credential"
 BEARER: Final = "bearer"
 
+
+@dataclass(frozen=True)
+class ReadPaths:
+    """One person's reads: a page of the works, one work, and one onboarding."""
+
+    page: str
+    work: str
+    onboarding: str
+
+
 RECORD: Final = "/record"
+WARDENS_RECORD: Final = "/warden/record"
+CLIENTS_READS: Final = ReadPaths(RECORD, f"{RECORD}/work", f"{RECORD}/onboarding")
+WARDENS_READS: Final = ReadPaths(
+    WARDENS_RECORD, f"{WARDENS_RECORD}/work", f"{WARDENS_RECORD}/onboarding"
+)
 ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
-WARDENS_RECORD: Final = "/warden/record"
 
 STATUSES: Final = MappingProxyType(
     {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
@@ -84,8 +102,36 @@ REQUEST_FIELDS: Final = frozenset({NAME, TEXT, MEMBER})
 TAKEN: Final = "taken"
 REFUSAL: Final = "refusal"
 
-# The read's reply. `WORK`, `ROUND`, `MEMBER`, `NAME`, `NUMBER`, `FINGERPRINT`, and `REFUSAL` are
-# the preceding ones.
+# The most digits a page's number has: more pages than a record fills, and a number the database
+# can count to.
+MOST_PAGE_DIGITS: Final = 9
+
+
+def page_number(given: list[str]) -> int | None:
+    """The page asked for, from each value `PAGE` arrived with: one whole number from 1, in ASCII
+    digits with no leading zero. None for anything else."""
+    if len(given) != 1 or len(given[0]) > MOST_PAGE_DIGITS:
+        return None
+    [digits] = given
+    if not (digits.isascii() and digits.isdigit()) or digits.startswith("0"):
+        return None
+    return int(digits)
+
+
+# A page's reply: `PAGE` and `PAGES`, the page's `WORKS`, all that's `WAITING`, `UNREAD`,
+# `ONBOARDINGS`, and `EXPOSURES`. A work there is `WORK`, `MEMBER`, and `WAITS_FOR`: null, or one of
+# the two people, `sds.record.work_pages.WaitsFor`'s values.
+PAGE: Final = "page"
+PAGES: Final = "pages"
+WAITING: Final = "waiting"
+WAITS_FOR: Final = "waits_for"
+THE_CLIENT: Final = "the client"
+THE_WARDEN: Final = "the Warden"
+# One work's reply is `WORK`, `UNREAD`, and `EXPOSURE`, and one onboarding's is `ONBOARDING`.
+ONBOARDING: Final = "onboarding"
+
+# The parts of the reads' replies. `WORK`, `ROUND`, `MEMBER`, `NAME`, `NUMBER`, `FINGERPRINT`, and
+# `REFUSAL` are the preceding ones.
 WORKS: Final = "works"
 UNREAD: Final = "unread"
 WHY: Final = "why"
@@ -104,11 +150,12 @@ CLOSED: Final = "closed"
 MERGED_BUT_NOT_DEPLOYED: Final = "merged_but_not_deployed"
 RUNS_WHILE_THE_BRANCH_CATCHES_UP: Final = "runs_while_the_branch_catches_up"
 SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"
-# An onboarding in the read: `MEMBER`, `CONTENT`, `FINGERPRINT`, `ANSWER`, and `MAY_ANSWER`. Its
-# answer is null, or `ANSWER`, `REASON`, and `BY`, the name of the person who gave it.
+# An onboarding: `MEMBER`, `CONTENT`, `FINGERPRINT`, `ANSWER`, and `MAY_ANSWER`. Its answer is null,
+# or `ANSWER`, `REASON`, and `BY`, the name of the person who gave it. A page lists it by `MEMBER`
+# and `MAY_ANSWER` alone.
 ONBOARDINGS: Final = "onboardings"
 BY: Final = "by"
-# An exposed credential in the read: `WORK`, `SECRET`, `MEMBER` (null for none), `TOLD` (how many
+# An exposed credential: `WORK`, `SECRET`, `MEMBER` (null for none), `TOLD` (how many
 # times it was raised), and `MARKED_BY` (the name of the person who marked it rotated, or null).
 EXPOSURES: Final = "exposures"
 SECRET: Final = "secret"

@@ -203,6 +203,7 @@ from sds.propose.stage import ProposeStage
 from sds.record.member_record import MemberRecord
 from sds.record.onboardings import Onboardings
 from sds.record.work_list import WorkList
+from sds.record.work_pages import WorkPages
 from sds.release.deploy_pause import DEPLOY_PAUSE, is_a_later_deploy_try
 from sds.release.stage import ReleaseStage
 from sds.release.switch_pause import is_a_later_switch_try, switch_pause
@@ -217,6 +218,10 @@ from sds.watch_and_report.wait import WAIT
 
 class RecordOfWork(Record, WorkList, Protocol):
     """The record of work, which the orchestrator adds to, and which lists every work it holds."""
+
+
+class RecordAndPages(RecordOfWork, WorkPages, Protocol):
+    """The record of work, which also gives its works by the page, for the web application."""
 
 
 type Report = (
@@ -269,7 +274,7 @@ class Outside:
     aside, or None: each only for that rotation. `rotation_turn` is held while one of the instance's
     processes looks for a secret's open rotation and starts one."""
 
-    record: RecordOfWork
+    record: RecordAndPages
     engine: Engine
     member_record: MemberRecord
     members: Callable[[], object]

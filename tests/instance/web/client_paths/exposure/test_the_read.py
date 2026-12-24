@@ -1,5 +1,7 @@
-"""`GET /record` gives each exposed credential SDS can't rotate: its notice, the secret, the member,
+"""A page gives each exposed credential SDS can't rotate: its notice, the secret, the member,
 how many times it was raised, and who marked it; never as a work."""
+
+from urllib.parse import urlencode
 
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure, exposure_work
@@ -40,3 +42,6 @@ def test_a_notice_is_given_with_its_tellings_and_its_mark(read, readable):
             "marked_by": "a-login",
         }
     ]
+    [notice] = replied["exposures"]
+    alone = read(path=f"/record/work?{urlencode({'work': WORK})}")
+    assert alone.json() == {"work": None, "unread": None, "exposure": notice}

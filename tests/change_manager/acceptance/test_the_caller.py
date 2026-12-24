@@ -10,7 +10,7 @@ import pytest
 from sds.change_manager.caller import Acceptance, Choice
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
-from tests.change_manager.conftest import INSTANCE_URL, WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK, read_work
 
 STORED = {wire.TAKEN: Taken.STORED.value}
 
@@ -18,7 +18,7 @@ STORED = {wire.TAKEN: Taken.STORED.value}
 @pytest.fixture
 def work(caller, instance, token, read_body):
     instance.replies(200, read_body)
-    [read] = caller.read(token).works
+    read = read_work(caller, token).given
     instance.sent.clear()
     instance.replies(200, STORED)
     return read

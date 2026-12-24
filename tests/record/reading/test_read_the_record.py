@@ -1,5 +1,5 @@
-"""The "read the record" path: one client's works, each whole, with its proposal versions and
-whether the client may answer each now."""
+"""The "read the record" path: a page of one client's works, and each work whole, with its proposal
+versions and whether the client may answer each now."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -17,14 +17,14 @@ from sds.record.read_the_record import (
     ShownWork,
     Unreadable,
     UnreadWork,
-    the_exposures,
-    the_instances_own_works,
+    read_one_work,
 )
 from sds.record.record_backups import RecordBackedUp, record_backups_work
 from sds.record.samples import VERSION, VERSION_2, every_kind
 from tests.decide.conftest import proposed, requested
 from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
+    EVERYONE,
     PORTFOLIO,
     asked_for,
     requested_by_another,
@@ -56,11 +56,11 @@ def test_a_work_is_given_whole_with_its_member_and_where_it_stands(read, record,
     assert (work.place.stage, work.place.round) == (Stage.DECIDE, 1)
 
 
-def test_a_clients_works_come_in_the_order_their_first_entry_was_added(read, make_flow):
+def test_a_clients_works_come_newest_first_by_when_their_first_entry_was_added(read, make_flow):
     asked_for(make_flow("work-b", START + timedelta(hours=1)))
     asked_for(make_flow("work-a", START + timedelta(hours=2)))
     asked_for(make_flow("work-c", START))
-    assert [work.work for work in read()] == ["work-c", "work-b", "work-a"]
+    assert [work.work for work in read()] == ["work-a", "work-b", "work-c"]
 
 
 def test_works_whose_first_entries_were_added_at_once_come_by_name(read, make_flow):
@@ -216,7 +216,7 @@ def test_a_work_whose_first_entry_isnt_a_request_or_a_reported_fact_is_given_by_
     assert "Moved" not in repr(unread)
 
 
-def test_unread_works_come_after_the_readable_ones_by_name(read, fresh, insert, make_flow):
+def test_a_page_gives_its_unread_works_by_name(read, fresh, insert, make_flow):
     with fresh.engine("owner").begin() as connection:
         insert(connection, "work-b", kind="NotAKind")
         insert(connection, "work-a", kind="NotAKind")
@@ -246,16 +246,19 @@ def test_a_version_of_a_round_with_no_version_of_its_number_at_decide_cant_be_an
     assert refusals(only(read())) == [None, CantAnswer.NOT_AT_DECIDE]
 
 
-def test_the_records_own_backups_are_given_out_by_no_read(read, record, work_list, make_flow):
+def test_the_records_own_backups_are_given_out_by_no_read(
+    read, read_page, pages, record, make_flow
+):
     asked_for(make_flow("work-a"))
     [backup] = [entry for entry in every_kind("any") if type(entry) is RecordBackedUp]
     work = record_backups_work("client-1")
     record.add(replace(backup, work=work))
-    assert work in work_list.works()
+    assert work in pages.page(1, EVERYONE).names
 
     assert only(read()).work == "work-a"
-    assert the_instances_own_works(work_list, "client-1") == ()
-    assert the_exposures(work_list, PORTFOLIO) == ()
+    page = read_page()
+    assert (page.unread, page.exposures) == ((), ())
+    assert read_one_work(pages, PORTFOLIO, work) is None
 
 
 def test_the_records_own_backups_that_cant_be_read_are_given_by_name(read, fresh, insert):

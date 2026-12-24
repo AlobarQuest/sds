@@ -5,6 +5,11 @@ A work's page has, after where it stands, a form to accept the round and one not
 a reason, when the read says the person may (D-132). The work's entries already show what was
 made, so the section adds no second view of it.
 
+The home page lists the works that wait for the person first, in a list of their own, on every page
+of the list, then one page of all the works, newest first, with links to the newer and older pages.
+Each work there is its name, its member, and whether it waits (`works_list`, which the Warden's view
+shares).
+
 Every value that isn't fixed text is escaped with `html.escape(value, quote=True)`: a work's name,
 its member, its place, each entry's columns and values, each part of a version's content, and its
 fingerprint. A value that isn't text is shown as JSON, then escaped. A version's parts are shown
@@ -25,7 +30,7 @@ request that isn't from Change Manager's own origin. A signed-in page has the si
 
 import html
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Final
 from urllib.parse import quote
 
@@ -35,9 +40,9 @@ from sds.change_manager import acceptance_form
 from sds.change_manager import page_text as text
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Acceptance, Choice
-from sds.change_manager.reading import Place, UnreadWork, Version, Work
+from sds.change_manager.reading import ListedWork, Page, Place, UnreadWork, Version, Work
 from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
-from sds.instance.web.wire import FINGERPRINT_PREFIX
+from sds.instance.web.wire import FINGERPRINT_PREFIX, PAGE, THE_CLIENT
 
 PAGE_HEADERS: Final = {
     "Cache-Control": "no-store",
@@ -107,26 +112,65 @@ def signed_out_home() -> HTMLResponse:
     return page(200, text.TITLE, body, signed_in=False)
 
 
-def works_page(
-    works: tuple[Work, ...], unread: tuple[UnreadWork, ...], before: str = ""
-) -> HTMLResponse:
-    """Every work, each linked to its page, and each work that couldn't be read, after `before`,
-    the lists of the client's exposed credentials and onboardings, already escaped."""
-    listed = "".join(f"<li>{_work_item(work)}</li>" for work in works)
-    body = f"<ul>{listed}</ul>" if works else f"<p>{text.NO_WORKS}</p>"
-    return page(200, text.YOUR_WORKS, before + body + unread_list(unread), signed_in=True)
+def works_page(listed: Page, before: str = "") -> HTMLResponse:
+    """The works that wait for the person, then a page of all of them, each linked to its page, and
+    each work met that couldn't be read, after `before`, the lists of the client's exposed
+    credentials and onboardings, already escaped."""
+    waiting = works_list(text.WAITING_WORKS, listed.waiting, _work_item)
+    works = works_list(text.ALL_WORKS, listed.works, _work_item)
+    works = works or no_works(listed, text.NO_WORKS)
+    body = before + waiting + works + page_links(HOME_PATH, listed) + unread_list(listed.unread)
+    return page(200, text.YOUR_WORKS, body, signed_in=True)
+
+
+def works_list(
+    heading: str, works: tuple[ListedWork, ...], item: Callable[[ListedWork], str]
+) -> str:
+    """The works under `heading`, each as `item` shows it, already escaped; nothing for none."""
+    if not works:
+        return ""
+    return f"<h2>{heading}</h2><ul>{''.join(f'<li>{item(work)}</li>' for work in works)}</ul>"
+
+
+def no_works(listed: Page, said: str) -> str:
+    """For a page that lists no work: `said`, that there are none, only when the list has one page
+    and nothing on it was unread."""
+    if listed.pages == 1 and not listed.unread:
+        return f"<p>{said}</p>"
+    return f"<p>{text.NO_WORKS_ON_THIS_PAGE}</p>"
+
+
+def page_links(path: str, listed: Page) -> str:
+    """Which page of the list at `path` this is, with links to the ones beside it; nothing when
+    there's only one."""
+    if listed.pages == 1:
+        return ""
+    number = listed.number
+    links = [f"{text.PAGE} {number} {text.PAGE_OF} {listed.pages}"]
+    if number > 1:
+        links.append(f'<a href="{path}?{PAGE}={number - 1}">{text.NEWER}</a>')
+    if number < listed.pages:
+        links.append(f'<a href="{path}?{PAGE}={number + 1}">{text.OLDER}</a>')
+    return f"<nav><p>{' '.join(links)}</p></nav>"
+
+
+def linked(link: str | None, name: str) -> str:
+    """`name`, linked to its page, or saying that no link can hold it."""
+    if link is None:
+        return f"{escaped(name)} ({text.NO_LINK})"
+    return f'<a href="{escaped(link)}">{escaped(name)}</a>'
 
 
 def unread_list(unread: tuple[UnreadWork, ...]) -> str:
     """Each work that couldn't be read, by its name and why in fixed text; nothing for none."""
     if not unread:
         return ""
-    why = text.UNREAD_TEXT.get
-    items = "".join(
-        f"<li>{escaped(one.work)}: {escaped(why(one.why, text.UNREAD_OTHERWISE))}</li>"
-        for one in unread
-    )
+    items = "".join(f"<li>{escaped(one.work)}: {escaped(why_unread(one))}</li>" for one in unread)
     return f"<h2>{text.UNREAD_WORKS}</h2><ul>{items}</ul>"
+
+
+def why_unread(work: UnreadWork) -> str:
+    return text.UNREAD_TEXT.get(work.why, text.UNREAD_OTHERWISE)
 
 
 def work_page(work: Work) -> HTMLResponse:
@@ -134,7 +178,7 @@ def work_page(work: Work) -> HTMLResponse:
     happened."""
     versions = "".join(_version(work, version) for version in work.versions)
     body = (
-        f"<p>{escaped(work.client)}: {escaped(_member(work))}</p>"
+        f"<p>{escaped(work.client)}: {escaped(member_shown(work.member))}</p>"
         f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}"
         f"{_acceptance(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
@@ -144,22 +188,16 @@ def work_page(work: Work) -> HTMLResponse:
     return page(200, work.work, body, signed_in=True)
 
 
-def _work_item(work: Work) -> str:
-    link = link_to(work.work)
-    name = (
-        f"{escaped(work.work)} ({text.NO_LINK})"
-        if link is None
-        else f'<a href="{escaped(link)}">{escaped(work.work)}</a>'
+def _work_item(work: ListedWork) -> str:
+    waiting = f" {text.WAITING}" if work.waits_for == THE_CLIENT else ""
+    return (
+        f"{linked(link_to(work.work), work.work)}: {escaped(member_shown(work.member))}.{waiting}"
     )
-    may_accept = work.place is not None and work.place.may_accept
-    may_answer = any(version.may_answer for version in work.versions)
-    waiting = f" {text.WAITING}" if may_accept or may_answer else ""
-    return f"{name}: {escaped(_member(work))}.{waiting}"
 
 
-def _member(work: Work) -> str:
-    """The work's member, or, for the client's instance's own work, the instance."""
-    return text.THE_CLIENTS_INSTANCE if work.member is None else work.member
+def member_shown(member: str | None) -> str:
+    """A work's member, or, for the client's instance's own work, the instance."""
+    return text.THE_CLIENTS_INSTANCE if member is None else member
 
 
 def entries_shown(work: Work) -> str:

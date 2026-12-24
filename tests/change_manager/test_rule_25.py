@@ -1,5 +1,5 @@
-"""Rule 25, the caller's part: its permit lets the guard send only a `GET` of the record, a `GET` of
-the Warden's read, and a `POST` of an answer, to the instance's address. Anything else, the
+"""Rule 25, the caller's part: its permit lets the guard send only a `GET` of each of the client's
+reads and the Warden's, and a `POST` of an answer, to the instance's address. Anything else, the
 Warden's acts among it, is refused before it's sent."""
 
 import secrets
@@ -10,14 +10,23 @@ from sds.change_manager.caller import Choice, permit_for
 from sds.identity_and_secrets.outbound import Refused
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
-from tests.change_manager.conftest import INSTANCE, INSTANCE_URL, MadeUpInstance, to_the_instance
+from tests.change_manager.conftest import (
+    INSTANCE,
+    INSTANCE_URL,
+    WORK,
+    MadeUpInstance,
+    read_work,
+    to_the_instance,
+)
+
+READS = [*vars(wire.CLIENTS_READS).values(), *vars(wire.WARDENS_READS).values()]
 
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("GET", wire.RECORD), ("GET", wire.WARDENS_RECORD), ("POST", wire.ANSWERS)],
+    [*(("GET", path) for path in READS), ("POST", wire.ANSWERS)],
 )
-def test_rule_25_the_permit_allows_its_three_paths(method, path):
+def test_rule_25_the_permit_allows_its_reads_and_the_answer(method, path):
     assert permit_for(INSTANCE)(method, INSTANCE, path) is True
 
 
@@ -31,6 +40,8 @@ def test_rule_25_the_permit_allows_its_three_paths(method, path):
         ("POST", INSTANCE, wire.WARDENS_RECORD),
         ("GET", "other.example.test", wire.WARDENS_RECORD),
         ("GET", INSTANCE, wire.ANSWERS),
+        ("POST", INSTANCE, wire.CLIENTS_READS.work),
+        ("GET", INSTANCE, wire.CLIENTS_READS.work + "/another"),
         ("POST", INSTANCE, wire.RECORD),
         ("PUT", INSTANCE, wire.ANSWERS),
         ("DELETE", INSTANCE, wire.RECORD),
@@ -60,12 +71,12 @@ def test_rule_25_the_guard_refuses_anything_else_before_sending(method, host, pa
 
 def test_rule_25_the_caller_sends_only_where_its_permit_allows(caller, instance, token, read_body):
     instance.replies(200, read_body)
-    [work] = caller.read(token).works
+    work = read_work(caller, token).given
     caller.answer(token, work.versions[0], Choice.APPROVE)
-    caller.wardens_read(token)
+    caller.read_page(wire.WARDENS_READS, token, 1)
     sent = [(method, url) for method, url, _headers, _body in instance.sent]
     assert sent == [
-        ("GET", f"{INSTANCE_URL}{wire.RECORD}"),
+        ("GET", f"{INSTANCE_URL}{wire.CLIENTS_READS.work}?{wire.WORK}={WORK}"),
         ("POST", f"{INSTANCE_URL}{wire.ANSWERS}"),
-        ("GET", f"{INSTANCE_URL}{wire.WARDENS_RECORD}"),
+        ("GET", f"{INSTANCE_URL}{wire.WARDENS_RECORD}?{wire.PAGE}=1"),
     ]

@@ -9,19 +9,17 @@ from tests.change_manager.test_rule_30 import changed, couldnt, read_with
 
 
 @pytest.mark.parametrize("said", [True, False, None])
-def test_true_false_and_null_are_read_as_they_are(caller, instance, token, read_body, said):
+def test_true_false_and_null_are_read_as_they_are(caller, instance, token, work_body, said):
     place = PLACE | {wire.MERGED_BUT_NOT_DEPLOYED: said}
-    answer = read_with(
-        caller, instance, token, changed(read_body, wire.WORKS, 0, wire.PLACE, to=place)
-    )
-    [work] = answer.works
+    answer = read_with(caller, instance, token, changed(work_body, wire.WORK, wire.PLACE, to=place))
+    work = answer.given
     assert work.place is not None
     assert work.place.merged_but_not_deployed is said
 
 
 @pytest.mark.parametrize("said", ["true", 0, 1, [], {}])
-def test_any_other_type_couldnt_check(caller, instance, token, read_body, said):
+def test_any_other_type_couldnt_check(caller, instance, token, work_body, said):
     place = PLACE | {wire.MERGED_BUT_NOT_DEPLOYED: said}
     assert couldnt(
-        read_with(caller, instance, token, changed(read_body, wire.WORKS, 0, wire.PLACE, to=place))
+        read_with(caller, instance, token, changed(work_body, wire.WORK, wire.PLACE, to=place))
     )
