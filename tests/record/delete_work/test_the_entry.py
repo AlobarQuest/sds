@@ -25,6 +25,10 @@ def deletions(database, name=NAME):
     return database.record().entries(name)
 
 
+def read_alone(pages, work):
+    return read_one_work(pages, PORTFOLIO, work)
+
+
 def test_a_deletion_leaves_one_entry_with_its_count_and_time_and_nothing_of_the_work(
     two_works, deleting
 ):
@@ -53,7 +57,7 @@ def test_two_deletions_leave_two_entries_that_no_list_page_or_runner_takes_for_w
     pages = RecordInPages(database.engine("running"))
     page = a_page(pages)
     assert (page.works, page.waiting, page.unread, page.exposures) == ((), (), (), ())
-    assert read_one_work(pages, PORTFOLIO, NAME) is None
+    assert read_alone(pages, NAME) is None
     listed = PostgresWorkList(database.engine("running"))
     assert listed.works() == (NAME,)
     assert not _moves(NAME)
