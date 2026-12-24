@@ -37,6 +37,9 @@ def main(arguments: Sequence[str], now: Callable[[], datetime] = lambda: datetim
     given = parser.parse_args(arguments)
     if RESOURCE_NAME.fullmatch(given.client) is None:
         return _refused("the client's name isn't a lowercase DNS label")
+    kept = (given.hashes, Path(f"{given.hashes}.lock"), times_beside(given.hashes))
+    if given.to.resolve() in {each.resolve() for each in kept}:
+        return _refused("the credential's file is one the landlord keeps its hashes or times in")
     try:
         lock = open(f"{given.hashes}.lock", "a")
     except OSError as error:

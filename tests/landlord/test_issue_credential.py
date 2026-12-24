@@ -111,3 +111,13 @@ def test_the_hashes_are_read_and_replaced_under_one_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(issue_credential, "read_hashes", checking)
     assert issue(hashes, tmp_path / "two", "client-b") == 0
     assert seen == ["locked"]
+
+
+@pytest.mark.parametrize("name", ["hashes.json", "hashes.json.lock", "credential-times.json"])
+def test_a_credential_isnt_written_where_the_landlord_keeps_its_own(tmp_path, capsys, name):
+    hashes = tmp_path / "hashes.json"
+    (tmp_path / "beside").symlink_to(tmp_path)
+    assert issue(hashes, tmp_path / "beside" / name) != 0
+    assert "refused" in capsys.readouterr().err
+    assert not hashes.exists()
+    assert not (tmp_path / "credential-times.json").exists()
