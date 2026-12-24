@@ -1,7 +1,7 @@
 """Rule 26, the login token's part: the checker has only the access its job needs.
 
-One GET, to the one keys address, with no credential, on each check; its permit allows nothing
-else.
+One GET, to the one keys address, with no credential, for each fetch of the keys, which are kept for
+5 minutes (`published_keys/test_published_keys.py`); its permit allows nothing else.
 """
 
 import pytest
@@ -16,10 +16,10 @@ def test_rule_26_a_check_makes_one_get_to_the_keys_address(checker, login_servic
     ]
 
 
-def test_rule_26_each_check_fetches_the_keys_again(checker, login_service, keys_sender):
+def test_rule_26_a_second_check_asks_for_nothing_more(checker, login_service, keys_sender):
     checker.check(login_service.token())
     checker.check(login_service.token())
-    assert len(keys_sender.sent) == 2
+    assert len(keys_sender.sent) == 1
 
 
 def test_rule_26_the_permit_allows_only_a_get_of_the_keys_address(checker, login_service, outbound):

@@ -8,13 +8,14 @@ import json
 from dataclasses import replace
 
 import pytest
+from structlog.testing import capture_logs
 
 from sds.members_and_directives.coverage import Unread
-from sds.record.read_the_record import Unreadable, UnreadWork
+from sds.record.read_the_record import NOT_NAMED, Unreadable, UnreadWork, read_one_work
 from sds.record.rows import WORK_ROWS
 from sds.record.secret_samples import SECRET_SAMPLES
 from tests.decide.conftest import requested
-from tests.record.reading.conftest import asked_for
+from tests.record.reading.conftest import PORTFOLIO, asked_for
 
 SHAPES = range(len(SECRET_SAMPLES))
 
@@ -51,14 +52,19 @@ def test_rule_23_a_work_whose_entry_holds_a_secret_is_given_by_name_only(
 
 
 @pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
-def test_rule_23_a_work_whose_name_holds_a_secret_makes_the_read_couldnt_check(
-    read, fresh, insert, make_flow, shape
+def test_rule_23_a_work_whose_name_holds_a_secret_is_a_line_that_names_nothing(
+    read_page, pages, fresh, insert, make_flow, shape
 ):
     secret = SECRET_SAMPLES[shape][1]
     asked_for(make_flow("work-a"))
     flow = make_flow(f"work {secret}")
     put_around_the_path(fresh, insert, requested(flow))
-    answer = read()
-    assert type(answer) is Unread
-    assert "1 work" in answer.reason
-    assert not gives_it_out(answer, secret), "the read gave out a secret's shape"
+    with capture_logs() as logs:
+        page = read_page()
+        alone = read_one_work(pages, PORTFOLIO, flow.work)
+    assert [work.work for work in page.works] == ["work-a"]
+    assert page.unread == (UnreadWork(work=NOT_NAMED, why=Unreadable.NOT_SHOWN, error=None),)
+    assert type(alone) is Unread
+    assert len(logs) == 2
+    given = (page, alone, logs)
+    assert not gives_it_out(given, secret), "the read gave out a secret's shape"

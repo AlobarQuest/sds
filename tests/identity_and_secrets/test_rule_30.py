@@ -117,7 +117,7 @@ def _malformed(login_service):
         "a curve off the list": json.dumps(
             {"keys": [{**login_service.published()["keys"][1], "crv": "P-384"}]}
         ).encode(),
-        "a key for encryption": json.dumps(_published_with(login_service, use="enc")).encode(),
+        "a key for encryption": json.dumps({"keys": [{**rsa_key, "use": "enc"}]}).encode(),
         "a private part": json.dumps(_published_with(login_service, d="bWFkZS11cA")).encode(),
         "no key id": json.dumps(
             {"keys": [{k: v for k, v in rsa_key.items() if k != "kid"}]}

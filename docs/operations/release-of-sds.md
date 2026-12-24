@@ -154,7 +154,14 @@ except e.HTTPError as error: print(error.read().decode())"
 
    It makes the same check again, just before, and applies nothing unless that passed. So no pass is kept anywhere,
    and none can be claimed. It exits 0 with `the record's migrations and grants are applied`. Any other exit has
-   applied no migration, unless its last line is `the migrations or grants failed`: then run it again.
+   applied no migration, unless its last line is one of these:
+
+   | Last line | What to do |
+   |---|---|
+   | `the migrations or grants failed` | Run it again |
+   | `the running role holds rights it isn't meant to have…` | The migrations are applied. `rights` names each right, and whom the role holds it through. Take each away as the database's administrator, since the command takes none away, and run it again |
+   | `couldn't check: the running role's rights can't be read` | The migrations are applied. Run it again |
+
 5. **Take the owner's extra right back,** also when a step before failed:
 
    ```sh
@@ -340,7 +347,7 @@ Until then, the list and the asks are the release's before.
 
 1. The first reads it and doesn't write it. A field that's read goes in `READ_AHEAD`, in
    `src/sds/record/last_release.py`, as a body that holds it. A kind goes in the record's list of kinds and its
-   samples, and nothing outside the record makes one.
+   samples, and nothing else makes one: `make check` fails on any other file that does.
 2. Once that one is out and the list is written again, the next writes it, and takes it off `READ_AHEAD`.
 
 **To change one of the landlord's asks:** the landlord takes the new shape and the old one, and the old one stays

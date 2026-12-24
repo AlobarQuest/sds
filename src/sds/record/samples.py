@@ -83,6 +83,7 @@ from sds.record.member_parts import (
 )
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.record_backups import RecordBackedUp
+from sds.record.works_deleted import WorkDeleted
 
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
 CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
@@ -215,6 +216,15 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             time=datetime(2026, 12, 15, 2, 0, 1, tzinfo=UTC),
             size=4096,
             sha256=Fingerprint("0123456789abcdef" * 4),
+        ),
+        WorkDeleted(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=WARDEN,
+            at=ODD,
+            deleted_at=NOON,
+            entries=12,
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         DraftTried(

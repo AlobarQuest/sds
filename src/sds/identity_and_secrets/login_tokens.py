@@ -23,12 +23,11 @@ Only the algorithms in `ALGORITHMS` are accepted: asymmetric, never `none`, neve
 decides the algorithm: a token's header must name the algorithm of the published key its key id
 names, and the library is given only that algorithm and that key.
 
-The keys are fetched on every check, through the outbound guard, with a GET to the one keys
-address and no credential; nothing is kept between checks. A reply that isn't a JSON object with a
-`keys` list, each key a public signing key of a type `ALGORITHMS` uses, with a key id no other key
-shares, can't be used. Keys that can't be fetched or used, or a check that errors, give couldn't
-check: never refused and never who it is, so nothing is recorded. A token that isn't ASCII, or whose
-header can't be read (too deeply nested included), is refused as not a token before any fetch.
+The keys are the ones the service publishes, fetched and kept for a few minutes by
+`sds.identity_and_secrets.published_keys`. Keys that can't be fetched or used, or a check that
+errors, give couldn't check: never refused and never who it is, so nothing is recorded. A token that
+isn't ASCII, or whose header can't be read (too deeply nested included), is refused as not a token
+before any fetch, and one whose header names no key is refused as not signed by the service.
 
 The sign-in check, `SignInTokenChecker`, serves the client's Change Manager, which holds no login:
 it checks the token the login service hands back at a sign-in. It's built from the same issuer,
@@ -53,7 +52,6 @@ from typing import Any, Final, NoReturn
 from urllib.parse import unquote, urlsplit
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from jwt import PyJWK
 from jwt.exceptions import (
     DecodeError,
@@ -68,27 +66,19 @@ from jwt.exceptions import (
     MissingRequiredClaimError,
 )
 
-from sds.checks.json_object import object_from
 from sds.identity_and_secrets.address_characters import (
     QUERY_OR_FRAGMENT,
     holds_only_address_characters,
     starts_with_https_scheme,
 )
-from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, NoAnswer, Outbound, Refused
+from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, Outbound
+from sds.identity_and_secrets.published_keys import ALGORITHMS, KeysUnreadError, PublishedKeys
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 
-# Each allowed algorithm, with the key type, and curve if any, that signs with it.
-ALGORITHMS: Final = {"RS256": ("RSA", None), "ES256": ("EC", "P-256")}
 REQUIRED_CLAIMS: Final = ("iss", "aud", "sub", "exp")
-# NIST SP 800-131A's least size for an RSA signing key.
-SHORTEST_RSA_BITS: Final = 2048
 # A clock that's a little off doesn't refuse a token just made or just expiring.
 LEEWAY_SECONDS: Final = 30
-KEYS_TIMEOUT_SECONDS: Final = 10.0
-HEADERS: Final = {"Accept": "application/json", "User-Agent": "sds-login-token-check/1"}
-# A published key's private parts: a key that holds one isn't a published public key.
-PRIVATE_PARTS: Final = frozenset({"d", "p", "q", "dp", "dq", "qi", "oth", "k"})
 
 
 class Checked(Enum):
@@ -139,7 +129,7 @@ class TokenAnswer:
 
 
 class _CouldntCheck(Exception):
-    """The keys can't be fetched or used. Its text is a fixed reason, never a reply's content."""
+    """The check couldn't be made. Its text is a fixed reason, never a reply's content."""
 
 
 # Each exception the library raises for a token that fails a check, with the check it failed.
@@ -200,7 +190,9 @@ class LoginTokenChecker:
         _judge_outbound(outbound)
         if not isinstance(person, ActorKind) or person not in PEOPLE:
             raise CheckerRefusedError("the checker checks for a person at the client or the Warden")
-        self._checks = _SharedChecks(issuer, keys_host, keys_path, audience, outbound)
+        self._checks = _SharedChecks(
+            issuer, audience, PublishedKeys(keys_host, keys_path, outbound)
+        )
         self._login = login
         self._person = person
 
@@ -278,7 +270,9 @@ class SignInTokenChecker:
         keys_host, keys_path = _judged_addresses(issuer, keys_address)
         _judge_text(Part.AUDIENCE, audience)
         _judge_outbound(outbound)
-        self._checks = _SharedChecks(issuer, keys_host, keys_path, audience, outbound)
+        self._checks = _SharedChecks(
+            issuer, audience, PublishedKeys(keys_host, keys_path, outbound)
+        )
 
     def check(self, token: SecretValue, *, nonce: str) -> SignInAnswer:
         """Whether `token` signs someone in for the sign-in that sent `nonce`: signed in, with the
@@ -325,14 +319,10 @@ class _SharedChecks:
     with a key it publishes and names it as issuer, is for the one audience, names the subject if
     one is given, and hasn't expired."""
 
-    def __init__(
-        self, issuer: str, keys_host: str, keys_path: str, audience: str, outbound: Outbound
-    ) -> None:
+    def __init__(self, issuer: str, audience: str, keys: PublishedKeys) -> None:
         self._issuer = issuer
-        self._keys_host = keys_host
-        self._keys_path = keys_path
         self._audience = audience
-        self._outbound = outbound
+        self._keys = keys
 
     def claims(self, token: SecretValue, *, subject: str | None) -> dict[str, Any]:
         """The token's claims, once it passes every shared check. Raises `_Refused` for a check it
@@ -361,8 +351,13 @@ class _SharedChecks:
             raise _Refused(Refusal.NOT_A_TOKEN)
         if algorithm not in ALGORITHMS:
             raise _Refused(Refusal.NOT_SIGNED_BY_THE_SERVICE)
-        keys = self._published_keys()
-        key = keys.get(key_id) if isinstance(key_id, str) else None
+        if not isinstance(key_id, str):
+            raise _Refused(Refusal.NOT_SIGNED_BY_THE_SERVICE)
+        try:
+            key = self._keys.key(key_id)
+        except KeysUnreadError as error:
+            # Not swallowed: couldn't check, with its fixed reason.
+            raise _CouldntCheck(str(error)) from None
         if key is None or key.algorithm_name != algorithm:
             raise _Refused(Refusal.NOT_SIGNED_BY_THE_SERVICE)
         return self._verified(token, key, subject)
@@ -391,34 +386,6 @@ class _SharedChecks:
             # Not swallowed: a check that errors gives couldn't check, the third answer, naming
             # only the error's type, since the library's text can hold the token. Nothing logs.
             raise _CouldntCheck(f"the check raised {type(error).__name__}") from None
-
-    def _published_keys(self) -> dict[str, PyJWK]:
-        """The keys the service publishes, by key id, each bound to its one algorithm."""
-        try:
-            reply = self._outbound.send(
-                "GET",
-                self._keys_host,
-                self._keys_path,
-                query=(),
-                headers=HEADERS,
-                permit=self._permit,
-                credential=None,
-                body=None,
-                timeout=KEYS_TIMEOUT_SECONDS,
-            )
-        except (NoAnswer, Refused) as error:
-            # Not swallowed: no answer, or a request the guard won't send, gives couldn't check,
-            # with the guard's reason, which names no value held. Nothing here logs.
-            raise _CouldntCheck(f"the keys couldn't be fetched: {error}") from None
-        if reply.status != 200:
-            raise _CouldntCheck(f"the keys address answered {reply.status}")
-        published = object_from(reply.body)
-        if published is None:
-            raise _CouldntCheck("the keys reply isn't a JSON object")
-        return _keys_from(published)
-
-    def _permit(self, method: str, host: str, path: str) -> bool:
-        return method == "GET" and host == self._keys_host and path == self._keys_path
 
 
 def _judged_addresses(issuer: str, keys_address: str) -> tuple[str, str]:
@@ -523,45 +490,3 @@ def _plain_path(path: str) -> bool:
     """Whether `path` holds only a URL path's characters, and no dot segment, escaped or not. The
     guard refuses such a segment; so does the checker, at once, for the paths it's built from."""
     return PATH.fullmatch(path) is not None and not DOT_SEGMENTS & set(unquote(path).split("/"))
-
-
-def _keys_from(published: object) -> dict[str, PyJWK]:
-    """Published keys of the documented shape, by key id. Any other shape can't be used."""
-    if not isinstance(published, dict) or not isinstance(published.get("keys"), list):
-        raise _CouldntCheck("the keys reply isn't a JSON object with a keys list")
-    listed = published["keys"]
-    if not listed:
-        raise _CouldntCheck("the login service publishes no keys")
-    keys: dict[str, PyJWK] = {}
-    for key in listed:
-        key_id, algorithm = _shape_of(key)
-        if key_id in keys:
-            raise _CouldntCheck("two published keys share a key id")
-        try:
-            parsed = PyJWK(key, algorithm=algorithm)
-        except Exception as error:
-            # Not swallowed: a key that doesn't parse gives couldn't check, naming the error's
-            # type only. Nothing here logs.
-            raise _CouldntCheck(f"a published key doesn't parse: {type(error).__name__}") from None
-        if isinstance(parsed.key, RSAPublicKey) and parsed.key.key_size < SHORTEST_RSA_BITS:
-            raise _CouldntCheck("a published RSA key is too short to trust")
-        keys[key_id] = parsed
-    return keys
-
-
-def _shape_of(key: object) -> tuple[str, str]:
-    """A published key's id, and the one algorithm on the list that its type signs with."""
-    if not isinstance(key, dict):
-        raise _CouldntCheck("a published key isn't a JSON object")
-    key_id = key.get("kid")
-    if not isinstance(key_id, str) or not key_id:
-        raise _CouldntCheck("a published key has no key id")
-    if PRIVATE_PARTS & key.keys():
-        raise _CouldntCheck("a published key holds a private part")
-    if key.get("use", "sig") != "sig":
-        raise _CouldntCheck("a published key isn't for signing")
-    shape = (key.get("kty"), key.get("crv"))
-    found = [name for name, signs in ALGORITHMS.items() if signs == shape]
-    if not found or key.get("alg", found[0]) != found[0]:
-        raise _CouldntCheck("a published key isn't of a type and algorithm on the list")
-    return key_id, found[0]

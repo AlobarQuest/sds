@@ -7,16 +7,19 @@ three IDs are `BitwardenId`s, so a wrong one refuses when the settings are read,
 The access token isn't a setting.
 
 SDS's own secrets and a client's other secrets are never in the same project, so
-`check_the_projects_differ` refuses the two project settings when they're equal, naming both and
-no value. The instance's start read, `read_the_instances_settings` in
-`sds.instance.the_instances_settings`, runs it. Building the store, the writer, and the temporary
-secrets' part from these settings is the wiring piece's: nothing here builds a part.
+`check_the_projects_differ` refuses the two project settings when they're equal, naming both and no
+value. An account takes fewer addresses than an `HttpsAddress` allows, since its host is a DNS name,
+so `check_the_servers` refuses a server's address the account would, naming its setting. The
+instance's start read, `read_the_instances_settings` in `sds.instance.the_instances_settings`, runs
+both. Building the store, the writer, and the temporary secrets' part from these settings is the
+wiring piece's: nothing here builds a part.
 """
 
 from typing import Final
 
 from sds.instance.kinds import BitwardenId, HttpsAddress, WholeNumber
 from sds.instance.settings import Settings, SettingsRefusedError
+from sds.modules.bitwarden.account import checked_address
 from sds.modules.bitwarden.sdk import DEFAULT_TIME_LIMIT
 
 ORGANIZATION: Final = BitwardenId(
@@ -70,3 +73,17 @@ def check_the_projects_differ(settings: Settings) -> None:
     settings. The comparison is exact. Raise `LookupError` when `settings` lacks either one."""
     if settings.value_of(CLIENT_PROJECT) == settings.value_of(SDS_PROJECT):
         raise SettingsRefusedError((f"{CLIENT_PROJECT.name}: it's the same as {SDS_PROJECT.name}",))
+
+
+def check_the_servers(settings: Settings) -> None:
+    """Refuse each server's address that an account can't use, naming its setting and no value.
+    Raise `LookupError` when `settings` lacks either one."""
+    problems: list[str] = []
+    for setting in (API_SERVER, IDENTITY_SERVER):
+        try:
+            checked_address(f"{setting.name}: it", settings.value_of(setting))
+        except ValueError as error:
+            # Not swallowed: the refusal names the setting, and its text holds no value.
+            problems.append(str(error))
+    if problems:
+        raise SettingsRefusedError(tuple(problems))

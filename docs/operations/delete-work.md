@@ -8,7 +8,9 @@ operational part of SDS can run it, and the instance's own role can't do what it
 
 To wipe a work that should never have been in the record, such as test work before a client's real
 work runs (Phase 2's step 6). It deletes the rows of one work: never an entry about a member, and
-never another work's rows. Stop the work's lane first, so that the instance isn't adding to it.
+never another work's rows. A held work is refused until you lift its hold, since its rows
+are what keeps SDS from trying the change again (rule 36). Stop the work's lane first, so that the
+instance isn't adding to it.
 
 A work deleted this way can come back under the same id. Its launches get new names, because Make
 names a launch's work by its id and the time its first entry was added, so the landlord never
@@ -35,8 +37,8 @@ Every line on stdout is one JSON object. Before it deletes anything, it logs
 typed back. Anything but exactly that id deletes nothing.
 
 It deletes those rows in one transaction as the owner role: it locks `record.entries`, checks that
-its rows are still the ones shown, turns the guard (`record.refuse_change`) off for that transaction
-alone, deletes, turns the guard back on, always, and checks that it refuses a change before the
+the work isn't held and its rows are still the ones shown, turns the guard
+(`record.refuse_change`) off for that transaction alone, deletes, turns the guard back on, always, and checks that it refuses a change before the
 transaction ends. Any other outcome undoes the whole transaction. After it commits, it checks the
 guard again.
 
@@ -47,6 +49,6 @@ The last line, and the exit code:
 | Exit | Last line starts with | What it means |
 |---|---|---|
 | 0 | `passed:` | The rows are deleted, and the guard refuses a change again. |
-| 1 | `failed:` | Nothing is deleted: no rows of that work, a wrong id typed, rows that changed after they were shown, a step that failed (`error` names its type), or a guard that didn't refuse again. Or, rarely, `the rows are deleted, but the guard doesn't refuse a change`: turn it back on by hand at once (`ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change`). |
+| 1 | `failed:` | Nothing is deleted: no rows of that work, a wrong id typed, a work that's held (lift its hold first), rows that changed after they were shown, a step that failed (`error` names its type), or a guard that didn't refuse again. Or, rarely, `the rows are deleted, but the guard doesn't refuse a change`: turn it back on by hand at once (`ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change`). |
 | 2 | `the command refuses to start` | Its settings file, or its password file, can't be read. Nothing was asked of the database. |
-| 3 | `couldn't check:` | The record's database didn't answer, or it ended the transaction (a lost connection, a lock wait, a shutdown). Run the command again: it shows the rows that are still there, or says it holds none. |
+| 3 | `couldn't check:` | The record's database didn't answer, or it ended the transaction (a lost connection, a lock wait, a shutdown), or whether the work is held can't be read, and nothing is deleted. Run the command again: it shows the rows that are still there, or says it holds none. |

@@ -83,8 +83,8 @@ class Account:
         self.ids = _checked_map(ids)
         self._token = token
         self._addresses = (
-            _checked_address("the API server's address", api_url),
-            _checked_address("the identity server's address", identity_url),
+            checked_address("the API server's address", api_url),
+            checked_address("the identity server's address", identity_url),
         )
         self._sdk = sdk
         self._session: Sdk | None = None
@@ -228,7 +228,8 @@ def _checked_map(ids: object) -> Mapping[str, str]:
     return MappingProxyType(copied)
 
 
-def _checked_address(part: str, address: object) -> str:
+def checked_address(part: str, address: object) -> str:
+    """`address`, when an account can use it; or a `ValueError` that names `part` and no value."""
     if not isinstance(address, str):
         raise ValueError(f"{part} isn't text")
     if ADDRESS_CHARACTERS.fullmatch(address) is None:

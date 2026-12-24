@@ -167,11 +167,14 @@ def test_an_unread_work_is_given_by_its_name_and_why(read, make_flow, readable):
     assert body["unread"] == [{"work": "work-b", "why": "FIRST_ENTRY"}]
 
 
-def test_a_work_about_another_clients_member_is_couldnt_check(read, make_flow):
+def test_a_work_about_another_clients_member_is_a_line_that_names_nothing(read, make_flow):
     asked_for(make_flow("work-a"))
     requested_by_another(make_flow("work-b"))
     response = read()
-    assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
+    body = response.json()
+    assert (response.status_code, body["unread"]) == (200, [{"work": "a work", "why": "NOT_SHOWN"}])
+    assert [work["work"] for work in body["works"]] == ["work-a"]
+    assert "work-b" not in response.text and "client-2" not in response.text
 
 
 @pytest.mark.parametrize("members", [Unread("made-up reason"), "not a portfolio"])

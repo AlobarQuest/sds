@@ -5,8 +5,14 @@ from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.entries import SecretToRotate
 from sds.orchestrator.stages import Stage
-from sds.record.read_the_record import ShownInstancesWork, read_a_page, read_one_work
-from tests.record.reading.conftest import EVERYONE, a_page
+from sds.record.read_the_record import (
+    NOT_NAMED,
+    ShownInstancesWork,
+    Unreadable,
+    UnreadWork,
+    read_one_work,
+)
+from tests.record.reading.conftest import a_page
 
 
 def test_a_rotation_is_given_out_as_the_instances_own_work(exposed):
@@ -32,12 +38,14 @@ def test_a_rotation_is_listed_as_no_members_work(exposed):
     assert page.unread == ()
 
 
-def test_a_rotation_of_another_client_makes_the_read_unread(exposed):
+def test_a_rotation_of_another_client_is_a_line_that_names_nothing(exposed):
     another = Portfolio(Client("another client", "a passkey"), [])
 
-    for read in (
-        read_a_page(exposed.record, another, 1, EVERYONE),
-        read_one_work(exposed.record, another, exposed.work),
-    ):
-        assert type(read) is Unread
-        assert "1 work about another client" in read.reason
+    page = a_page(exposed.record, members=another)
+    assert page.works == ()
+    assert page.unread == (UnreadWork(work=NOT_NAMED, why=Unreadable.NOT_SHOWN, error=None),)
+
+    alone = read_one_work(exposed.record, another, exposed.work)
+    assert type(alone) is Unread
+    assert "about another client" in alone.reason
+    assert exposed.work not in alone.reason

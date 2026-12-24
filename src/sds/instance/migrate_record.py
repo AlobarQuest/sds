@@ -13,9 +13,14 @@ pass is always for this record and these migrations, and nothing given can stand
 it isn't passed, nothing is applied, and the exit is the check's: 1 for failed, 3 for couldn't
 check. An empty record is migrated with no check.
 
+Then it reads what the running role may do in the record's database, and fails, exit 1, when that's
+more than reading and adding (rules 26 and 28), naming each right and whom the role holds it through
+(`sds.record.access.rights_beyond`). It takes no right away: the Warden does, and runs this again.
+The migrations and grants stay applied.
+
 A record it can't connect to, whether it doesn't answer or refuses the owner's role or password, is
-couldn't check, exit 3, and so is one that can't be read. A step that fails is failed, exit 1. Each
-is named by the error's type alone (build quality 2).
+couldn't check, exit 3, and so is one, or a role's rights, that can't be read. A step that fails is
+failed, exit 1. Each is named by the error's type alone (build quality 2).
 """
 
 from collections.abc import Sequence
@@ -36,7 +41,7 @@ from sds.instance.as_the_owner import (
     the_owner,
 )
 from sds.instance.outside_settings import RECORD_DATABASE, RECORD_ROLE
-from sds.record.access import let_read_and_add
+from sds.record.access import let_read_and_add, rights_beyond
 from sds.record.copies import holds_entries
 from sds.record.migrate import VERSIONS, Standing, migrate, standing
 
@@ -101,6 +106,27 @@ def _apply(engine: Engine, running_role: str, versions: Sequence[Path]) -> int:
         # Not swallowed: failed, named by the error's type alone, since its text can hold what a
         # statement was given.
         LOG.error("the migrations or grants failed", error=type(error).__name__)
+        return FAILED
+    return _holds_no_more(engine, running_role)
+
+
+def _holds_no_more(engine: Engine, running_role: str) -> int:
+    try:
+        with engine.connect() as connection:
+            beyond = rights_beyond(connection, running_role)
+    except SQLAlchemyError as error:
+        # Not swallowed: couldn't check, named by the error's type, as above.
+        LOG.error(
+            "couldn't check: the running role's rights can't be read", error=type(error).__name__
+        )
+        return COULDNT_CHECK
+    if beyond:
+        LOG.error(
+            "the running role holds rights it isn't meant to have: take each away, and run this"
+            " again",
+            role=running_role,
+            rights=list(beyond),
+        )
         return FAILED
     LOG.info("the record's migrations and grants are applied")
     return 0

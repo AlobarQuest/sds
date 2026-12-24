@@ -107,7 +107,7 @@ from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.says_why import named, why_raised
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import StopReading, Switch, read_stop
-from sds.record.record_backups import is_the_records_backups
+from sds.record.records_own import is_the_records_own
 
 LOG = structlog.get_logger(__name__)
 
@@ -711,9 +711,9 @@ class Runner:
 
 
 def _moves(work: str) -> bool:
-    """Whether the work moves through the flow: neither an exposure's notice nor the record's own
-    backups do."""
-    return not (is_an_exposure(work) or is_the_records_backups(work))
+    """Whether the work moves through the flow: neither an exposure's notice nor what the
+    record holds of itself does."""
+    return not (is_an_exposure(work) or is_the_records_own(work))
 
 
 def _looked_whole(report: Report) -> bool:

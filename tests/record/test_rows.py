@@ -9,6 +9,7 @@ import pytest
 import sds.orchestrator.entries
 import sds.orchestrator.exposures
 import sds.record.record_backups
+import sds.record.works_deleted
 from sds.orchestrator.calls import Call, Reply
 from sds.orchestrator.entries import (
     Accepted,
@@ -43,6 +44,7 @@ def test_every_kind_the_orchestrator_has_is_known_and_is_in_the_samples():
             sds.orchestrator.entries,
             sds.orchestrator.exposures,
             sds.record.record_backups,
+            sds.record.works_deleted,
         )
         for value in vars(module).values()
         if isinstance(value, type) and issubclass(value, Entry) and value is not Entry

@@ -4,7 +4,17 @@ from collections.abc import Callable, Iterable
 from itertools import groupby
 from typing import Any
 
-from sqlalchemy import Connection, Engine, Function, Table, func, insert, literal_column, select
+from sqlalchemy import (
+    Connection,
+    Engine,
+    Function,
+    Row,
+    Table,
+    func,
+    insert,
+    literal_column,
+    select,
+)
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from sds.orchestrator.entries import (
@@ -177,7 +187,23 @@ def lock_on_member(member: MemberName) -> Function:
 def entries_of(connection: Connection, work: str) -> tuple[Entry, ...]:
     """Raises on an entry that can't be read whole, in place of leaving it out."""
     rows = select(ENTRIES).where(ENTRIES.c.work == work).order_by(ENTRIES.c.number)
-    return tuple(WORK_ROWS.entry_of(row._asdict()) for row in connection.execute(rows))
+    return _whole(connection.execute(rows))
+
+
+def _whole(rows: Iterable[Row[Any]]) -> tuple[Entry, ...]:
+    """Each row's entry. Raises for the first that can't be read, with those that can."""
+    entries: list[Entry] = []
+    unread: UnreadableEntryError | None = None
+    for row in rows:
+        try:
+            entries.append(WORK_ROWS.entry_of(row._asdict()))
+        except UnreadableEntryError as error:
+            # Not swallowed: raised below, once every other row is read.
+            unread = unread or error
+    if unread is not None:
+        unread.readable = tuple(entries)
+        raise unread
+    return tuple(entries)
 
 
 type ReadToItsLast = tuple[LastEntry, tuple[Entry, ...]]
@@ -197,7 +223,7 @@ def entries_of_each(
     for work, grouped in groupby(connection.execute(rows), key=lambda row: row.work):
         its = list(grouped)
         try:
-            entries = tuple(WORK_ROWS.entry_of(row._asdict()) for row in its)
+            entries = _whole(its)
         except UnreadableEntryError as error:
             # Not swallowed: given to the caller, in place of the work's entries.
             found[work] = error

@@ -5,11 +5,14 @@ The client's members arrive as a `Portfolio`, as for the "add a request" path. A
 client are its first entry's: a `Requested` or a `Happened`. A rotation's first entry, a
 `SecretToRotate`, names the client and no member: it's the client's instance's own work. An
 exposure's notice (`sds.orchestrator.exposures`), which never moves through the flow, names the
-client, and a member or none. An instance holds one client's record, so a work about another client,
-or a member that isn't in the portfolio, means the record or the portfolio is wrong (build quality
-2): the read that meets one is unread, naming the case and how many such works, and never their
-names, members, or entries. One client never sees another's work. A work whose name holds a
-secret's shape is the same, so no name given out holds one (rule 23).
+client, and a member or none.
+
+An instance holds one client's record, so a work about another client, or a member that isn't in the
+portfolio, means the record or the portfolio is wrong (build quality 2). One client never sees
+another's work, so that work isn't shown (rule 12), and nor is one whose name holds a secret's shape
+(rule 23). A page gives it as unread, under the fixed name `NOT_NAMED`, with none of its name, its
+member, or its entries, and every other work as ever. The read of that work alone is unread, naming
+the case. Each is logged, by its id too unless the id holds a secret's shape.
 
 `read_a_page` gives one page's works, newest first, each by its name, its member, and the person it
 waits for. Beside them, on every page, it gives each work that waits for a person, whatever page its
@@ -23,17 +26,20 @@ its stored content, the fingerprint computed from it, and whether the client may
 (`sds.decide.answering`).
 
 A work that can't be read, or whose first entry isn't one of those, is given out by its name as
-unread, with the reason by name and never its entries. An entry that holds a secret's shape makes
-its work unread, so no entry given out holds one (rule 23). The record's own backups
-(`sds.record.record_backups`) are no client's work, so no read here gives them out, unless they
-can't be read: then they're unread by name, as a work is.
+unread, with the reason by name and never its entries. One that isn't the client's, by the entries
+that can be read or by a notice's name, isn't shown, as above. An entry that holds a secret's shape
+makes its work unread, so no entry given out holds one (rule 23). What the record holds of itself
+(`sds.record.records_own`) is no client's work, so no read here gives it out, unless it can't be
+read: then it's unread by name, as a work is.
 
 A read adds nothing to the record (rule 28).
 """
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import cast
+from typing import Final, cast
+
+import structlog
 
 from sds.checks.secret_shapes import kinds_in
 from sds.decide.answering import CantAnswer, refusal_to_answer_version
@@ -45,13 +51,16 @@ from sds.orchestrator.accepting import refusal_to_accept
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.closing import CantClose, refusal_to_close
 from sds.orchestrator.entries import Entry, Proposed
-from sds.orchestrator.exposures import Exposure, exposure_of
+from sds.orchestrator.exposures import Exposure, exposure_of, exposure_work, is_an_exposure
 from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
 from sds.propose.proposal_version import fingerprint
+from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
-from sds.record.record_backups import RecordBackedUp
+from sds.record.records_own import holds_only_the_records_own
 from sds.record.secret_screen import screen
 from sds.record.work_pages import WaitsFor, WorkPages
+
+LOG = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -98,11 +107,17 @@ class ShownExposure:
 class Unreadable(Enum):
     ENTRIES = "its entries can't be read whole"
     FIRST_ENTRY = "its first entry isn't a request or a reported fact"
+    NOT_SHOWN = "it can't be shown"
+
+
+# What a work that can't be shown goes by, in place of its name.
+NOT_NAMED: Final = "a work"
 
 
 @dataclass(frozen=True, kw_only=True)
 class UnreadWork:
-    """`error` is the name of what was raised, when something was."""
+    """`work` is its name, or `NOT_NAMED` for one that can't be shown. `error` is the name of
+    what was raised, when something was."""
 
     work: str
     why: Unreadable
@@ -148,24 +163,28 @@ def read_a_page(
         # Not swallowed: the answer is unread, and it names the error. Not its text, which can
         # repeat a row.
         return Unread(f"the record's works can't be listed: {type(error).__name__}")
-    read = _read_each(record, members, (*found.may_wait, *found.names))
-    if isinstance(read, Unread):
-        return read
-    works = {
-        name: _listed(shown, people)
-        for name, shown in read.items()
-        if isinstance(shown, (ShownWork, ShownInstancesWork))
+    try:
+        whose = _whose(members)
+    except CantReadMembers as error:
+        # Not swallowed: the answer is unread, and its reason is the error's.
+        return Unread(str(error))
+    read = {
+        name: _listed(_read(record, name, whose), people)
+        for name in dict.fromkeys((*found.may_wait, *found.names))
     }
-    waiting = (works[name] for name in found.may_wait if name in works)
+    waiting = (read[name] for name in found.may_wait)
+    works = (read[name] for name in found.names)
     return RecordPage(
         number=number,
         pages=found.pages,
-        waiting=tuple(work for work in waiting if work.waits_for is not None),
-        works=tuple(works[name] for name in found.names if name in works),
+        waiting=tuple(
+            work for work in waiting if type(work) is ListedWork and work.waits_for is not None
+        ),
+        works=tuple(work for work in works if type(work) is ListedWork),
         exposures=tuple(shown for shown in read.values() if type(shown) is ShownExposure),
         unread=tuple(
             sorted(
-                (work for work in read.values() if type(work) is UnreadWork),
+                (_unread(work) for work in read.values() if isinstance(work, UnreadWork | _Hidden)),
                 key=lambda work: work.work,
             )
         ),
@@ -175,9 +194,15 @@ def read_a_page(
 def read_one_work(
     record: WorkPages, members: object, work: str
 ) -> Shown | UnreadWork | Unread | None:
-    """The work named `work`, whole, or None when there's none for the client by that name."""
-    read = _read_each(record, members, (work,))
-    return read if isinstance(read, Unread) else read.get(work)
+    """The work named `work`, whole, or None when there's none for the client by that name. A work
+    that can't be shown is unread, with the case."""
+    try:
+        whose = _whose(members)
+    except CantReadMembers as error:
+        # Not swallowed: the answer is unread, and its reason is the error's.
+        return Unread(str(error))
+    read = _read(record, work, whose)
+    return Unread(f"the record holds a work {read.value}") if isinstance(read, _Hidden) else read
 
 
 def waits_for(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> WaitsFor | None:
@@ -207,67 +232,114 @@ def _waits_for_the_warden(place: Place) -> bool:
     )
 
 
-def _listed(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> ListedWork:
-    member = work.member.name if isinstance(work, ShownWork) else None
-    return ListedWork(work=work.work, member=member, waits_for=waits_for(work, people))
+class _Hidden(Enum):
+    """Why a work can't be shown."""
+
+    SECRET = "whose name holds a secret's shape"
+    FOREIGN = "about another client or a member that isn't one of the client's"
 
 
-def _read_each(
-    record: WorkPages, members: object, names: tuple[str, ...]
-) -> dict[str, Shown | UnreadWork] | Unread:
-    """Each work named that the record holds, read once, in the order named; or unread, with the
-    reason, when one isn't the client's or its name holds a secret's shape."""
+@dataclass(frozen=True)
+class _Whose:
+    """Whose record it is: the client, by name, and their members."""
+
+    client: str
+    members: frozenset[MemberName]
+
+    def holds(self, client: str, member: str | None) -> bool:
+        if client != self.client:
+            return False
+        return member is None or MemberName(client=client, name=member) in self.members
+
+
+def _whose(members: object) -> _Whose:
+    theirs = members_in(members)
+    # `members_in` took it as a `Portfolio`.
+    return _Whose(cast(Portfolio, members).client.name, theirs)
+
+
+type _Read = Shown | UnreadWork | _Hidden | None
+
+
+def _listed(
+    read: _Read, people: frozenset[WaitsFor]
+) -> ListedWork | ShownExposure | UnreadWork | _Hidden | None:
+    """What a page gives of the work."""
+    if not isinstance(read, ShownWork | ShownInstancesWork):
+        return read
+    member = read.member.name if isinstance(read, ShownWork) else None
     try:
-        theirs = members_in(members)
-    except CantReadMembers as error:
-        # Not swallowed: the answer is unread, and its reason is the error's.
-        return Unread(str(error))
-    client = cast(Portfolio, members).client.name  # `members_in` took it as a `Portfolio`.
-    once = tuple(dict.fromkeys(names))
-    clean = tuple(name for name in once if not kinds_in(name))
-    found = {name: _read(record, name) for name in clean}
-    read = {name: work for name, work in found.items() if work is not None}
-    foreign = sum(
-        1
-        for work in read.values()
-        if not isinstance(work, UnreadWork) and not _is_theirs(work, client, theirs)
-    )
-    problems = [
-        f"{count} {'work' if count == 1 else 'works'} {case}"
-        for count, case in (
-            (len(once) - len(clean), "whose name holds a secret's shape"),
-            (foreign, "about another client or a member that isn't one of the client's"),
-        )
-        if count
-    ]
-    return Unread(f"the record holds {' and '.join(problems)}") if problems else read
+        return ListedWork(work=read.work, member=member, waits_for=waits_for(read, people))
+    except Exception as error:
+        # Not swallowed: the work is given out as unread, naming the error.
+        return _entries_unread(read.work, error)
 
 
-def _is_theirs(work: Shown, client: str, members: frozenset[MemberName]) -> bool:
-    if isinstance(work, ShownWork):
-        return work.member in members
-    if isinstance(work, ShownInstancesWork):
-        return work.client == client
-    exposed = work.exposure.exposed
-    if exposed.client != client:
-        return False
-    return exposed.member is None or MemberName(client=client, name=exposed.member) in members
+def _unread(work: UnreadWork | _Hidden) -> UnreadWork:
+    if isinstance(work, UnreadWork):
+        return work
+    return UnreadWork(work=NOT_NAMED, why=Unreadable.NOT_SHOWN, error=None)
 
 
-def _read(record: WorkPages, work: str) -> Shown | UnreadWork | None:
-    """The work, or None for the record's own backups and for a work the record holds nothing of,
+def _entries_unread(work: str, error: Exception) -> UnreadWork:
+    """Not the error's text, which can repeat an entry."""
+    return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
+
+
+def _read(record: WorkPages, work: str, whose: _Whose) -> _Read:
+    """The work; or None for what the record holds of itself, and for a work it holds nothing of,
     as one the Warden deleted once it was listed."""
+    if kinds_in(work):
+        LOG.error("a work can't be shown", why=_Hidden.SECRET.value)
+        return _Hidden.SECRET
+    if _names_another(work, whose):
+        return _foreign(work)
     try:
         entries = tuple(record.entries(work))
-        for entry in entries:
-            screen(entry)
-        place = where_it_stands(work, entries)
+        if holds_only_the_records_own(entries):
+            return None
+        if not _is_theirs(work, entries, whose):
+            return _foreign(work)
+        return _whole(work, entries)
+    except UnreadableEntryError as error:
+        # Not swallowed: the work is given out as unread, naming the error, or as not shown when
+        # what can be read of it says it isn't the client's.
+        if not _is_theirs(work, error.readable, whose):
+            return _foreign(work)
+        return _entries_unread(work, error)
     except Exception as error:
-        # Not swallowed: the work is given out as unread, naming the error. Not its text, which can
-        # repeat an entry.
-        return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
-    if all(type(entry) is RecordBackedUp for entry in entries):
-        return None
+        # Not swallowed: the work is given out as unread, naming the error.
+        return _entries_unread(work, error)
+
+
+def _foreign(work: str) -> _Hidden:
+    """Its id holds no secret's shape, so it's logged."""
+    LOG.error("a work can't be shown", why=_Hidden.FOREIGN.value, work=work)
+    return _Hidden.FOREIGN
+
+
+def _names_another(work: str, whose: _Whose) -> bool:
+    """Whether the work is a notice whose name says another client's."""
+    theirs = exposure_work(whose.client, "").removesuffix('""]')
+    return is_an_exposure(work) and not work.startswith(theirs)
+
+
+def _is_theirs(work: str, entries: tuple[Entry, ...], whose: _Whose) -> bool:
+    """Whether the work is the client's, or its entries don't say whose it is."""
+    first = first_entry(work, entries)
+    if first is not None:
+        return whose.holds(first.client, first.member)
+    rotation = rotation_of(work, entries)
+    if rotation is not None:
+        return whose.holds(rotation.client, None)
+    exposure = exposure_of(work, entries)
+    return exposure is None or whose.holds(exposure.exposed.client, exposure.exposed.member)
+
+
+def _whole(work: str, entries: tuple[Entry, ...]) -> Shown | UnreadWork:
+    for entry in entries:
+        screen(entry)
+    place = where_it_stands(work, entries)
     versions = tuple(_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
     first = first_entry(work, entries)
     if first is not None:

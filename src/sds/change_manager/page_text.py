@@ -87,6 +87,7 @@ UNREAD_TEXT: Final = MappingProxyType(
     {
         "ENTRIES": "Its history couldn't be read.",
         "FIRST_ENTRY": "How it started couldn't be read.",
+        "NOT_SHOWN": "It can't be shown here.",
     }
 )
 UNREAD_OTHERWISE: Final = "It couldn't be read."

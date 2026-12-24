@@ -213,6 +213,8 @@ read_timeout = 10
 # lane_time_limit = 1800
 # alert_path_time_limit = 900
 
+# A setting that names a member the record holds nothing about refuses the instance's start: name a
+# member here only once its onboarding is proposed.
 # House rule 4: turned off for no member; the lane reads each app's health every five minutes, and
 # starts at most three restarts of one app in an hour.
 restarts_off_for = []

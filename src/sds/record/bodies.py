@@ -78,6 +78,7 @@ from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.record_backups import RecordBackedUp
+from sds.record.works_deleted import WorkDeleted
 
 
 class Common(TypedDict):
@@ -292,6 +293,17 @@ def _record_backed_up(common: Common, name: str, fields: Fields) -> Entry:
         time=datetime.fromisoformat(fields.text("time")),
         size=fields.number("size"),
         sha256=Fingerprint(fields.text("sha256")),
+    )
+
+
+def _work_deleted_body(entry: WorkDeleted) -> dict[str, object]:
+    """When it was deleted is the entry's name."""
+    return {"entries": entry.entries}
+
+
+def _work_deleted(common: Common, name: str, fields: Fields) -> Entry:
+    return WorkDeleted(
+        **common, deleted_at=datetime.fromisoformat(name), entries=fields.number("entries")
     )
 
 
@@ -543,6 +555,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     ToldOfExposure: Kind(_told_of_exposure_body, _told_of_exposure),
     MarkedRotated: Kind(_no_body, _marked_rotated),
     RecordBackedUp: Kind(_record_backed_up_body, _record_backed_up),
+    WorkDeleted: Kind(_work_deleted_body, _work_deleted),
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),

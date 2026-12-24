@@ -6,12 +6,14 @@ password goes, not that the server checks it."""
 import io
 import json
 import secrets
+from dataclasses import replace
 
 import pytest
 import structlog
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from sds.orchestrator.entries import Held, Lifted
 from sds.record.delete_work import main
 from sds.record.samples import about_member, every_kind
 from tests.instance.migrate.conftest import settings_for
@@ -20,6 +22,7 @@ from tests.instance.start.conftest import values
 __all__ = ["settings_for", "values"]
 
 OWNER_PASSWORD = "made-up-owner-password"
+[LIFT] = [entry for entry in every_kind("any") if type(entry) is Lifted]
 GUARD_ON = (
     "SELECT t.tgenabled FROM pg_trigger t WHERE t.tgname = 'refuse_change' "
     "AND t.tgrelid = 'record.entries'::regclass"
@@ -40,15 +43,23 @@ def password_file(tmp_path):
     return path
 
 
+def lift_every_hold(database, work):
+    record = database.record("owner")
+    held = [entry for entry in record.entries(work) if type(entry) is Held]
+    for entry in held:
+        record.add(replace(LIFT, work=work, round=entry.round))
+
+
 @pytest.fixture
 def two_works(new_database, member):
-    """A database in service holding two works, each with every kind of entry, and entries about
-    a member: the works' ids, and the database."""
+    """A database in service holding two works, each with every kind of entry and no hold,
+    and entries about a member: the works' ids, and the database."""
     database = new_database().in_service()
     works = (f"work-{secrets.token_hex(6)}", f"work-{secrets.token_hex(6)}")
     for work in works:
         for entry in every_kind(work):
             database.record("owner").add(entry)
+        lift_every_hold(database, work)
     for entry in about_member(member):
         database.member_record("owner").add(entry)
     return database, works

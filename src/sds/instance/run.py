@@ -5,7 +5,8 @@ refuses to start without one. It reads the settings file `--settings` names and 
 a bad one, naming it, with exit code 2 (rule 20); a part that refuses a value as it's built is
 refused the same way, named by its setting or by the error's type. It refuses to start on a record
 that isn't migrated to what its code needs, and starts on one a release ahead
-(`sds.instance.record_ready`). It lists Change Manager's credential, keeping only fingerprints: the
+(`sds.instance.record_ready`), and on a setting that names a member that record doesn't know
+(`sds.instance.members_named`). It lists Change Manager's credential, keeping only fingerprints: the
 secret's value, or both values of a rotation of it that the record says hasn't ended
 (`sds.identity_and_secrets.rotation_listing`), and refuses to start, naming the secret, when it
 isn't there. Each refusal is one log line and exit code 2, but for a record or a secret it can't
@@ -56,11 +57,13 @@ from sds.instance.heartbeat import Beats, instances_heartbeat
 from sds.instance.heartbeat_settings import HEARTBEAT_EVERY
 from sds.instance.instance_secrets import (
     change_managers_credential,
+    client_of,
     sdk_for,
     store_for,
     temporaries_for,
 )
 from sds.instance.json_logs import configure_logging
+from sds.instance.members_named import check_the_members_named, names_a_member
 from sds.instance.one_runner import OneRunner
 from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import the_landlords_host
@@ -77,6 +80,7 @@ from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.modules.bitwarden.sdk import Sdk
+from sds.record.postgres_record import PostgresMemberList
 from sds.record.runner_lock import RunnerLock
 
 LOG = structlog.get_logger(__name__)
@@ -212,6 +216,7 @@ def _parts(settings: Settings, commit: str, start: Start) -> Parts:
     ready = record_is_ready(outside.engine)
     if ready.answer is not Answer.PASSED:
         raise RecordNotReadyError(ready)
+    _check_the_members_named(settings, outside.engine)
     # The process's own parts, not the runner's: it lists before it holds the record's lock.
     credential = change_managers_credential(
         outside.record,
@@ -228,6 +233,19 @@ def _parts(settings: Settings, commit: str, start: Start) -> Parts:
         instance_application(settings, wired, outside, heartbeat, commit, clock=_now),
         Beats(heartbeat, lambda: wired.health.look().whole, settings.value_of(HEARTBEAT_EVERY)),
     )
+
+
+def _check_the_members_named(settings: Settings, engine: Engine) -> None:
+    if not names_a_member(settings):
+        return
+    try:
+        known = PostgresMemberList(engine).members(client_of(settings).name)
+    except Exception as error:
+        # Not swallowed: couldn't check, named by the error's type, since its text can hold a row's.
+        why = f"the record's members couldn't be read: {type(error).__name__}"
+        unread = Result("the settings name members the record knows", Answer.COULDNT_CHECK, why)
+        raise RecordNotReadyError(unread) from None
+    check_the_members_named(settings, (member.name for member in known))
 
 
 def _outside(
