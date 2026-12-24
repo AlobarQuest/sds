@@ -24,7 +24,9 @@ onboarding creates, the Warden's answer whether a check that runs on a pushed br
 production secret, readers of the member's repository and the app's two addresses, and what pushes a
 branch to see which checks run on it. Those for Update are `update_readiness`'s. An onboarding
 proposed (`onboarding_proposal`) takes in a footprint and the readiness checks' result: each
-feature's answer, and what's missing for it with who adds it.
+feature's answer, and what's missing for it with who adds it. The readiness report's parts take in
+reads of a clone of an app: `found_in_app` its files, `draft_footprint` what was found in them, and
+`readiness_checklist` the readiness checks' reads and the app's address, if it has one.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -53,5 +55,8 @@ once, with the features on, after the client's approval and the landlord's creat
 checks give out each feature's readiness (`readiness`): passed, failed, or couldn't check, what's
 missing and who adds it, what couldn't be read and why, and which features are on. An onboarding
 proposed gives out its stored content's encoding and the fingerprint of it, refusing content without
-exactly its parts.
+exactly its parts. The readiness report's parts give out each value onboarding needs, with where it
+was found or a question for a person; a draft of the footprint file, which is refused while a
+question is left; and whether SDS serves the app's kind, with each feature's readiness and what to
+do about it. None gives out a setting's value or any other text of the app's.
 """

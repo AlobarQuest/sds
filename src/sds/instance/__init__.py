@@ -21,7 +21,9 @@ with the landlord's name for it; and a clock. For its outside parts at a start: 
 placed Bitwarden token, the Bitwarden SDK, the outbound guard, the Warden's stop file, and the
 placed landlord credential. For its heartbeat: the file a person places its address in, the outbound
 guard, and the runner's health. For its runner: the wired instance, a clock, the record's runner
-lock, and SIGTERM. For `sds-instance`: the path of the configuration file.
+lock, and SIGTERM. For `sds-instance`: the path of the configuration file. For `sds-readiness`,
+which runs with no instance: a clone of an app, the app's address if it's deployed, and a folder to
+write to.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -59,6 +61,9 @@ one log line naming each bad setting, and exit code 2; on a record that lacks a 
 needs, one log line and exit code 2, or exit code 3 for one it can't read (`record_ready`); on a
 secret that isn't there, one log line and exit code 2, or exit code 3 for one it couldn't check;
 otherwise the loop, until SIGTERM, and exit code 0.
+
+From `sds-readiness` (`readiness_report`): a draft footprint file and a checklist, or a refusal; the
+clone is only read (`clone`).
 
 From its two commands that act as the record's owner (`as_the_owner`): the answer of the check of
 the migrations on a copy of the record (`check_record_copy`), and the migrations and grants applied,

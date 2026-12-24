@@ -92,3 +92,8 @@ reason = "Dependabot names this key so, in each of its entries."
 file = ".github/dependabot.yml"
 phrase = "package-ecosystem: github-actions"
 reason = "Dependabot names this key so, in each of its entries."
+
+[[exception]]
+file = "docs/operations/onboarding-samples.md"
+phrase = "JSON.stringify({ revision: commit })"
+reason = "The model names the running-commit reply's field so (D-142), and the sample's app gives it."

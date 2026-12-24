@@ -112,26 +112,38 @@ def update_readiness(
     return found
 
 
+def npms_kind(repository: ReadsNpmsFiles, head: str) -> list[Found]:
+    """What npm's manifest and lock file at `head` lack to be of the kind SDS serves, whatever
+    dependencies they name."""
+    return [_manifest(repository.manifest_text(head)), _lock(repository, head, ())]
+
+
 def npms_files(repository: ReadsNpmsFiles, head: str) -> list[Found]:
     """What npm's manifest and lock file at `head` lack for the later stages to serve them."""
     manifest = repository.manifest_text(head)
-    if manifest.answer is not Read.THE_ANSWER or manifest.value is None:
-        return [_unserved(manifest, MANIFEST_ITEM, MANIFEST), _lock(repository, head, ())]
-    try:
-        names = direct_dependencies(manifest.value)
-        refused = refusals(manifest.value)
-        workspaces = has_workspaces(manifest.value)
-    except CouldntCheckError as error:
-        # Not swallowed: the manifest was read whole, so it's missing in a form npm reads, with
-        # the toolchain module's fixed reason.
-        return [lacks(_usable(MANIFEST, str(error))), _lock(repository, head, ())]
-    if workspaces:
-        return [lacks(WORKSPACES_ITEM), _lock(repository, head, ())]
+    found = _manifest(manifest)
+    if manifest.value is None or found != PASSED:
+        return [found, _lock(repository, head, ())]
+    names, refused = direct_dependencies(manifest.value), refusals(manifest.value)
     kinds = [kind for kind in Refusal if kind in refused.values()]
     items = [
         lacks(_kept(kind, [name for name, why in refused.items() if why is kind])) for kind in kinds
     ]
     return [*items, _lock(repository, head, sorted(names - set(refused)))]
+
+
+def _manifest(manifest: GitHubAnswer[str]) -> Found:
+    """Whether npm's manifest is there, in a form the toolchain module reads, with no workspaces."""
+    if manifest.answer is not Read.THE_ANSWER or manifest.value is None:
+        return _unserved(manifest, MANIFEST_ITEM, MANIFEST)
+    try:
+        refusals(manifest.value)
+        workspaces = has_workspaces(manifest.value)
+    except CouldntCheckError as error:
+        # Not swallowed: the manifest was read whole, so it's missing in a form npm reads, with
+        # the toolchain module's fixed reason.
+        return lacks(_usable(MANIFEST, str(error)))
+    return lacks(WORKSPACES_ITEM) if workspaces else PASSED
 
 
 def _kept(refusal: Refusal, names: list[str]) -> str:
