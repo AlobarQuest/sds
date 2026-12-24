@@ -1,6 +1,7 @@
 """A work the Warden closed at Release, put through the read's reply, for the tests of whether its
 place says it was merged but not deployed."""
 
+from sds.instance.web.may_do import the_client_may
 from sds.instance.web.record_reply import work_reply
 from sds.orchestrator.place import where_it_stands
 from sds.record.member_entries import MemberName
@@ -20,6 +21,7 @@ CLOSED_AT_RELEASE = {
     "runs_while_the_branch_catches_up": None,
     "may_accept": False,
     "refusal": "CLOSED",
+    "may_do": [],
 }
 
 
@@ -31,4 +33,4 @@ def place_in_the_reply(entries):
         place=where_it_stands(WORK, entries),
         versions=(),
     )
-    return work_reply(shown)["work"]["place"]
+    return work_reply(shown, the_client_may)["work"]["place"]

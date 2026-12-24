@@ -805,7 +805,10 @@ class Held(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Retried(Entry):
-    """The Warden retries Make on work stuck there, or on work waiting there past its time limit
+    """The Warden retries Propose on a request whose drafts all failed: the draft station gets its
+    tries again (`sds.propose.draft_station`). It's read, and not written yet: the Warden's act
+    refuses it until the last release reads it too (rule 29, `sds.orchestrator.retrying`). The
+    Warden retries Make on work stuck there, or on work waiting there past its time limit
     (D-165, which applies D-145 at Make): the retry starts a new launch and Make runs again. The
     Warden retries Verify on work waiting there past its time limit (D-135 and D-145, read for
     Verify): Verify asks each read afresh and its check runs again. The Warden retries Release on
@@ -817,12 +820,13 @@ class Retried(Entry):
     doesn't move.
 
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
-    the call name of the `Stuck` it retries, so one retry answers one stuck entry. For waiting work
-    it's the call name of the latest `Replied` at the stage in the round, at Make, at Verify, at
-    Release, or, for the failed health read, at Watch and report, so a retry sent again with no new
-    reply is a repeat. At Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it
-    lifts, so one retry lifts one stop, and any other name names a stuck entry or a reply. It holds
-    no text of its own and none of GitHub's words.
+    the call name of the `Stuck` it retries, so one retry answers one stuck entry. At Propose it's
+    the number of the draft's try it follows, the `DraftTried`'s name. For other waiting work it's
+    the call name of the latest `Replied` at the stage in the round, at Make, at Verify, at Release,
+    or, for the failed health read, at Watch and report, so a retry sent again with no new reply is
+    a repeat. At Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so
+    one retry lifts one stop, and any other name names a stuck entry or a reply. It holds no text of
+    its own and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
@@ -869,13 +873,14 @@ class Lifted(Entry):
 
 
 # What the Warden's retry names at each stage where there is one, at its work, stage, round, and
-# name: at Make, a stuck entry or a reply (D-165, which applies D-145 at Make); at Verify, a reply
-# (D-145 read for Verify, since Verify raises no work as stuck); at Release, a stuck
-# entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck
-# entry (D-158), a reply (D-157 A), or a stop (D-153). `names_a_stop_at` tells a stop apart by the
-# name. The Warden's act, not the record, takes a retry naming a reply at Watch and report only for
-# a failed health read (`sds.orchestrator.retrying`).
+# name: at Propose, a draft's try; at Make, a stuck entry or a reply (D-165, which applies D-145 at
+# Make); at Verify, a reply (D-145 read for Verify, since Verify raises no work as stuck); at
+# Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck entry
+# (D-158), a reply (D-157 A), or a stop (D-153). `names_a_stop_at` tells a stop apart by the name.
+# The Warden's act, not the record, takes a retry naming a reply at Watch and report only for a
+# failed health read (`sds.orchestrator.retrying`).
 RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
+    Stage.PROPOSE: (DraftTried,),
     Stage.MAKE: (Stuck, Replied),
     Stage.VERIFY: (Replied,),
     Stage.RELEASE: (Stuck, Replied),

@@ -1,7 +1,7 @@
-"""The Warden's close: the Warden closes work that came to them, that SDS raised as stuck at Make
-(D-165), at Release, or at Watch and report (D-158, D-162), that is waiting at Verify, at Release,
-or at Watch and report past its time limit, or that SDS stopped at Make or later (HQ decisions
-D-109, D-127, D-128, D-144, D-145, D-150, and D-152); closes held work too, inside Watch and
+"""The Warden's close: the Warden closes unfinished work that SDS stopped, or that's past its time
+limit, at any stage, and inside its limit work that came to them, or that SDS raised as stuck at
+Make (D-165), at Release, or at Watch and report (D-158, D-162) (HQ decisions D-109, D-127, D-128,
+D-144, D-145, D-150, and D-152); closes held work too, inside Watch and
 report's limit or past it: work whose change SDS rolled back and holds at Watch and report, whose
 hold the Warden hasn't lifted (D-156); and closes a second time work closed or cancelled that SDS
 stopped at Watch and report (D-153).
@@ -21,11 +21,10 @@ The read and the add are two acts, so between them the client can cancel the wor
 can stop it, and another close can come in. Of a cancel and a close, the earlier entry in the
 record wins, so the path reads the record again after its add, or after the record refuses it as
 another close in the same place, and answers from it. A close that came after a cancel is kept
-with no effect, and is refused by name. A close after a stop at Make or later counts, and lifts the
-stop (D-150); one after a stop before Make has no effect. A second close names the stop it ends,
-and counts only when that stop shows on ended work at its place in the record: one that lost the
-race to a retry that lifted its stop is kept with no effect, and the second close of a later stop is
-a new entry. A second close sent again finds it already done.
+with no effect, and is refused by name. A close after a stop counts, and lifts the stop (D-150). A
+second close names the stop it ends, and counts only when that stop shows on ended work at its place
+in the record: one that lost the race to a retry that lifted its stop is kept with no effect, and
+the second close of a later stop is a new entry. A second close sent again finds it already done.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """

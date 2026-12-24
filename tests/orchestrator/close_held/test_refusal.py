@@ -19,7 +19,6 @@ from sds.orchestrator.entries import (
     Lifted,
     Outcome,
     StageLine,
-    Stopped,
 )
 from sds.orchestrator.kind_of_work import Approval
 from sds.orchestrator.place import Place
@@ -58,21 +57,13 @@ def test_held_and_lifted_work_inside_the_limit_is_refused_as_not_come_to_the_war
         ({"cancelled": Cancelled(**HERE, by=CLIENT)}, CantClose.CANCELLED),
         (
             {
-                "stopped": Stopped(
-                    work=WORK, stage=Stage.DECIDE, round=1, by=INSTANCE, at=AT, reason="a stop"
-                )
-            },
-            CantClose.STOPPED,
-        ),
-        (
-            {
                 "stage": LAST,
                 "line": StageLine(**HERE, by=INSTANCE, outcome=Outcome.DONE, line="done"),
             },
             CantClose.FINISHED,
         ),
     ],
-    ids=["closed", "cancelled", "stopped before Make", "finished"],
+    ids=["closed", "cancelled", "finished"],
 )
 def test_held_work_keeps_the_refusals_that_come_before_the_held_case(changes, refusal):
     assert refusal_to_close(held_place(**changes), None) is refusal

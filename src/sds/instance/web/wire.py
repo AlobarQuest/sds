@@ -12,7 +12,8 @@ instance's web framework, the record, Decide, or the orchestrator.
   `ANSWERS` (add an answer to a proposal version, the client's acceptance of a round, told apart by
   `ROUND`, the client's answer to an onboarding proposed, told apart by `MEMBER`, or the client's
   mark that an exposed credential is rotated, told apart by `EXPOSURE`), and `REQUESTS` (add a
-  request), with the fields each POST takes.
+  request), with the fields each POST takes; and the acts on one work: the client's cancel
+  (`CANCELS`), and the Warden's close (`CLOSES`), retry (`RETRIES`), and lift (`LIFTS`).
 - What a read is asked for, one query parameter each: `PAGE`, which `page_number` reads on both
   sides, `WORK`, and `MEMBER`.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
@@ -21,10 +22,11 @@ instance's web framework, the record, Decide, or the orchestrator.
   `sds.instance.web.record_reply` states them. A page of works lists each by its name, its member,
   and the person it waits for (`WAITS_FOR`). One work, whole, holds its versions, each saying
   whether the client may answer it (`MAY_ANSWER`), and its place, saying whether the client may
-  accept its round (`MAY_ACCEPT`), each beside a `REFUSAL`. A work's place also says whether its
-  record says it was merged but not deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was
-  changed but not deployed (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check,
-  and the commit the app runs while its default branch catches up with a rollback
+  accept its round (`MAY_ACCEPT`), each beside a `REFUSAL`, and which acts the person who reads it
+  may do to the work now (`MAY_DO`), each by its name in `ACTS`. A work's place also says whether
+  its record says it was merged but not deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting
+  was changed but not deployed (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't
+  check, and the commit the app runs while its default branch catches up with a rollback
   (`RUNS_WHILE_THE_BRANCH_CATCHES_UP`), or null when it doesn't. An onboarding is the one proposed
   last for its member, with its content, its fingerprint, the client's answer to it or null, and
   whether the client may answer it. An exposed credential SDS can't rotate gives its notice's name,
@@ -58,6 +60,10 @@ WARDENS_READS: Final = ReadPaths(
 )
 ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
+CANCELS: Final = "/cancels"
+CLOSES: Final = "/closes"
+RETRIES: Final = "/retries"
+LIFTS: Final = "/lifts"
 
 STATUSES: Final = MappingProxyType(
     {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
@@ -97,6 +103,12 @@ ROTATED: Final = "rotated"
 NAME: Final = "name"
 TEXT: Final = "text"
 REQUEST_FIELDS: Final = frozenset({NAME, TEXT, MEMBER})
+
+# The fields of an act on one work. A retry and a lift name the round the person saw.
+CANCEL_FIELDS: Final = frozenset({WORK})
+CLOSE_FIELDS: Final = frozenset({WORK})
+RETRY_FIELDS: Final = frozenset({WORK, ROUND})
+LIFT_FIELDS: Final = frozenset({WORK, ROUND})
 
 # An answer's reply.
 TAKEN: Final = "taken"
@@ -142,6 +154,13 @@ VERSIONS: Final = "versions"
 CONTENT: Final = "content"
 MAY_ANSWER: Final = "may_answer"
 MAY_ACCEPT: Final = "may_accept"
+# The acts on a work, by name: the client's cancel, and the Warden's three.
+MAY_DO: Final = "may_do"
+CANCEL: Final = "cancel"
+CLOSE: Final = "close"
+RETRY: Final = "retry"
+LIFT: Final = "lift"
+ACTS: Final = frozenset({CANCEL, CLOSE, RETRY, LIFT})
 STAGE: Final = "stage"
 FINISHED: Final = "finished"
 STOPPED: Final = "stopped"

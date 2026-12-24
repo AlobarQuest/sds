@@ -214,9 +214,9 @@ class CountsCalls:
         self.calls += 1
         return self.answers
 
-    def page(self, number, people):
+    def page(self, number, people, arrived_before):
         self.calls += 1
-        return self.answers.page(number, people)
+        return self.answers.page(number, people, arrived_before)
 
     def entries(self, work):
         self.calls += 1

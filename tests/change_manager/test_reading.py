@@ -27,6 +27,7 @@ PLACE = {
     wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
     wire.MAY_ACCEPT: False,
     wire.REFUSAL: "NOT_WAITING",
+    wire.MAY_DO: [],
 }
 ROW = {"kind": "Requested", "at": "2026-12-05T12:00:00+00:00", "values": {"text": "a"}}
 
@@ -57,6 +58,7 @@ def test_a_work_is_given_whole(read):
         runs_while_the_branch_catches_up=None,
         may_accept=False,
         refusal="NOT_WAITING",
+        may_do=(),
     )
     [row] = work.entries
     assert row["values"]["text"] == "a"

@@ -24,6 +24,7 @@ def test_rule_26_the_caller_offers_only_its_calls(caller):
     public = [name for name in dir(caller) if not name.startswith("_")]
     assert public == [
         "accept",
+        "act",
         "answer",
         "answer_onboarding",
         "check_credential",

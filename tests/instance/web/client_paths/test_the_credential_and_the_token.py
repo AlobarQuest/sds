@@ -13,7 +13,7 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.intake.keeping import REQUEST_TEXT_BYTES
 
-PATHS = ["/answers", "/requests"]
+PATHS = ["/answers", "/requests", "/cancels"]
 # Far over anything either path keeps.
 OVERSIZED = b"{" + b" " * (8 * REQUEST_TEXT_BYTES)
 BODIES = {"not JSON": b"not json at all", "oversized": OVERSIZED}

@@ -98,6 +98,7 @@ def test_each_refusal_says_its_own_text():
         "CANCELLED": "the client cancelled the work",
         "STOPPED": "retrying stopped work isn't built yet",
         "FINISHED": "the work is finished",
+        "AT_PROPOSE": ("retrying work at Propose isn't turned on yet; it can be closed"),
         "NOT_STUCK_OR_WAITING": (
             "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make, "
             "Verify, or Release past its time limit, or waiting at Watch and report past its time "
