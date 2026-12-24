@@ -6,7 +6,8 @@ An onboarding proposed can hold an optional `take_over` part: the app, its sourc
 
 ## Checks
 
-- `make check`, on the last commit of code, with its tests in 4 parts side by side: CHECKRESULT
+- `make check`, whole, on the last commit of code, with its tests in 4 parts side by side: `failed: tests`. 25,145 tests were collected and 25,144 passed; every other check passed. The one that didn't, `test_the_clean_tree_is_passed`, runs the whole of `make check` again on a clean copy, and ran past its own limit of 600 seconds while it shared the machine with the other parts and another worker's tests.
+- That test run again alone on the same commit: passed, in 230 seconds. It needs that copy's `make check` to end with `all checks: passed`.
 - `code-standards risk`: `normal`. `/code-review` gave three findings, all fixed: a reason's limit was too low for a restore with many tables that differ; a changed file got past the refusal; and "None" was shown where a setting couldn't be checked.
 
 ## The next pull request, which writes the part
@@ -35,7 +36,7 @@ An onboarding proposed can hold an optional `take_over` part: the app, its sourc
 ## Rules followed
 
 - 1, 2, 7, 31: only the client's answer approves, tied to a fingerprint of all of the part; an approved takeover acts on nothing.
-- 8, 5, 6, 24, 35: not touched: no house rule, stage, exposed secret, or stop changes.
+- 5, 6, 8, 24, 35: not touched: no house rule, stage, exposed secret, or stop changes.
 - 21: a run again gives the same refusal and adds nothing; the reason is in its last line.
 - 30: an unknown field, wrong type, or value past its limit is refused, and the page escapes every text.
 - 11, 28: the proposal stays the Warden's and the answer the client's; nothing is edited.
