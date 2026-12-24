@@ -17,7 +17,8 @@ Outcome: done
 
 ## Checks
 
-- `make check`: CHECK_RESULT
+- `make check`: `all checks: passed`, exit 0, on the code as pushed: 23849 tests, all passed, 44 rules with tests, 0
+  recorded failures, 2190 Python files typed. Only this line of the report was filled in after it.
 - Two tests written against `main` failed there: a nested dependency wasn't read, and one linked dependency left the
   whole member unread. The rest of the new tests were first run with the new code in place, not before it.
 - `/code-review`, low: no finding. The risk check: `normal`, so no vendor review.
