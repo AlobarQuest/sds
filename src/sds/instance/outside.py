@@ -84,6 +84,7 @@ from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
 from sds.intake.backup_lane import BACKUP
+from sds.intake.exposed_rotations_lane import EXPOSED_ROTATION
 from sds.intake.exposure import EXPOSURE
 from sds.intake.restart_lane import RESTARTS
 from sds.members_and_directives.npm_on_the_record import NpmOnTheRecord
@@ -122,6 +123,7 @@ GISTS: Final = (
     AT_ITS_END,
     BACKUP,
     DEPLOYED,
+    EXPOSED_ROTATION,
     EXPOSURE,
     HOLDS,
     ON_THE_APP,

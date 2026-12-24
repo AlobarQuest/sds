@@ -124,6 +124,9 @@ class AppBack:
     app: str
 
 
+# What SDS does when whether the app's restarts are past their limit wasn't asked.
+LIMIT_NOT_ASKED: Final = frozenset({Then.ACTING, Then.RESTART_OPEN, Then.COULDNT_CHECK})
+
 type LaneReport = RestartReport | AppDown | AppBack
 
 
@@ -150,7 +153,8 @@ class RestartLane:
     many restarts brought each one's app back, when it was last down. After the instance starts both
     are empty, so an app that's down then, and that a restart ever brought back, notifies again:
     twice is better than never. `looked` holds what the last run looked at whole: each member whose
-    app it could check, and None for the members' list."""
+    app it could check, and, for one that's down, its restarts' limit too; and None for the
+    members' list."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -240,6 +244,8 @@ class RestartLane:
         self._sure(member)
         self._unread_of_anyone = standing.unread_of_anyone
         then = self._then(member, standing, now)
+        if then in LIMIT_NOT_ASKED:
+            self.looked.discard(member)
         known = self._came_back.get(member, 0)
         self._came_back[member] = max(standing.came_back, known)
         back = (AppBack(member, app),) if standing.came_back > known else ()
