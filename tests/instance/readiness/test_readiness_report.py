@@ -165,9 +165,7 @@ def test_migrations_arent_passed_without_a_lock_file_sds_can_use(clone_of, run, 
     assert why in ran.section("Migrations")
 
 
-NOT_LOCKED = (
-    "a package-lock.json that SDS can read: the lock file has no entry for a direct dependency"
-)
+NOT_LOCKED = f"a {LOCK_FILE} that SDS can read: the lock file has no entry for a direct dependency"
 
 
 def test_a_lock_file_with_no_entry_for_a_dependency_fails_the_kind_update_and_migrations(
