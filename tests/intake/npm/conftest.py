@@ -8,9 +8,10 @@ import pytest
 from sds.intake.npm_updates import NpmReporter
 from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.modules.github.installed import Installed, LockedDependency
 from sds.modules.npm_registry.advisories import NO_ADVISORY
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
-from sds.modules.toolchain.npm import Locked
+from sds.modules.toolchain.npm import MembersDependencies
 from sds.orchestrator.stop import Switch
 from sds.record.member_entries import MemberName
 from tests.orchestrator.conftest import InMemoryRecord
@@ -24,13 +25,17 @@ NAMED = MemberName.of(MEMBER)
 
 
 class MadeUpDependencies:
-    """The npm members, and each one's locked versions. `refused` holds why Make can't update a
-    dependency. An exception in `raises` is raised in place of the locked versions. `is_update`
-    says whether Update is on, and `read` keeps each member whose versions were read."""
+    """The npm members, and what each one's lock file installs: `locked` holds the direct
+    dependencies' versions, `nested` the names and versions of the others, and `others` what else
+    the lock file's read tells. `refused` holds why Make can't update a dependency. An exception in
+    `raises` is raised in place of them all. `is_update` says whether Update is on, and `read` keeps
+    each member whose lock file was read."""
 
     def __init__(self):
         self.members = [NAMED]
         self.locked = {"left-pad": "1.3.0"}
+        self.nested = []
+        self.others = {}
         self.refused = {}
         self.raises = None
         self.is_update = FeatureInForce(FeatureIs.ON)
@@ -42,27 +47,40 @@ class MadeUpDependencies:
     def npm_members(self):
         return tuple(self.members)
 
-    def locked_versions(self, member):
+    def installed(self, member):
         self.read.append(member)
         if self.raises is not None:
             raise self.raises
-        return {
-            name: Locked(version, self.refused.get(name))
-            for name, version in dict(self.locked).items()
-        }
+        direct = dict(self.locked)
+        locked = {LockedDependency(*each) for each in (*direct.items(), *self.nested)}
+        found = Installed(direct=direct, locked=frozenset(locked), **self.others)
+        return MembersDependencies(found, self.refused)
 
 
 class MadeUpRegistry:
     """Gives each dependency's latest version from `versions`; couldn't check for one not there.
-    Gives each dependency's known vulnerability from `vulnerabilities`; none for one not there."""
+    Gives each dependency's known vulnerability from `vulnerabilities`, by its name; none for one
+    not there. Gives each one's fix from `fixes`; none published for one not there, and an exception
+    there is raised."""
 
     def __init__(self):
         self.versions = {"left-pad": "1.3.0"}
         self.vulnerabilities = {}
+        self.fixes = {}
         self.asked = []
+        self.asked_about = []
 
-    def vulnerability(self, name, installed):
-        return self.vulnerabilities.get(name, NO_ADVISORY)
+    def advisories(self, batch):
+        self.asked_about += batch.dependencies
+        return {
+            each: self.vulnerabilities.get(each.name, NO_ADVISORY) for each in batch.dependencies
+        }
+
+    def fix(self, name, installed, vulnerable):
+        fixed = self.fixes.get(name)
+        if isinstance(fixed, Exception):
+            raise fixed
+        return fixed
 
     def latest(self, name):
         self.asked.append(name)

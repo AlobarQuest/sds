@@ -436,6 +436,33 @@ The same command replaces an address, with no restart. Coolify makes a new conta
 the instance, without the file, so an address placed by hand has to be placed again after each one. If that's
 forgotten, Healthchecks alerts on the silence.
 
+## Known vulnerabilities in a member's dependencies
+
+While Update is on for a member, the instance reads the member's npm lock file once every
+`npm_read_every` and asks npm's advisory data about every dependency in it: each name and version once,
+nested copies and aliases included. What comes of one with a known vulnerability:
+
+| The dependency | What SDS does |
+|---|---|
+| The member's npm manifest names it, and a fixed version is published | Starts the patch's work (house rule 7) |
+| The manifest names it, and no fix is published | Starts the work, which stops at Propose. The stop is an alert |
+| The manifest names it, and SDS can't move it to the fix, or couldn't read the fix | Starts no work. The Warden gets the alert below, and one that says why |
+| Any other: another dependency installs it | Starts no work, and doesn't promise a patch. The Warden gets the alert below |
+
+The alert is the warning `A member's dependency has a known vulnerability`. There's one for each member,
+dependency, and version, and it says how serious npm calls it: `info`, `low`, `moderate`, `high`, or
+`critical`, or `unknown` when npm doesn't say. While the vulnerability is still there it's sent again at the
+first read after `alert_again_after`. Once a read that npm answered in full no longer finds it, it isn't sent
+again. SDS doesn't resolve the alert, so the Warden closes it.
+
+What couldn't be checked is the warning `A report couldn't check`, and never counts as fine:
+
+- **A linked dependency** is skipped, and named. The others are still checked.
+- **A failed request to npm** leaves the dependencies it asked about unchecked until the next read. Each request
+  asks about at most 250. No alert is taken as over on the strength of a read like that.
+- **A dependency whose version npm can't be asked about** is named. So is one that the manifest installs by an
+  alias: it's checked for vulnerabilities, but not for a newer release.
+
 ## Change Manager's credential
 
 Change Manager calls the instance with a credential, a file the landlord placed in its container. A new

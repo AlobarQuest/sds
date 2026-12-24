@@ -133,8 +133,9 @@ from sds.intake.exposure_settings import (
 )
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
+from sds.intake.npm_reports import KnownVulnerability, NpmReport
 from sds.intake.npm_settings import NPM_READ_EVERY
-from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
+from sds.intake.npm_updates import NpmDependencies, NpmReporter
 from sds.intake.restart_lane import AppBack, AppDown, RestartLane, RestartReport
 from sds.intake.restart_settings import (
     HOUSE_RULE_4_OFF,
@@ -220,6 +221,7 @@ class RecordOfWork(Record, WorkList, Protocol):
 
 type Report = (
     NpmReport
+    | KnownVulnerability
     | RestartReport
     | AppDown
     | AppBack

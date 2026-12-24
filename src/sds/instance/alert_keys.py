@@ -160,3 +160,10 @@ def report_key(instance: str, member: MemberName | None, dependency: str | None)
     """One key for each member and dependency the npm lane reports on."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])
     return f"sds:{key_part(instance)}:report:{key_part(about)}"
+
+
+def vulnerability_key(instance: str, member: MemberName, dependency: str, version: str) -> str:
+    """One key for each member, and each dependency and version it installs with a known
+    vulnerability SDS starts no work for."""
+    about = json.dumps([member.client, member.name, dependency, version])
+    return f"sds:{key_part(instance)}:vulnerable:{key_part(about)}"

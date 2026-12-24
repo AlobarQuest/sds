@@ -153,7 +153,7 @@ def test_the_members_and_whats_known_are_unread_when_the_record_cant_be_read(unr
         lambda outside: outside.databases.databases(MEMBER),
         lambda outside: outside.repositories.repository_of(MEMBER),
         lambda outside: outside.npm(NoTokens(), now).npm_members(),
-        lambda outside: outside.npm(NoTokens(), now).locked_versions(MEMBER),
+        lambda outside: outside.npm(NoTokens(), now).installed(MEMBER),
     ],
     ids=[
         "version limits",
@@ -162,7 +162,7 @@ def test_the_members_and_whats_known_are_unread_when_the_record_cant_be_read(unr
         "databases",
         "repository",
         "npm members",
-        "locked versions",
+        "installed dependencies",
     ],
 )
 def test_each_part_is_couldnt_check_when_the_record_cant_be_read(unreadable, reading):

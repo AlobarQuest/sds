@@ -10,7 +10,7 @@ The client's members, and each one's parts, are read from that record by `Member
 one reader of onboarding's entry and the client's entries: the members, what's known of each, their
 version limits, their footprints' Release parts, Make parts, and databases, their repositories, and
 which name npm. Whether Release ever deployed a member's app is read from the record of work. A read
-that can't reach the record is couldn't check, never none. The npm members' locked versions are read
+that can't reach the record is couldn't check, never none. The npm members' dependencies are read
 through `NpmOnTheRecord`, which the wiring builds on the secret store station. Alerts go to
 alert-hub at the host its setting names, with the token read from the store at each send. The
 Warden's stop is the file at the path given, read at every ask. The landlord caller asks the

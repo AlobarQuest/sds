@@ -2,7 +2,7 @@
 nothing, until Update is on again."""
 
 from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
-from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
+from sds.modules.npm_registry.advisories import Vulnerability
 from tests.intake.npm.conftest import NAMED, NOW
 
 
@@ -10,9 +10,8 @@ def test_with_update_off_no_dependency_is_read_or_reported(
     reporter, dependencies, registry, member_record, works
 ):
     registry.versions["left-pad"] = "1.4.0"
-    registry.vulnerabilities["left-pad"] = Vulnerability(
-        Vulnerable.VULNERABLE, advisories=("GHSA-a",), vulnerable="<1.4.0", fixed="1.4.0"
-    )
+    registry.vulnerabilities["left-pad"] = Vulnerability.of(("GHSA-a",), "<1.4.0", "high")
+    registry.fixes["left-pad"] = "1.4.0"
     dependencies.is_update = FeatureInForce(FeatureIs.OFF)
     assert reporter.report(NOW) == ()
     assert (dependencies.read, registry.asked) == ([], [])

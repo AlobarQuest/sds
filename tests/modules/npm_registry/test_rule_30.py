@@ -5,10 +5,12 @@ data: each advisory's id and range, and the published versions the fix is chosen
 
 import pytest
 
+from sds.checks.run_check import CouldntCheckError
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.npm_registry.advisories import Vulnerable
+from sds.modules.github.installed import LockedDependency
+from sds.modules.npm_registry.advisories import Vulnerable, batches
 from sds.modules.npm_registry.reader import Latest
-from tests.modules.npm_registry.conftest import MARKER, advisories, latest, published
+from tests.modules.npm_registry.conftest import MARKER, advisories, latest, one, published
 
 BAD_REPLIES = {
     "another dependency": latest(MARKER),
@@ -69,7 +71,7 @@ def test_rule_30_an_advisory_reply_that_fails_its_check_is_couldnt_check_never_a
     reader, registry, case
 ):
     registry.answer(BAD_ADVISORY_REPLIES[case])
-    answer = reader.vulnerability("left-pad", "1.0.0")
+    answer = one(reader, "left-pad", "1.0.0")
     assert answer.answer is Vulnerable.COULDNT_CHECK
     assert MARKER not in answer.reason
 
@@ -78,12 +80,31 @@ def test_rule_30_an_advisory_reply_that_fails_its_check_is_couldnt_check_never_a
 def test_rule_30_a_published_versions_reply_that_fails_its_check_is_couldnt_check(
     reader, registry, case
 ):
-    registry.answer(advisories(GOOD_ADVISORY), BAD_PUBLISHED_REPLIES[case])
-    answer = reader.vulnerability("left-pad", "1.0.0")
-    assert answer.answer is Vulnerable.COULDNT_CHECK
-    assert MARKER not in answer.reason
+    registry.answer(BAD_PUBLISHED_REPLIES[case])
+    with pytest.raises(CouldntCheckError) as raised:
+        reader.fix("left-pad", "1.0.0", "<2.0.0")
+    assert MARKER not in str(raised.value)
 
 
 def test_rule_30_a_published_key_that_isnt_a_release_version_is_never_the_fix(reader, registry):
-    registry.answer(advisories(GOOD_ADVISORY), published(MARKER, "2.0.0-rc.1", "2.0.1"))
-    assert reader.vulnerability("left-pad", "1.0.0").fixed == "2.0.1"
+    registry.answer(published(MARKER, "2.0.0-rc.1", "2.0.1"))
+    assert reader.fix("left-pad", "1.0.0", "<2.0.0") == "2.0.1"
+
+
+@pytest.mark.parametrize("severity", [MARKER, "HIGH", "medium", "none", 3, True, None, ["high"]])
+def test_rule_30_a_seriousness_npm_doesnt_document_is_told_as_unknown_and_never_repeated(
+    reader, registry, severity
+):
+    registry.answer(advisories(GOOD_ADVISORY | {"severity": severity}))
+    answer = one(reader, "left-pad", "1.0.0")
+    assert answer.answer is Vulnerable.VULNERABLE
+    assert answer.seriousness == "unknown"
+
+
+def test_rule_30_one_dependencys_bad_entry_leaves_the_others_in_its_batch_checked(reader, registry):
+    odd, pad = LockedDependency("is-odd", "3.0.1"), LockedDependency("left-pad", "1.0.0")
+    registry.answer(Reply(200, b'{"is-odd": 7, "left-pad": []}'))
+    [batch] = batches([odd, pad])
+    found = reader.advisories(batch)
+    assert found[odd].answer is Vulnerable.COULDNT_CHECK
+    assert found[pad].answer is Vulnerable.NOT_VULNERABLE

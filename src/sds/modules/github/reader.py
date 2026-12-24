@@ -33,7 +33,8 @@ reply is couldn't check. The text is the answer's value, never in its question o
 
 A dependency's locked version is read from npm's lock file at the repository's root, whole, as the
 manifest is. An entry that names another dependency, as an npm alias's does, is couldn't check. Many
-dependencies' versions are read from one read of it. A file that was read and can't be used as it is
+dependencies' versions are read from one read of it, and so is everything it installs
+(`installed`). A file that was read and can't be used as it is
 is a couldn't check that says so (`answers.Unusable`).
 
 Whether a file is at the repository's root at a commit is read from GitHub's contents reply for
@@ -80,6 +81,8 @@ from sds.modules.github.default_branch import (
     default_branch_text,
     ref_commit,
 )
+from sds.modules.github.dependency_name import a_dependency_name
+from sds.modules.github.installed import DIRECT, Installed, installed_in
 from sds.modules.github.repository import (
     API_HOST,
     Repository,
@@ -119,7 +122,7 @@ HUNK_HEADER: Final = re.compile(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 LINE_STARTS: Final = frozenset({"+", "-", " ", "\\"})
 CONTENTS: Final = "contents"
 # npm's lock file at a repository's root, the key that maps each install path to what it locks, and
-# the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
+# the lock file versions that key is in.
 LOCK_FILE: Final = "package-lock.json"
 # A file's name at a repository's root, for the file read: no slash, and no dot first, so it's
 # never `.` or `..` or a dotfile.
@@ -128,15 +131,6 @@ ROOT_FILE: Final = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
 LOCK_FILE_VERSIONS: Final = frozenset({2, 3})
-DIRECT: Final = "node_modules/"
-# npm's rules for a name (npm Docs, "Configuring npm", the manifest's `name` field): at most 214
-# characters, its scope included; only URL-safe characters; and only a scoped name may begin with a
-# dot or an underscore. Capitals are allowed, since npm refuses them only in new names. No part is
-# `.` or `..`, and a name holds no slash but its scope's, so it names only a direct dependency.
-DEPENDENCY_NAME: Final = re.compile(
-    r"@[A-Za-z0-9~-][A-Za-z0-9._~-]*/(?!\.\.?$)[A-Za-z0-9._~-]+|[A-Za-z0-9~-][A-Za-z0-9._~-]*"
-)
-NAME_LIMIT: Final = 214
 # git's modes for a tree entry: a file, an executable file, a symbolic link, a submodule, and a
 # directory. GitHub's REST reference lists the same five for a tree's `mode`
 # (https://docs.github.com/en/rest/git/trees#create-a-tree).
@@ -424,6 +418,24 @@ class GitHubReader:
                     raise Unusable("the lock file has no entry for a direct dependency")
                 versions[name] = version
             return GitHubAnswer(asked, Read.THE_ANSWER, versions)
+
+        return self._answer(asked, read)
+
+    def installed(self, commit: str, names: Iterable[str]) -> GitHubAnswer[Installed]:
+        """Every dependency npm's lock file at the repository's root installs at `commit`, from one
+        read of it, where the manifest names `names` as direct (`installed_in`).
+        Not there: GitHub answers 404 for the lock file, at a commit it shows exists."""
+        a_commit(commit)
+        asked_names = frozenset(a_dependency_name(name) for name in _names_asked(names))
+
+        asked = f"what npm's lock file installs at {commit}"
+
+        def read() -> GitHubAnswer[Installed]:
+            contents = self._root_file(commit, LOCK_FILE)
+            if contents is None:
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            installs = installed_in(self._lock_entries(contents), asked_names)
+            return GitHubAnswer(asked, Read.THE_ANSWER, installs)
 
         return self._answer(asked, read)
 
@@ -767,14 +779,6 @@ def a_root_file(path: object) -> str:
     if not isinstance(path, str) or ROOT_FILE.fullmatch(path) is None:
         raise ValueError("a root file's name is letters, digits, and . _ -, not first a dot")
     return path
-
-
-def a_dependency_name(name: object) -> str:
-    """`name`, if it's in npm's form. Anything else is refused with `ValueError`, which doesn't
-    repeat it."""
-    if not isinstance(name, str) or len(name) > NAME_LIMIT or not DEPENDENCY_NAME.fullmatch(name):
-        raise ValueError("a dependency's name is in npm's form, with or without a scope")
-    return name
 
 
 def _paths_asked(paths: Iterable[str]) -> frozenset[str]:

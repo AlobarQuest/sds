@@ -14,7 +14,7 @@ commands the member picks from those the npm toolchain module declares; a reader
 part takes in the member's name. A footprint's databases take in a member and the landlord's names
 for its databases; a reader of them takes in the member's name. The readers on the record
 (`on_the_record`, `npm_on_the_record`) take in the member's record, the instance's client, and, for
-the npm members' locked versions, the secret store's GitHub tokens, the outbound guard, and a clock.
+the npm members' dependencies, the secret store's GitHub tokens, the outbound guard, and a clock.
 A footprint file (`onboarding_file`) takes in the Warden's TOML text, the client's name, the Warden,
 and the landlord's name for the client's Change Manager. The onboarding command's steps (`onboard`)
 take in onboarding's entry and its creates from that file, the member's record, the landlord's
@@ -42,11 +42,11 @@ footprint can't be read, including when none is kept. A footprint's databases gi
 landlord's names for the member's databases, each once, or none, refusing a name of another shape;
 their reader gives out the member and them, or raises as the others do. The readers on the record
 give out the client's members, what's known of each, its version limits, its footprint's parts, its
-repository, the npm members, and each one's locked versions at its default branch, each with why
-Make can't update it, if it can't, from the entries stored: none stored is none, and a record or
-reply that can't be read is couldn't check. A footprint file gives out onboarding's entry, the
-landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a file
-that fails its checks or gives no answer. The onboarding command's steps give out where a run
+repository, the npm members, and what each one's lock file installs at its default branch, with why
+Make can't update a direct dependency it can't, from the entries stored: none stored is none, and a
+record or reply that can't be read is couldn't check. A footprint file gives out onboarding's entry,
+the landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a
+file that fails its checks or gives no answer. The onboarding command's steps give out where a run
 stopped: Change Manager asked for and the onboarding proposed; the client's answer awaited; refused,
 by the client or with a reason; couldn't check, with a reason; or onboarding's entry on the record,
 once, with the features on, after the client's approval and the landlord's creates. The readiness
