@@ -12,10 +12,13 @@ INSTANCE = "testclient-instance"
 MANAGER = "testclient-change-manager"
 NETWORK = "sds-testclient-landlord"
 SETTINGS = "/etc/sds/settings.toml"
+CREDENTIAL = "/run/sds/landlord-credential"
+FIRST_COPY = "/var/lib/sds-landlord/testclient.first-credential"
+HASHES = "/var/lib/sds-landlord/hashes.json"
 INSTANCES_FILES = {
     SETTINGS,
     "/run/sds/wardens-stop",
-    "/run/sds/landlord-credential",
+    CREDENTIAL,
     "/run/sds/bitwarden-token",
     "/run/sds/heartbeat-address",
 }
@@ -41,7 +44,9 @@ def test_rule_21_a_replaced_instance_runs_again_with_everything_back_and_no_pers
     code, line, changes = whole.put_back()
     assert (code, line["said"], line["restarted"]) == (0, "put back", [INSTANCE])
     assert new.running and NETWORK in new.networks
-    assert new.files == before and before.keys() == INSTANCES_FILES
+    assert new.files.keys() == before.keys() == INSTANCES_FILES
+    # The landlord keeps no credential, so that one is new.
+    assert [path for path in before if new.files[path] != before[path]] == [CREDENTIAL]
     # It starts only once it has them all.
     assert changes[-1] == f"restart {INSTANCE}"
 
@@ -80,6 +85,7 @@ def test_rule_21_a_second_pass_changes_and_restarts_nothing_and_asks_for_no_secr
     code, line, changes = whole.put_back()
     assert (code, line["said"], changes) == (0, "nothing needed", [])
     assert line["put_back"] == line["restarted"] == whole.bitwarden.asked == []
+    assert line["made"] == line["removed"] == []
 
 
 def test_rule_21_while_bitwarden_is_down_its_files_wait_and_the_rest_goes_back(whole):
@@ -87,8 +93,9 @@ def test_rule_21_while_bitwarden_is_down_its_files_wait_and_the_rest_goes_back(w
     whole.bitwarden.reason = "made up: it can't be reached"
     code, line, _ = whole.put_back()
     assert (code, line["said"]) == (3, "couldn't check")
-    assert new.files.keys() == {SETTINGS, "/run/sds/wardens-stop"} and NETWORK in new.networks
-    for each in ("bitwarden-token", "heartbeat-address", "landlord-credential"):
+    assert new.files.keys() == {SETTINGS, "/run/sds/wardens-stop", CREDENTIAL}
+    assert NETWORK in new.networks
+    for each in ("bitwarden-token", "heartbeat-address"):
         assert f"the instance's {each}: made up" in line["reason"]
     whole.bitwarden.reason = ""
     code, line, _ = whole.put_back()
@@ -188,3 +195,116 @@ def test_rule_21_a_landlord_that_keeps_failing_at_its_start_is_said_and_never_re
     whole.server.boxes[name].running = False
     code, line, changes = whole.put_back()
     assert (code, changes) == (3, []) and f"docker logs {name}" in line["reason"]
+
+
+def test_rule_21_a_pass_cut_off_before_the_place_is_finished_with_the_same_credential(whole):
+    landlords = whole.server.boxes[landlord_of(whole)].files
+    new = whole.redeploy(INSTANCE)
+    whole.server.failing.add(f"write {CREDENTIAL}")
+    code, line, _ = whole.put_back()
+    assert (code, line["made"]) == (3, ["the instance's landlord-credential"])
+    assert "the instance's landlord-credential: " in line["reason"]
+    first, hashes = landlords[FIRST_COPY][0], landlords[HASHES]
+    # A place that keeps failing makes no other.
+    code, line, changes = whole.put_back()
+    assert (code, line["made"], changes) == (3, [], [])
+    whole.server.failing.clear()
+    code, line, changes = whole.put_back()
+    assert code == 0 and line["made"] == line["put_back"] == ["the instance's landlord-credential"]
+    assert "issue credential" not in changes
+    assert new.files[CREDENTIAL][0] == first and landlords[HASHES] == hashes
+    assert FIRST_COPY not in landlords
+    assert whole.put_back()[2] == []
+
+
+def test_rule_21_the_kit_finishes_what_a_pass_cut_off_with_the_same_credential(whole):
+    landlords = whole.server.boxes[landlord_of(whole)].files
+    new = whole.redeploy(INSTANCE)
+    whole.server.failing.add(f"write {CREDENTIAL}")
+    whole.put_back()
+    first = landlords[FIRST_COPY][0]
+    assert whole.run()[0] == 3
+    whole.server.failing.clear()
+    code, _, changes = whole.run()
+    assert (code, new.files[CREDENTIAL][0]) == (0, first)
+    assert "issue credential" not in changes and FIRST_COPY not in landlords
+
+
+def test_rule_21_a_first_copy_the_landlord_doesnt_know_is_replaced_by_a_new_one(whole):
+    landlords = whole.server.boxes[landlord_of(whole)].files
+    landlords[FIRST_COPY] = (b"cut off before its hash was kept", 0o600, SDS_OWNER)
+    new = whole.redeploy(INSTANCE)
+    code, line, _ = whole.put_back()
+    assert (code, line["made"]) == (0, ["the instance's landlord-credential"])
+    assert new.files[CREDENTIAL][0].startswith(b"sdsl_") and FIRST_COPY not in landlords
+
+
+def test_rule_21_a_first_copy_that_cant_be_removed_is_said_and_tried_again(whole):
+    landlords = whole.server.boxes[landlord_of(whole)].files
+    new = whole.redeploy(INSTANCE)
+    whole.server.failing.add("rm")
+    code, line, _ = whole.put_back()
+    assert code == 3 and "the landlord credential's first copy: " in line["reason"]
+    assert "the instance's landlord-credential" in line["put_back"]
+    placed = new.files[CREDENTIAL]
+    assert whole.put_back()[0] == 3
+    whole.server.failing.clear()
+    code, line, _ = whole.put_back()
+    assert (code, line["said"]) == (0, "put back")
+    assert line["removed"] == ["the landlord credential's first copy"]
+    assert FIRST_COPY not in landlords and new.files[CREDENTIAL] == placed
+
+
+def is_gone(world, name):
+    del world.server.boxes[name]
+
+
+def was_stopped(world, name):
+    world.server.boxes[name].running, world.server.boxes[name].stopped = False, True
+
+
+def keeps_failing(world, name):
+    world.server.boxes[name].running = False
+
+
+@pytest.mark.parametrize("down", [is_gone, was_stopped, keeps_failing])
+def test_rule_21_while_the_landlord_is_down_no_credential_is_made_and_its_said(whole, down):
+    name = landlord_of(whole)
+    landlords = whole.server.boxes[name].files
+    hashes = landlords[HASHES]
+    new = whole.redeploy(INSTANCE)
+    down(whole, name)
+    code, line, changes = whole.put_back()
+    assert (code, line["made"]) == (3, []) and "issue credential" not in changes
+    assert "the instance's landlord-credential: " in line["reason"]
+    assert CREDENTIAL not in new.files and landlords[HASHES] == hashes
+
+
+def test_rule_21_a_command_the_landlord_refuses_places_nothing_and_is_said(whole):
+    landlords = whole.server.boxes[landlord_of(whole)].files
+    landlords[HASHES] = bad = (b"not json", 0o600, SDS_OWNER)
+    new = whole.redeploy(INSTANCE)
+    code, line, _ = whole.put_back()
+    assert code == 1 and "making the landlord credential failed" in line["reason"]
+    assert CREDENTIAL not in new.files and FIRST_COPY not in landlords
+    assert landlords[HASHES] == bad
+
+
+def test_rule_21_a_place_never_goes_to_a_container_that_took_the_name_after_the_check(whole):
+    """The instance is replaced between the check and the place: the next pass checks the new one,
+    and gives it the credential already made."""
+    whole.redeploy(INSTANCE)
+    place, replaced = whole.server.place_file, []
+
+    def late(name, file, data):
+        if file == "landlord-credential" and not replaced:
+            replaced.append(whole.redeploy(INSTANCE))
+        place(name, file, data)
+
+    whole.server.place_file = late
+    assert whole.put_back()[0] == 3
+    [new] = replaced
+    assert new.files == {}
+    code, line, _ = whole.put_back()
+    assert code == 0 and new.files.keys() == INSTANCES_FILES
+    assert whole.server.issued_said.count("a new credential for") == 2

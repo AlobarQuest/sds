@@ -58,6 +58,10 @@ added, as [the approved releases](releases.md) says, before step 1 below: a serv
 
 4. **Change the settings file:** `landlord`, `instance`, and `change_manager` in `[images]`, each with its new
    digest, and each new setting. Leave `record`, the database's own image, as it is: this page doesn't move it.
+   **Drop `landlord_credential` from `[secrets]` if the file has it.** This release's kit and put-back pass refuse a
+   file with that line, as `secrets.landlord_credential: nothing declares it`, and make the credential instead. Keep
+   the Bitwarden secret it names until you won't take [the way back](#the-way-back), since the last release's kit
+   reads it by `<settings file>.last`. Then delete it.
 
 ## 1. The landlord
 

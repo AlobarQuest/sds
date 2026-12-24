@@ -2,7 +2,10 @@
 there (HQ decision D-182). It uses the kit's own placing functions, for the client and the landlord
 the settings file names, and does far less than a run of the kit:
 
-- It never creates, deploys, resizes, or issues anything, and it asks Coolify nothing.
+- It never creates, deploys, or resizes anything, and it asks Coolify nothing.
+- It issues one thing: an instance with no landlord credential gets a new one, which the landlord
+  makes (`kit_credential`, HQ decision D-183). One that's there is left, and said when the landlord
+  doesn't know it.
 - A container that's missing, stopped, not exactly one, of another image, or another client's is
   left alone, with everything meant for it, and reported.
 - What's checked is what's given: each container is used by Docker's ID for it, so one that takes
@@ -21,18 +24,18 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from typing import Final
 
+from kit_credential import InstancesCredential
 from kit_derived import (
     CLIENTS_FILE,
     change_managers_settings,
     instances_settings,
 )
-from kit_instance import landlord_knows, place_settings, restart_mark, stop_switch
+from kit_instance import place_settings, restart_mark, stop_switch
 from kit_landlord import check_nobody_elses, check_the_landlord, place
 from kit_networks import check_not_anothers, join, standing_landlord, write_if_other
 from kit_record import SETTINGS_FILE
 from kit_run import Kit, StopRun, check_runs_as_given, couldnt_check, failed
 from kit_secrets import (
-    INSTANCES_CREDENTIAL,
     INSTANCES_HEARTBEAT,
     INSTANCES_TOKEN,
     PlacedSecret,
@@ -57,12 +60,15 @@ SPOKEN: Final = {INSTANCE: "the instance's", CHANGE_MANAGER: "Change Manager's"}
 
 @dataclass
 class Pass:
-    """What one pass put back and restarted, by name, and what it couldn't, with why. It asks
-    Bitwarden for nothing more past `ask_until`."""
+    """What one pass put back and restarted, by name, and what it couldn't, with why. `made` is what
+    the landlord made new, for this pass or for one that was cut off before placing it, and
+    `removed` each copy it removed. It asks Bitwarden for nothing more past `ask_until`."""
 
     ask_until: float
     put_back: list[str] = field(default_factory=list)
     restarted: list[str] = field(default_factory=list)
+    made: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
     problems: list[Result] = field(default_factory=list)
 
     def attempt[T](self, name: str, step: Callable[[], T]) -> T | None:
@@ -79,9 +85,10 @@ class Pass:
             self.problems.append(Result(name, Answer.COULDNT_CHECK, type(error).__name__))
         return None
 
-    def put(self, name: str, step: Callable[[], bool]) -> bool:
-        """Runs a step that puts `name` back if it's missing; whether it did."""
-        done = self.attempt(name, step) is True
+    def put(self, name: str, step: Callable[[], bool]) -> bool | None:
+        """Runs a step that puts `name` back if it's missing; whether it did, or None when it
+        couldn't."""
+        done = self.attempt(name, step)
         if done:
             self.put_back.append(name)
         return done
@@ -90,7 +97,7 @@ class Pass:
     def said(self) -> str:
         if self.problems:
             return Answer.COULDNT_CHECK.value
-        return PUT_BACK if self.put_back or self.restarted else NOTHING_NEEDED
+        return PUT_BACK if self.put_back or self.restarted or self.removed else NOTHING_NEEDED
 
     @property
     def answer(self) -> Answer:
@@ -123,6 +130,8 @@ def put_back(kit: Kit) -> Pass:
             _put_secret(kit, done, landlord.id, f"the landlord's {each.file}", each)
     if instance is not None:
         _put_instances_secrets(kit, done, instance.id)
+        # Last, so that a landlord slow to make it takes none of the time Bitwarden is given.
+        _put_credential(kit, done, landlord, instance)
     # The landlord reads nothing the pass places at its start, so it's never due a restart.
     for part, found in ((INSTANCE, instance), (CHANGE_MANAGER, manager), (LANDLORD, landlord)):
         if found is not None:
@@ -216,15 +225,44 @@ def _restart_due(kit: Kit, part: str) -> Iterator[None]:
         raise
 
 
-def _put_secret(
-    kit: Kit,
-    done: Pass,
-    container: str,
-    name: str,
-    secret: PlacedSecret,
-    check: Callable[[str], None] = lambda text: None,
-) -> None:
-    """Puts one secret's file back if it's missing, unless `check` refuses its text."""
+def _put_credential(kit: Kit, done: Pass, landlord: Details | None, instance: Details) -> None:
+    """The instance's landlord credential, when it holds none: a first copy left by a pass that
+    stopped, or else a new one. Then no first copy stays, and one that can't be removed is said, and
+    tried again by the next pass."""
+    name = f"{SPOKEN[INSTANCE]} {LANDLORD_CREDENTIAL_FILE.name}"
+    if landlord is None:
+        reason = "the landlord, which makes it and knows whether it's the one, isn't known"
+        done.problems.append(Result(name, Answer.COULDNT_CHECK, reason))
+        return
+    credential = InstancesCredential(kit, landlord.id, instance.id)
+
+    def step() -> bool:
+        known = credential.is_the_one()
+        if known is False:
+            raise failed("it isn't the one the landlord knows; it's left as it is: run the kit")
+        if known:
+            return False
+        left = credential.left()
+        if left is None:
+            made = credential.make()
+            # Named even when it can't be placed: the old one has ended.
+            done.made.append(name)
+            credential.place(made)
+        else:
+            credential.place(left)
+            # Named here too: the pass that made it may have been cut off before its line.
+            done.made.append(name)
+        return True
+
+    if done.put(name, step) is None:
+        return
+    copy = "the landlord credential's first copy"
+    if done.attempt(copy, lambda: credential.remove(kit.names.first_copy)):
+        done.removed.append(copy)
+
+
+def _put_secret(kit: Kit, done: Pass, container: str, name: str, secret: PlacedSecret) -> None:
+    """Puts one secret's file back if it's missing."""
 
     def step() -> bool:
         if kit.server.kind(container, f"{PLACED}/{secret.file}") is not None:
@@ -232,7 +270,6 @@ def _put_secret(
         if kit.now() >= done.ask_until:
             raise couldnt_check("Bitwarden took too long; the next pass tries again")
         text = secret.text(kit.read_secrets(kit.settings, secret.names))
-        check(text)
         due = _restart_due(kit, INSTANCE) if secret is INSTANCES_TOKEN else nullcontext()
         with due:
             return place(kit, container, secret.file, text)
@@ -246,32 +283,6 @@ def _put_instances_secrets(kit: Kit, done: Pass, container: str) -> None:
     if is_given(kit.settings, INSTANCES_HEARTBEAT):
         name = f"{whose} {INSTANCES_HEARTBEAT.file}"
         _put_secret(kit, done, container, name, INSTANCES_HEARTBEAT)
-    name = f"{whose} {INSTANCES_CREDENTIAL.file}"
-    held = done.attempt(name, lambda: _credential_there(kit, container))
-    if held is False:
-        _put_secret(
-            kit, done, container, name, INSTANCES_CREDENTIAL, lambda text: _check_known(kit, text)
-        )
-
-
-def _credential_there(kit: Kit, container: str) -> bool:
-    """Whether the instance holds a landlord credential, which has to be the one the landlord knows.
-    With none, the settings have to say where Bitwarden holds it: a pass never makes one."""
-    if not kit.landlord:
-        raise couldnt_check("the landlord, which knows whether it's the one, isn't known")
-    held = kit.server.read_file(container, str(LANDLORD_CREDENTIAL_FILE))
-    if held is not None and not landlord_knows(kit, held):
-        raise failed("it isn't the one the landlord knows; it's left as it is: run the kit")
-    if held is None and not is_given(kit.settings, INSTANCES_CREDENTIAL):
-        raise couldnt_check("the settings give no Bitwarden ID for it: run the kit")
-    return held is not None
-
-
-def _check_known(kit: Kit, credential: str) -> None:
-    if not landlord_knows(kit, credential.encode()):
-        raise failed(
-            "Bitwarden's isn't the one the landlord knows, so it isn't placed: run the kit"
-        )
 
 
 def _restart_or_say(kit: Kit, done: Pass, part: str, found: Details) -> None:

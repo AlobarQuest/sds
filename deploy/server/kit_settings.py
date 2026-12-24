@@ -155,15 +155,13 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
     },
 }
 # Each table's settings that may be left out. The secrets are the
-# heartbeats' ping addresses, the landlord's two and the instance's, and the instance's landlord
-# credential, which the landlord made.
+# heartbeats' ping addresses, the landlord's two and the instance's.
 OPTIONAL_READERS: Final[Mapping[str, Mapping[str, Read]]] = {
     "server": {"put_back_every": _put_back_every},
     "secrets": {
         "landlord_heartbeat_address": _ID,
         "landlord_release_heartbeat_address": _ID,
         "instance_heartbeat_address": _ID,
-        "landlord_credential": _ID,
     },
 }
 # Where a person reads what the kit can't learn by itself, for a setting that's bad or missing.

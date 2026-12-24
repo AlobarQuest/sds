@@ -99,9 +99,15 @@ class Names:
         return f"{self.client}-change-manager"
 
     @property
-    def new_credential(self) -> str:
-        """Where the landlord makes the instance's credential, in its own container. The kit removes
-        whatever is there."""
+    def first_copy(self) -> str:
+        """Where the kit and the put-back pass have the landlord make the instance's credential, in
+        its own container. No client's name holds a dot, so it's no other client's file."""
+        return f"{STATE}/{self.client}.first-credential"
+
+    @property
+    def persons_credential(self) -> str:
+        """Where a person has the landlord make one, as `docs/operations/exposed-secret.md` says.
+        The kit removes it, and the pass never touches it."""
         return f"{STATE}/{self.client}-credential"
 
 
@@ -280,7 +286,9 @@ def _backups_problems(settings: KitSettings) -> list[str]:
     state looks for it, and never over a file of the landlord's own."""
     given = settings.landlord.get(BUCKETS_SETTING)
     path = Path(given if isinstance(given, str) else "/")
-    kept = (CLIENTS_FILE, HASHES_FILE, LAUNCHES_FOLDER, Names(settings.name).new_credential)
+    names = Names(settings.name)
+    copies = (names.first_copy, names.persons_credential)
+    kept = (CLIENTS_FILE, HASHES_FILE, LAUNCHES_FOLDER, *copies)
     theirs = {Path(each) for each in kept}
     if not settings.backups or (path.parent == Path(STATE) and path not in theirs):
         return []

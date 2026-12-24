@@ -14,8 +14,10 @@ A pause holds through a restart of the server, until it's resumed. It's back onl
 was going has ended.
 
 A pass prints one JSON line for its client: `said` is `put back`, `nothing needed`, or `couldn't
-check`, with what it put back and restarted, by name, and the reason for each thing it couldn't. No
-line holds a secret. It exits 0 for passed, 1 for failed, and 3 for couldn't check."""
+check`, with what it put back and restarted, by name, and the reason for each thing it couldn't.
+`made` names what the landlord made new, for this pass or for one cut off before it placed it, and
+`removed` each copy it removed. No line holds a secret or its hash. It exits 0 for passed, 1 for
+failed, and 3 for couldn't check."""
 
 import argparse
 import os
@@ -109,6 +111,8 @@ def _one_pass(path: Path, kit_for: Callable[[KitSettings], Kit], root: Path, lim
         said=done.said,
         put_back=done.put_back,
         restarted=done.restarted,
+        made=done.made,
+        removed=done.removed,
     )
 
 

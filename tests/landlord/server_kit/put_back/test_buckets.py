@@ -117,4 +117,4 @@ def test_each_optional_setting_the_example_shows_is_read_once_its_uncommented(ch
     declared = {name for each in OPTIONAL_READERS.values() for name in each}
     assert declared <= {line[2:].split(" = ")[0] for line in shown}
     assert settings.backups.keys() == {"client", "landlord"}
-    assert settings.put_back_every == 60 and "landlord_credential" in settings.secrets
+    assert settings.put_back_every == 60 and "instance_heartbeat_address" in settings.secrets
