@@ -20,12 +20,14 @@ class NpmReport:
 
 @dataclass(frozen=True)
 class KnownVulnerability:
-    """A known vulnerability SDS starts no work for, which the Warden is told of. `seriousness` is
-    its advisories', in npm's words, or unknown."""
+    """A known vulnerability SDS doesn't fix, which the Warden is told of. `seriousness` is its
+    advisories', in npm's words, or unknown. `no_fix_published` says that the member names the
+    dependency itself, and npm holds no fixed version of it; otherwise SDS starts no work for it."""
 
     member: MemberName
     dependency: LockedDependency
     seriousness: str
+    no_fix_published: bool = False
 
 
 def cant_update(member: MemberName, name: str, what: str, why: npm.Refusal) -> NpmReport:

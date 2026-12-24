@@ -445,13 +445,14 @@ nested copies and aliases included. What comes of one with a known vulnerability
 | The dependency | What SDS does |
 |---|---|
 | The member's npm manifest names it, and a fixed version is published | Starts the patch's work (house rule 7) |
-| The manifest names it, and no fix is published | Starts the work, which stops at Propose. The stop is an alert |
+| The manifest names it, and no fix is published | Starts the work, which stops at Propose. The stop is an alert, and the Warden gets the alert below too |
 | The manifest names it, and SDS can't move it to the fix, or couldn't read the fix | Starts no work. The Warden gets the alert below, and one that says why |
 | Any other: another dependency installs it | Starts no work, and doesn't promise a patch. The Warden gets the alert below |
 
 The alert is the warning `A member's dependency has a known vulnerability`. There's one for each member,
 dependency, and version, and it says how serious npm calls it: `info`, `low`, `moderate`, `high`, or
-`critical`, or `unknown` when npm doesn't say. While the vulnerability is still there it's sent again at the
+`critical`, or `unknown` when npm doesn't say. It also says why SDS doesn't fix it: no fixed version is
+published, or SDS starts no work for it. While the vulnerability is still there it's sent again at the
 first read after `alert_again_after`. Once a read that npm answered in full no longer finds it, it isn't sent
 again. SDS doesn't resolve the alert, so the Warden closes it.
 

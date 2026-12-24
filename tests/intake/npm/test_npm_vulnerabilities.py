@@ -20,6 +20,7 @@ from tests.intake.npm.conftest import EVERY, NAMED, NOW
 KNOWN = Vulnerability.of(("1096302",), "<1.3.1", "high")
 LEFT_PAD = LockedDependency("left-pad", "1.3.0")
 TOLD = KnownVulnerability(NAMED, LEFT_PAD, "high")
+TOLD_WITH_NO_FIX = KnownVulnerability(NAMED, LEFT_PAD, "high", no_fix_published=True)
 
 
 @pytest.fixture
@@ -54,11 +55,12 @@ def test_a_known_vulnerability_starts_a_security_patch(reporter, fixable, works,
     }
 
 
-def test_with_no_published_fix_it_still_starts_work_whose_fix_is_none(
+def test_with_no_published_fix_it_starts_work_whose_fix_is_none_and_is_told(
     reporter, registry, works, member_record
 ):
     registry.vulnerabilities["left-pad"] = Vulnerability.of(("7",), "*", "high")
-    [answer] = reporter.report(NOW)
+    [answer, told] = reporter.report(NOW)
+    assert told == TOLD_WITH_NO_FIX
     assert works.entries(answer.answer.work)[0].kind == SECURITY_PATCH.name
     [_, fact] = member_record.entries(NAMED)
     assert dict(fact.values)["fixed"] == NO_NEW_VERSION
@@ -83,7 +85,8 @@ def test_a_vulnerability_with_no_fix_is_reported_though_make_cant_update_it(
 ):
     registry.vulnerabilities["left-pad"] = Vulnerability.of(("7",), "*", "high")
     dependencies.refused["left-pad"] = npm.Refusal.NOT_A_KEPT_FORM
-    [answer] = reporter.report(NOW)
+    [answer, told] = reporter.report(NOW)
+    assert told == TOLD_WITH_NO_FIX
     assert works.entries(answer.answer.work)[0].kind == SECURITY_PATCH.name
 
 

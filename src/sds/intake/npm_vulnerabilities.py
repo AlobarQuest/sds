@@ -2,15 +2,16 @@
 
 The npm reporter (`sds.intake.npm_updates`) makes one at each read of a member. The npm registry
 module is asked about every installed name and version, in batches, and each vulnerable one comes to
-one of two ends:
+one of two ends, or to both when no fix is published:
 
 - **Work.** A direct dependency is reported through the "something happened" door as a fact of the
   kind `NPM_KNOWN_VULNERABILITY`, naming the advisories, the range they make vulnerable, and the
   fix, or `NO_NEW_VERSION` when none is published; its rule says the kind of change. With no fix,
-  that work stops at Propose, and its stop is told to the Warden.
-- **The Warden is told.** Any other is a `KnownVulnerability`, which the runner raises as an alert:
-  a dependency the member doesn't name itself, and a direct one no work was started for, such as
-  one Make can't move to its fix.
+  that work stops at Propose, and its stop is told to the Warden, without the seriousness.
+- **The Warden is told.** Each one SDS doesn't fix is a `KnownVulnerability`, which the runner
+  raises as an alert with its seriousness: a dependency the member doesn't name itself, a direct
+  one with no published fix, and a direct one no work was started for, such as one Make can't move
+  to its fix.
 
 What couldn't be checked is said, never taken as fine. A linked dependency is skipped by name, and
 so is an entry whose version isn't one the registry can be asked about. For a dependency the member
@@ -21,7 +22,7 @@ vulnerability it didn't find known to be gone.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final, Protocol
 
@@ -116,41 +117,51 @@ class VulnerabilityLook:
         dependencies: MembersDependencies,
         is_direct: bool,
     ) -> list[NpmReport | KnownVulnerability]:
-        """The reports of what the registry says of one dependency. A vulnerable one no work was
-        started for is told as known."""
+        """The reports of what the registry says of one dependency."""
         if found.answer is Vulnerable.COULDNT_CHECK:
             return [self._couldnt(dependency.name, found.reason)]
         if found.answer is not Vulnerable.VULNERABLE:
             return []
-        told = KnownVulnerability(self.member, dependency, found.seriousness)
-        patch = self._patch(dependency, found, dependencies) if is_direct else None
-        if patch is None:
-            return [told]
-        return [patch] if patch.answer.taken is Taken.STORED else [patch, told]
+        if is_direct:
+            return self._direct(dependency, found, dependencies)
+        return [KnownVulnerability(self.member, dependency, found.seriousness)]
 
     def _couldnt(self, name: str | None, reason: str) -> NpmReport:
         return NpmReport(self.member, name, couldnt_check(reason))
 
-    def _patch(
+    def _direct(
         self, dependency: LockedDependency, found: Vulnerability, dependencies: MembersDependencies
-    ) -> NpmReport | None:
-        """What reporting a direct dependency's vulnerability came to, or None under the stop."""
+    ) -> list[NpmReport | KnownVulnerability]:
+        """The reports of a direct dependency's vulnerability. It's told as known too, unless its
+        fix is published and the fix's work started."""
         name, installed = dependency
+        told = KnownVulnerability(self.member, dependency, found.seriousness)
         if not self.may_act():
-            return None
+            return [told]
         try:
             fixed = self.registry.fix(name, installed, found.vulnerable)
         except CouldntCheckError as error:
             # Not swallowed: couldn't check, with the error's fixed words.
-            return self._couldnt(name, str(error))
+            return [self._couldnt(name, str(error)), told]
         refusal = dependencies.refused.get(name)
         if fixed is not None and refusal is not None:
-            return cant_update(self.member, name, "a known vulnerability's fix", refusal)
+            return [cant_update(self.member, name, "a known vulnerability's fix", refusal), told]
+        if fixed is None:
+            told = replace(told, no_fix_published=True)
         if not self.may_act():
-            return None
+            return [told]
+        answer = self.door(self._fact(dependency, found, fixed))
+        report = NpmReport(self.member, name, answer)
+        started = fixed is not None and answer.taken is Taken.STORED
+        return [report] if started else [report, told]
+
+    def _fact(
+        self, dependency: LockedDependency, found: Vulnerability, fixed: str | None
+    ) -> ReportedFact:
+        name, installed = dependency
         advisories = IDS_SPLIT.join(found.advisories)
         fix = "no fix published" if fixed is None else f"fixed in {fixed}"
-        fact = ReportedFact(
+        return ReportedFact(
             member=self.member,
             fact=f"npm {name} {installed} advisories {advisories}, {fix}",
             happened=(
@@ -168,7 +179,6 @@ class VulnerabilityLook:
                 ("fixed", fixed or NO_NEW_VERSION),
             ),
         )
-        return NpmReport(self.member, name, self.door(fact))
 
 
 def _couldnt_check(report: NpmReport | KnownVulnerability) -> bool:

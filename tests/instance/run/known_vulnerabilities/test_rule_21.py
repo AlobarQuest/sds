@@ -1,4 +1,4 @@
-"""Rule 21, for a known vulnerability SDS starts no work for: it's told again only after the alert
+"""Rule 21, for a known vulnerability SDS doesn't fix: it's told again only after the alert
 book's set time, a look that couldn't check clears nothing, and one that's gone is told as new when
 it's back."""
 
@@ -40,6 +40,20 @@ def test_rule_21_a_second_look_tells_nothing_before_the_time_and_the_same_alert_
     loop.run()
     first, again = titled(hub, TITLE)
     assert first == again
+
+
+def test_rule_21_a_direct_one_with_no_fix_is_told_once_before_the_time_and_starts_one_work(
+    looks, passes, clock, hub, npm, record
+):
+    looks.sender.every = timedelta(seconds=3 * EVERY)
+    npm.found = {"left-pad": vulnerable("critical")}
+    npm.published = {"left-pad": ["1.3.0"]}
+    runs = passes(looks)
+    runs.run()
+    clock.later(EVERY)
+    runs.run()
+    assert len(titled(hub, TITLE)) == 1
+    assert len(record.works()) == 1
 
 
 def test_rule_21_one_that_a_whole_look_no_longer_finds_is_told_at_once_when_its_back(

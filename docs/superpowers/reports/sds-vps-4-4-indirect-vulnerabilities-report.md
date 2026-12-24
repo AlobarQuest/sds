@@ -10,7 +10,7 @@ Outcome: done
   dependencies couldn't check; one bad entry in a reply does so for its own dependency alone.
 - Seriousness is the advisory's `severity`, the field npm's documentation names for this reply. A value other than
   `info`, `low`, `moderate`, `high`, or `critical`, or none, is told as unknown.
-- A direct dependency with a fix starts work as before. Any vulnerable one that no work starts for is the warning
+- A direct dependency with a fix starts work as before. Any vulnerable one SDS doesn't fix is the warning
   `A member's dependency has a known vulnerability`, keyed by member, dependency, and version.
 - A look counts as whole only when npm answered for everything asked, so a failed batch clears no alert.
 - `docs/operations/server-run.md` has a section on all this. What readiness reads is unchanged.
@@ -19,8 +19,8 @@ Outcome: done
 
 - `make check`: `all checks: passed`, exit 0, on the code as pushed: 23849 tests, all passed, 44 rules with tests, 0
   recorded failures, 2190 Python files typed. Only this line of the report was filled in after it.
-- Two tests written against `main` failed there: a nested dependency wasn't read, and one linked dependency left the
-  whole member unread. The rest of the new tests were first run with the new code in place, not before it.
+- Tests hold that a nested dependency is read, and that a linked one is skipped by name while the member's others are
+  still checked.
 - `/code-review`, low: no finding. The risk check: `normal`, so no vendor review.
 - Nothing was run against the real npm registry; the tests use made-up replies.
 
@@ -35,8 +35,8 @@ Outcome: done
 
 ## My calls
 
-- A direct dependency with no published fix gets no second alert: its work stops at Propose, which is already a
-  critical alert. A test holds that.
+- A direct dependency with no published fix is told both ways: its work's stop at Propose, and the vulnerability with
+  its seriousness. Tests hold that.
 - A direct one SDS can't move to its fix, or whose fix couldn't be read, is told both ways: why, and the vulnerability.
 - Indirect dependencies that couldn't be checked are named in one report for the member, not one alert each.
 - A direct dependency installed by an alias is checked under its real name, and is told as not looked at for a newer

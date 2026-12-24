@@ -1,4 +1,4 @@
-"""A known vulnerability SDS starts no work for is told to the Warden: one warning for each member,
+"""A known vulnerability SDS doesn't fix is told to the Warden: one warning for each member,
 dependency, and version."""
 
 from sds.instance.alert_keys import not_stored_key, report_key, vulnerability_key
@@ -23,7 +23,7 @@ def test_a_nested_one_is_a_warning_that_names_the_member_dependency_version_and_
     assert {alert["severity"] for alert in alerts} == {"warning"}
     assert len({alert["key"] for alert in alerts}) == 2
     for alert, version in zip(alerts, ("0.1.0", "0.2.0"), strict=True):
-        for told in (MEMBER.name, f"deep {version}", "high"):
+        for told in (MEMBER.name, f"deep {version}", "high", "SDS starts no work for it"):
             assert told in alert["message"]
     assert record.kept == []
 
@@ -50,15 +50,19 @@ def test_a_direct_one_with_a_fix_starts_its_work_once_and_isnt_told(
     assert titled(hub, TITLE) == []
 
 
-def test_a_direct_one_with_no_fix_reaches_the_warden_as_its_works_stop(
+def test_a_direct_one_with_no_fix_is_told_as_its_works_stop_and_with_its_seriousness(
     looks, passes, hub, npm, record
 ):
-    npm.found = {"left-pad": vulnerable()}
+    npm.found = {"left-pad": vulnerable("critical")}
     npm.published = {"left-pad": ["1.3.0"]}
     passes(looks).run(3)
     [work] = record.works()
-    told = [alert for alert in hub.sent if work in alert["title"] + alert["message"]]
-    assert [alert["severity"] for alert in told] == ["critical"]
+    stops = [alert for alert in hub.sent if work in alert["title"] + alert["message"]]
+    assert [alert["severity"] for alert in stops] == ["critical"]
+    [alert] = titled(hub, TITLE)
+    for told in (MEMBER.name, "left-pad 1.3.0", "critical", "No fixed version is published"):
+        assert told in alert["message"]
+    assert "starts no work" not in alert["message"]
 
 
 def test_a_key_can_never_be_a_reports():

@@ -29,9 +29,9 @@ as `npm_settings.NPM_READ_EVERY` says, by what the member's record holds. It rep
 release of a direct dependency through the "something happened" door, as the kind of fact
 `NPM_NEWER_VERSION`, and each known vulnerability the registry's advisory data names in one, as the
 kind of fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch. It gives Intake's
-answer for each, a known vulnerability no work was started for, such as one in a dependency the
-member doesn't name itself (`npm_vulnerabilities`), or couldn't check for a read that failed. The
-proposal texts for the work it starts are `npm_texts.NPM_TEXTS`.
+answer for each, a known vulnerability SDS doesn't fix, such as one in a dependency the member
+doesn't name itself or one with no published fix (`npm_vulnerabilities`), or couldn't check for a
+read that failed. The proposal texts for the work it starts are `npm_texts.NPM_TEXTS`.
 
 Through the "something happened" door, a secret SDS makes for itself that's due to be rotated
 (`rotation`): a fact, from a module, that the secret is exposed (house rule 1) or past its rotation

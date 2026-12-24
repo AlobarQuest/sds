@@ -164,6 +164,6 @@ def report_key(instance: str, member: MemberName | None, dependency: str | None)
 
 def vulnerability_key(instance: str, member: MemberName, dependency: str, version: str) -> str:
     """One key for each member, and each dependency and version it installs with a known
-    vulnerability SDS starts no work for."""
+    vulnerability SDS doesn't fix."""
     about = json.dumps([member.client, member.name, dependency, version])
     return f"sds:{key_part(instance)}:vulnerable:{key_part(about)}"

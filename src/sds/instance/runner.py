@@ -34,7 +34,7 @@ one that couldn't be, such as a step under the stop, closes nothing. A condition
 after a restart, but for one: a version that expired at Decide, since the next step ends its work.
 So that step waits until alert-hub has the alert, and a runner that finds an expired version whose
 work hasn't ended raises it first. A report that couldn't check, or that Intake refused, is an
-alert, and so are a known vulnerability in a member's dependency that SDS starts no work for (house
+alert, and so are a known vulnerability in a member's dependency that SDS doesn't fix (house
 rule 7), an app that's down, one whose restarts are past their limit (house rule 4), and a
 member whose last good backup is older than a night (house rule 5). An app's alert is resolved once
 the app is back. Each telling of an exposed credential SDS can't rotate is an alert when the Warden
@@ -444,13 +444,17 @@ class Runner:
         )
 
     def _vulnerability_reported(self, report: KnownVulnerability) -> str:
-        """A known vulnerability SDS starts no work for is an alert, keyed by the member, the
-        dependency, and its version."""
+        """A known vulnerability SDS doesn't fix is an alert, keyed by the member, the dependency,
+        and its version. It says why it isn't fixed."""
         name, version = report.dependency
+        why = (
+            "No fixed version is published."
+            if report.no_fix_published
+            else "SDS starts no work for it."
+        )
         message = (
             f"npm's advisory data names a known vulnerability in {name} {version}, which"
-            f" {report.member.name} installs. Its seriousness: {report.seriousness}. SDS starts no"
-            " work for it."
+            f" {report.member.name} installs. Its seriousness: {report.seriousness}. {why}"
         )
         key = vulnerability_key(self._wired.instance, report.member, name, version)
         return self._alert(key, RunnerAlert.KNOWN_VULNERABILITY, message)

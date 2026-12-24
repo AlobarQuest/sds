@@ -15,7 +15,7 @@ from sds.instance.alarm import Condition, condition_of
 from sds.intake.answers import Taken
 from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
-from sds.intake.npm_reports import NpmReport
+from sds.intake.npm_reports import KnownVulnerability, NpmReport
 from sds.intake.npm_texts import NPM_TEXTS
 from sds.intake.npm_updates import NpmReporter
 from sds.intake.stage import IntakeStage
@@ -117,7 +117,7 @@ class Limits:
 
 class HouseRule7Flow(Flow):
     """The conveyor with the real Intake, Propose, and Decide stages, and the work the npm reporter
-    started from the made-up registry's known vulnerability."""
+    started from the made-up registry's known vulnerability. `told` is what else it reported."""
 
     def __init__(self, known, limits=(), registry=None, held=None):
         super().__init__()
@@ -133,7 +133,7 @@ class HouseRule7Flow(Flow):
             stop=Clear(),
             every=timedelta(hours=6),
         )
-        [report] = reporter.report(NOW)
+        report, *self.told = reporter.report(NOW)
         assert isinstance(report, NpmReport)
         assert report.answer.taken is Taken.STORED
         self.work = report.answer.work
@@ -178,6 +178,7 @@ def known_with(directives=()):
 
 def test_house_rule_7_a_known_vulnerability_proposes_its_patch_by_the_module():
     flow = HouseRule7Flow(known_with())
+    assert flow.told == []
     assert flow.line_at(Stage.PROPOSE).outcome is Outcome.DONE
     [proposed] = flow.of(Proposed)
     assert proposed.by.kind is ActorKind.MODULE
@@ -226,6 +227,9 @@ def test_house_rule_7_with_no_fix_published_propose_writes_nothing_and_its_stop_
             return None
 
     flow = HouseRule7Flow(known_with(), registry=NoFix())
+    [told] = flow.told
+    assert type(told) is KnownVulnerability
+    assert told.no_fix_published
     steps = [flow.step() for _ in range(4)]
     assert flow.of(Proposed) == []
     [stopped] = flow.of(Stopped)
