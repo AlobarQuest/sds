@@ -10,7 +10,14 @@ from kit_networks import BOOT_SERVICE, SCRIPT, SCRIPTS_FOLDER, SERVICES_FOLDER, 
 from tests.landlord.dev_kit.conftest import KIT
 from tests.landlord.dev_kit.test_verify import verify
 
-RANGES = ("10.240.0.0/16", "10.240.0.0/17", "10.0.0.0/8")
+RANGES = ("10.240.0.0/16", "10.240.0.0/17", "10.240.250.0/24", "169.254.0.0/16", "10.0.0.0/8")
+# An iptables where every rule is in place but one whose words hold `$MISSING`.
+IPTABLES = """#!/bin/bash
+case " $* " in
+  *" -C "*"$MISSING"*) exit 1 ;;
+  *" -I "* | *" -D "*) exit 9 ;;
+esac
+"""
 
 
 @pytest.fixture
@@ -82,3 +89,30 @@ def test_a_command_that_cant_be_run_is_couldnt_check(installed, capsys):
         raise subprocess.TimeoutExpired(command, 60)
 
     assert verify.main(["--firewall"], root=installed, run=run) == 3
+
+
+@pytest.mark.parametrize(
+    ("missing", "answer", "code"),
+    [
+        ("no rule has this", "passed", 0),
+        ("-s 10.240.0.0/16 -d 169.254.0.0/16 ", "failed", 1),
+        ("-s 10.240.250.0/24 -d 10.0.0.0/8 -m iprange ! --dst-range ", "failed", 1),
+        ("-s 10.240.0.0/17 -d 10.0.0.0/8 ", "failed", 1),
+    ],
+)
+def test_the_installed_script_itself_finds_a_missing_rule(
+    installed, capsys, monkeypatch, missing, answer, code
+):
+    folder = installed / "bin"
+    folder.mkdir()
+    (folder / "iptables").write_text(IPTABLES)
+    (folder / "iptables").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    monkeypatch.setenv("MISSING", missing)
+
+    def run(command):
+        return 0 if command[0] == "systemctl" else verify.exit_code(command)
+
+    assert verify.main(["--firewall"], root=installed, run=run) == code
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert {each.get("firewall"): each["answer"] for each in lines}["the rules"] == answer

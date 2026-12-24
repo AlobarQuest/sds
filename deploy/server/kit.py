@@ -14,9 +14,10 @@ it stopped, and a run with nothing left to do changes nothing.
     .venv/bin/python deploy/server/kit.py --check <settings file>
 
 changes nothing. It says how a run names the record on the landlord's list, and checks the reserved
-range, who is on the client's networks, whether the list names the record, whether the record can be
-backed up, whether the landlord's own state is, and the put-back pass (`put_back.py`): its timer, a
-pause, and the last pass that finished.
+range, whether the firewall lets a client's containers ask their DNS servers, who is on the client's
+networks, whether the list names the record, whether the record can be backed up, whether the
+landlord's own state is, and the put-back pass (`put_back.py`): its timer, a pause, and the last
+pass that finished.
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
@@ -36,6 +37,7 @@ from typing import Final
 
 from kit_coolify import KitsCoolify
 from kit_derived import DOCKER_SOCKET, read_settings, records_entry
+from kit_dns import check_the_dns, dns_check
 from kit_instance import change_manager, instance, instances_files, wardens_stop
 from kit_landlord import (
     STATES_BACKUP,
@@ -99,6 +101,8 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("probe's private address", check_the_private_address),
     ("landlord's one client", nobody_elses),
     ("standing networks", check_the_standing_networks),
+    # Before the firewall, whose rules would cut a container off from a private DNS server.
+    ("clients' DNS", check_the_dns),
     ("secrets", read_the_secrets),
     ("images", images),
     ("firewall", firewall),
@@ -183,7 +187,7 @@ def check(kit: Kit) -> int:
     change nothing. The uuid is Coolify's to give, so only a run knows it."""
     entry = records_entry(kit.settings, "the uuid Coolify gives its database")
     say(plan=THE_LIST, record=entry)
-    results = [range_check(kit.server, kit.settings.server["reserved_range"])]
+    results = [range_check(kit.server, kit.settings.server["reserved_range"]), dns_check(kit)]
     try:
         found = standing_landlord(kit.server, kit.settings)
     except (StopRun, VendorFailed) as error:

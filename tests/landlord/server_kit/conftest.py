@@ -131,6 +131,7 @@ class FakeServer(Server):
         self.not_pulled: set[str] = set()
         self.images: set[str] = set()
         self.routes = "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
+        self.dockers_version = "29.1.3\n"
         # Each of systemd's services and timers that's on, and that runs.
         self.enabled: set[str] = set()
         self.active: set[str] = set()
@@ -364,6 +365,8 @@ class FakeServer(Server):
         match command:
             case ["ip", *_]:
                 return Ran(1 if "ip" in self.failing else 0, self.routes)
+            case ["docker", "version", *_]:
+                return Ran(1 if "version" in self.failing else 0, self.dockers_version)
             case ["docker", "image", "inspect", image]:
                 return Ran(0 if image in self.images else 1, "")
             case ["docker", "pull", "--quiet", image]:

@@ -182,7 +182,8 @@ changes nothing. Check:
   below, is the image on the `AS python` line of `images/base/Dockerfile`, tag and digest. Run it for
   port 22 and for 443:
   `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps <probe image> python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); sys.exit(0 if s.connect_ex(('<server address>', 22)) else 1)\"; echo exit $?")`
-  gives `exit 0` (refused). `exit 1` means the server answered: stop, the rule isn't working;
+  gives `exit 0` (refused). `exit 1` means the server answered: stop, the rule isn't working.
+  [Testing from a client's network](server-run.md#the-firewall) gives the other addresses to try;
 - the landlord has a way out, by its service's own network:
   `vps_exec(instance="dev", command="sudo docker exec <landlord container> /app/.venv/bin/python -c \"import urllib.request as u; print(u.urlopen('https://api.github.com/zen', timeout=10).status)\"")`
   prints `200`;
