@@ -17,7 +17,11 @@ Outcome: done
 
 ## Checks
 
-CHECKS
+- `make check`: `all checks: passed`, exit 0, on the code as pushed: 23747 tests, 44 rules with tests, 0 recorded
+  failures, 2179 Python files typed. Only this section of the report was filled in after it.
+- The new tests, in `tests/instance/run/exposure_tellings/`, were run before the code: each that rests on the new
+  keys failed, and all pass with it.
+- `/code-review`, low: no finding. The risk check: `normal`, so no vendor review.
 
 ## Concerns
 
