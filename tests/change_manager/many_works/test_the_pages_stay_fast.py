@@ -1,6 +1,6 @@
 """Change Manager stays fast as the history grows: over a record of 5,000 finished works, the list
 and a work's page each come within a set time, from a set number of entries. The time has room for a
-slow runner; the entries are the same on every machine."""
+slow runner, and the entries for each release of PostgreSQL's way to the names."""
 
 import time
 
@@ -16,7 +16,8 @@ from tests.record.reading.conftest import a_page, asked_for
 MANY = 5_000
 MOST_SECONDS = 3.0
 # To find the names, PostgreSQL may read this many entries of each work, however many each holds.
-MOST_TO_FIND_A_WORK = 4
+# PostgreSQL 16 reads 5 and 18 reads 3, or 8 before it has measured the table.
+MOST_TO_FIND_A_WORK = 8
 
 
 @pytest.fixture
@@ -41,6 +42,7 @@ def test_the_list_and_a_works_page_stay_fast_over_5000_finished_works(
         assert response.status_code == 200
         return Page(response.text), took, read
 
+    assert each_holds > MOST_TO_FIND_A_WORK * 2
     most = MANY * MOST_TO_FIND_A_WORK + (WORKS_ON_A_PAGE + 1) * each_holds
     pages = {number: got(f"{HOME_PATH}?page={number}") for number in (1, 50, 101)}
     for number, (page, took, read) in pages.items():

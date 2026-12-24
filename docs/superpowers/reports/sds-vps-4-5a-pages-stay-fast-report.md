@@ -21,7 +21,8 @@ They never show a wrong list. It ends when both images are the new release. The 
 
 - `make check`: `all checks: passed`, with 23,992 tests passed and 0 failed.
 - With 5,000 finished works on real PostgreSQL, the list took 0.08 to 0.13 s, and one work's read about 1 ms. The test
-  allows 3 s, limits the entries read, and takes about 2 s with its load.
+  allows 3 s and 8 entries read of each work's 17, and takes well under a minute with its load. The first CI run failed on that
+  limit, then 4: PostgreSQL 16 reads 5 where 18 reads 3. Only the limit changed.
 - `/code-review` found 3 things. Fixed: a stopped work with a later cancel or close stays among those that wait. The
   other two are under concerns: a last page that lists no work, and where a marked credential is listed.
 - The risk check says `high-risk`, so the vendor review ran: Claude and Codex finished, agy is off by configuration. It
