@@ -22,7 +22,9 @@ installation = 1
 [server]
 # A private range that nothing else on the server uses, and a subnet of it for each of the client's
 # networks. The landlord cuts each launch's network from `launch_subnet`, which nothing else is in:
-# a launch reaches public addresses alone, and the rest of the range isn't held to that.
+# a launch reaches public addresses alone. So does a member's app, on `apps_subnet`, but for that
+# subnet itself, where its database and the proxy are. Nothing in the range reaches the server's own
+# addresses or a link-local one, such as the provider's metadata service.
 reserved_range = "10.240.0.0/16"
 launch_subnet = "10.240.0.0/17"
 apps_subnet = "10.240.250.0/24"
@@ -39,6 +41,7 @@ published_port = 443
 private_address = "169.254.169.254"
 private_port = 80
 # The public DNS servers a launch asks: it can't reach a private one, which the server's own may be.
+# A member's app asks through Docker, and the kit stops when the firewall would refuse it that.
 launch_dns = ["1.1.1.1", "1.0.0.1"]
 # The public names this server's own proxy serves that the instance or Change Manager calls, beside
 # the client's: the login service's, alert-hub's, and Healthchecks', when they're here. Each is reached through the

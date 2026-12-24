@@ -507,15 +507,21 @@ Each place, and its answer, is a line in the instance's log, with no value in it
 
 ## The firewall
 
-Two rules, in `PREROUTING` of the `mangle` table, where a port Docker publishes still has the server's
-own address:
+The rules are in `PREROUTING` of the `mangle` table, where a port Docker publishes still has the server's
+own address. Each refuses new connections:
 
-- **No client network reaches the server's own addresses,** on any port, its own or a published one
-  (D-161). The rule matches the reserved range. A container still reaches the proxy at the proxy's
-  address on its own network.
-- **A launch reaches public addresses alone** (D-164). The rule matches `launch_subnet`, and refuses new
-  connections to private, shared, and link-local addresses, the metadata service's among them. A
-  member's app isn't held to this.
+| From | Refused | Setting it matches |
+|---|---|---|
+| Every client network | The server's own addresses, on any port, its own or a published one (D-161) | `reserved_range` |
+| Every client network | Link-local addresses, `169.254.0.0/16`, the hosting provider's metadata service among them | `reserved_range` |
+| A launch | Private and shared addresses (D-164) | `launch_subnet` |
+| A member's app | Private and shared addresses, but its own network's | `apps_subnet` |
+
+So a launch and a member's app reach public addresses alone, and an app also reaches its own network, where
+its database and the proxy are. A container still reaches the proxy at the proxy's address on its own network.
+Each rule for the apps holds that exception itself, so their order in the chain doesn't matter. The instance and the
+landlord's network aren't held to public addresses. An app that needs a service at any other private address,
+such as a database on the provider's private network, can't use it.
 
 The boot service, `sds-firewall.service`, puts them in place before Docker starts. If it can't, it tries
 again every 10 seconds, and Docker starts all the same, since other work on the server needs it: until it
@@ -537,7 +543,17 @@ docker run --rm --network bridge <probe image> python3 -c "import socket; socket
 ```
 
 It prints nothing when the target answers. The provider's metadata service, `169.254.169.254` port 80,
-often does. The kit refuses one of the server's own addresses, which shows nothing of the second rule. A server where no private address answers can't start a launch.
+often does. The kit refuses one of the server's own addresses, which shows nothing of the rules on private addresses. A server where no private address answers can't start a launch.
+
+What a passing probe shows depends on `private_address`:
+
+- **A link-local one:** the firewall's script put in every other rule first, since the link-local rule goes in
+  last and a rule that can't be put in stops the script. It doesn't show that each rule is still there: one taken
+  out later by hand is found by `firewall.sh --check`, which `verify.py --firewall` runs, not by this probe.
+- **A private or shared one:** the launches' rule for that one range is there. It shows nothing of the others.
+- **Either, while a server that already had rules is brought to newer ones:** the earlier rules stand until every
+  new one is in, so the probe passes throughout, even when the script stops partway. The kit's `firewall` step
+  and `verify.py --firewall` say whether the new set is whole.
 
 **Names served on this server.** The firewall refuses a client's container that calls a public name
 which resolves to this server. So the instance and Change Manager have a host entry for each such name
@@ -547,7 +563,49 @@ there. The landlord calls out through its service's own network, outside the res
 none.
 
 **DNS.** A container's DNS question leaves from its own network, so a launch can't ask a private DNS
-server. `launch_dns` gives the public ones it asks.
+server. `launch_dns` gives the public ones it asks. Every other container on a client's network asks Docker's
+own DNS server, which asks the servers in `dns` in `/etc/docker/daemon.json` from the container's network, where
+the rules hold. With none there, it asks those in the server's `/etc/resolv.conf`: from the server itself since
+Docker 28, and from the container's network before that, but for a loopback one. When one asked from a container's
+network is private or link-local, the kit stops at `clients' DNS`, before the rules go in. Then:
+
+1. Set `"dns"` in `/etc/docker/daemon.json` to public servers, such as `["1.1.1.1", "1.0.0.1"]`, and leave the
+   rest of the file as it is.
+2. Restart Docker with `systemctl restart docker`. It restarts the server's containers, other work's too, so choose
+   the time. Every container on the server then asks those servers, so check first that none needs a name only the
+   private one knows.
+3. Run the kit again.
+
+The kit doesn't see a server given to Docker by `--dns` on its own command line, or to one container by its options.
+
+**Bringing a running server to these rules.** No container restarts, and a connection that's already open stays
+open:
+
+1. Look for a member's app that uses a private address outside its own network, in its settings in Coolify. It
+   would lose that service, so move the service or the app first.
+2. Put this repository's folder at the commit to run, with `uv sync --frozen`, and run `kit.py --check` with the
+   settings file. `clients' DNS` must be passed.
+3. Run the kit. Its `firewall` step puts the new rules in, takes the earlier ones out after, and gives the boot
+   service the new ranges. It comes before every container's step, so it's done even when a later step stops the run.
+4. Run `.venv/bin/python deploy/dev/verify.py --firewall`, as root. It must give `passed`.
+5. Test from each network, as below.
+
+**Testing from a client's network.** First find a link-local and a private address, each with a port, that answer
+from `--network bridge`, with the command above: a refusal proves nothing otherwise. Then run it with
+`--network sds-<client>-apps`, and with `--network sds-<client>-instance`:
+
+| Target | From the apps' network | From the instance's |
+|---|---|---|
+| The link-local address, such as `169.254.169.254` port 80 | No answer | No answer |
+| The private address, off the server | No answer | An answer |
+| The server's own address, `probe_port` and `published_port` | No answer | No answer |
+| The app's database, at its address on the apps' network | An answer | Not on this network |
+| The proxy, the last address in the network's subnet, port 443 | An answer | An answer |
+| A public address, such as `1.1.1.1` port 443 | An answer | An answer |
+
+An answer prints nothing and exits 0; no answer ends in `TimeoutError` and exits 1. Then ask for a public name in
+place of an address, which must answer from both. The landlord's network has no way out, so nothing but its own
+members answers there, and the landlord's probe tests a launch's.
 
 ## A server an earlier kit set up
 

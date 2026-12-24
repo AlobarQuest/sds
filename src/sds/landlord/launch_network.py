@@ -1,7 +1,7 @@
 """A launch's network of its own, or a migration's build's (`migrations`), cut from the launches'
 range (D-161), and the check that the server's firewall holds it before it's used.
 
-Two standing firewall rules on the server refuse a launch's new connections: to the server's own
+Standing firewall rules on the server refuse a launch's new connections: to the server's own
 addresses, on its own ports and the ones Docker publishes alike (D-161), and to every address that
 isn't public (`NOT_PUBLIC`, D-164). The landlord runs in a container and can't read the host's
 rules, so it checks them by what they do: a probe container on the new network tries three targets,
@@ -11,11 +11,13 @@ when the same probe, run on Docker's own network outside the range (`CONTROL_NET
 all three: otherwise nothing answers there at all, and a refusal proves nothing. So the rules are
 in place only when the probe from the new network is refused by every target and the control
 connects to every one. Anything else couldn't check: the network is removed and the start answers
-couldn't check, with the reason logged. A network is never used unprobed.
+couldn't check, with the reason logged. A network is never used unprobed. A private address in one
+range shows that range's rule alone; a link-local one shows that the firewall's script got through
+every rule, since it puts that rule in last (`deploy/server/firewall.sh`).
 
 `probe_on_schedule` does the same on a network of its own, every `PROBE_EVERY_S` seconds, so a rule
-that goes missing shows before a launch needs it. `readiness` is what the last probe found, a
-start's or the schedule's, and its age; one older than `STALE_AFTER` couldn't check.
+the probe tries that goes missing shows before a launch needs it. `readiness` is what the last probe
+found, a start's or the schedule's, and its age; one older than `STALE_AFTER` couldn't check.
 """
 
 from collections.abc import Mapping
@@ -38,18 +40,15 @@ from sds.landlord.logs import log
 from sds.landlord.vendors import Docker, NewContainer, VendorFailed
 
 SUBNET_PREFIX: Final = 28
-# What a launch is refused beside the server's own addresses: every private range, the range
-# providers share, and link-local addresses, where a server's metadata service is.
-NOT_PUBLIC: Final = tuple(
-    IPv4Network(each)
-    for each in (
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "100.64.0.0/10",
-        "169.254.0.0/16",
-    )
+# Link-local addresses, where a server's metadata service is: refused to every client network.
+LINK_LOCAL: Final = IPv4Network("169.254.0.0/16")
+# Every private range, and the range providers share.
+PRIVATE: Final = tuple(
+    IPv4Network(each) for each in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
 )
+# What a launch and a member's app are refused beside the server's own addresses. An app still
+# reaches its own network's subnet, where its database and the proxy are.
+NOT_PUBLIC: Final = (*PRIVATE, LINK_LOCAL)
 CHECK: Final = "the firewall's probe"
 PROBE_SECONDS: Final = 5
 # The probe's own time limit: Docker's wait gives up after it, and the reaper removes a probe left

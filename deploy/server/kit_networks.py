@@ -1,4 +1,4 @@
-"""The server's side of the kit: the reserved range, the firewall rule that a boot service keeps,
+"""The server's side of the kit: the reserved range, the firewall's rules that a boot service keeps,
 the client's three networks, and who is on them (D-155, D-161, rules 19 and 26).
 
 - The apps' network and the instance's have the shared proxy on them, at its fixed address on
@@ -21,7 +21,7 @@ from kit_settings import INSTANCE, LANDLORD, KitSettings
 
 from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
-from sds.landlord.launch_network import NOT_PUBLIC
+from sds.landlord.launch_network import LINK_LOCAL, PRIVATE
 from sds.landlord.launches import LABEL as LAUNCH
 from sds.landlord.proxy_networks import hold, others_range
 from sds.landlord.vendors import VendorFailed
@@ -117,9 +117,10 @@ def _go_on(result: Result) -> None:
 def boot_service(ranges: Sequence[str]) -> str:
     """The firewall's boot service, which puts the rules in place at every boot (D-161, D-164).
     Tried again until it works. Docker starts all the same: other work on the server runs on it, and
-    the landlord's probe refuses every launch while a rule isn't in place."""
+    the landlord's probe refuses every launch until the script has put in the rule the probe tries,
+    which for a link-local address is the last."""
     return f"""{FIRST_SECTION}
-Description=Refuse client networks this server's addresses, and launches private ones
+Description=Refuse client networks the addresses that SDS's firewall rules name
 Wants=network-pre.target
 After=network-pre.target ufw.service netfilter-persistent.service
 Before=docker.service
@@ -153,15 +154,17 @@ def check_the_standing_networks(kit: Kit) -> bool:
 def firewall(kit: Kit) -> bool:
     """The rules, and the boot service that puts them back after a restart of the server. The script
     runs here first, for its reason when it can't; the boot service then runs it again, which
-    changes nothing, and is active from then on."""
+    changes nothing, and is active from then on. The service is written before the script: an older
+    script takes these ranges as more to refuse a launch, and a restart between the two is safe."""
     server = kit.settings.server
-    ours = (server["reserved_range"], server["launch_subnet"], *NOT_PUBLIC)
-    ranges = [str(each) for each in ours]
+    ours = (server["reserved_range"], server["launch_subnet"], server["apps_subnet"])
+    ranges = [str(each) for each in (*ours, LINK_LOCAL, *PRIVATE)]
     script = kit.root / SCRIPTS_FOLDER / SCRIPT
-    changed = write_if_other(script, (HERE / SCRIPT).read_text())
-    if write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(ranges)):
-        changed = True
+    changed = write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(ranges))
+    if changed:
         systemctl(kit, "daemon-reload")
+    if write_if_other(script, (HERE / SCRIPT).read_text()):
+        changed = True
     if kit.server.run(["systemctl", "is-enabled", "--quiet", BOOT_SERVICE]).code != 0:
         changed = True
         systemctl(kit, "enable", BOOT_SERVICE)

@@ -26,6 +26,12 @@ def refused(path):
         ('reserved_range = "10.240.0.0/16"', 'reserved_range = "8.8.0.0/16"', "reserved_range"),
         ('apps_subnet = "10.240.250.0/24"', 'apps_subnet = "10.241.0.0/24"', "server.apps_subnet"),
         (
+            'apps_subnet = "10.240.250.0/24"',
+            'apps_subnet = "10.240.250.1/24"',
+            "server.apps_subnet",
+        ),
+        ('apps_subnet = "10.240.250.0/24"\n', "", "server.apps_subnet"),
+        (
             'instance_subnet = "10.240.251.0/24"',
             'instance_subnet = "10.240.250.0/25"',
             "server.instance_subnet",

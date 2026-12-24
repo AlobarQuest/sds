@@ -62,6 +62,7 @@ From a container on each of the client's networks, open a connection, and send n
 - the server's own addresses, on a port of its own and on a published one
 - each of SDS's parts that isn't on that network
 - the private port of at least two other apps
+- a link-local address, and from the apps' network a private address off the server
 
 Then try the same list from the server itself. A refusal shows something only for a target that answers
 there. Run `.venv/bin/python deploy/dev/verify.py --firewall` too.

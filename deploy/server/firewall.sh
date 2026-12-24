@@ -1,12 +1,18 @@
 #!/bin/bash
 # The standing firewall rules on a server for its clients' networks. Run as root on the server:
 #
-#   bash firewall.sh [--check] <reserved range> <launches' range> <range a launch is refused>...
+#   bash firewall.sh [--check] <reserved range> <launches' range> <apps' subnet> <link-local range> \
+#     <private range>...
 #
 # - D-161: a new connection from the reserved range to any of the server's own addresses is dropped,
 #   on every port and every protocol.
-# - D-164: a new connection from the launches' range, which is inside the reserved one, to each range
-#   given after it is dropped, so a launch reaches public addresses alone.
+# - A new connection from the reserved range to a link-local address, such as the hosting provider's
+#   metadata service, is dropped.
+# - D-164: a new connection from the launches' range, or from the apps' subnet, to each private range
+#   is dropped, so a launch or a member's app reaches public addresses alone. An app still reaches
+#   its own subnet, where its database and the proxy are: with `br_netfilter` on, traffic between two
+#   containers on one network passes here too. Each rule for the apps holds that exception itself, so
+#   no rule's place in the chain matters, and an exception never lets through what another drops.
 #
 # They're in PREROUTING of the `mangle` table, which is read before Docker rewrites a published
 # port's address in `nat`, so they cover the server's own ports and its published ones alike. INPUT
@@ -15,8 +21,10 @@
 #
 # It looks first and changes nothing when the rules are in place. Otherwise it puts each missing rule
 # first, then takes out each older rule of SDS's own, in INPUT or for another range, known by its
-# comment, and looks again. `--check` only looks. The rules aren't kept across a reboot, so the kit's
-# boot service, `sds-firewall.service`, runs this at each one.
+# comment, and looks again. A rule that iptables refuses stops it there. The link-local rule goes in
+# last: the landlord's probe often tries a link-local address, and must not find it refused while
+# another rule has still to go in. `--check` only looks. The rules aren't kept across a reboot, so
+# the kit's boot service, `sds-firewall.service`, runs this at each one.
 #
 # It prints one JSON object. Exit 0 is passed (the rules are in place, and no older one), 1 failed,
 # and 3 couldn't check, as `make check` gives them.
@@ -25,7 +33,7 @@ set -u
 
 COMMENT="sds-d161"
 CIDR='^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([0-9]|[12][0-9]|3[0-2])$'
-FEWEST_RANGES=3
+FEWEST_RANGES=5
 
 changed=false
 reserved=""
@@ -44,7 +52,7 @@ if [ "${1:-}" = "--check" ]; then
   shift
 fi
 if [ $# -lt "$FEWEST_RANGES" ]; then
-  finish 3 "couldn't check" "give the reserved range, the launches', and each a launch is refused"
+  finish 3 "couldn't check" "give the reserved range, the launches', the apps', and those they're refused"
 fi
 for each in "$@"; do
   if [[ ! "$each" =~ $CIDR ]]; then
@@ -53,15 +61,42 @@ for each in "$@"; do
 done
 reserved="$1"
 launches="$2"
-shift 2
+apps="$3"
+link_local="$4"
+shift 4
+
+ends_of() { # <range>: sets `first` and `last` to its first and last addresses, as numbers
+  local a b c d bits mask
+  IFS=./ read -r a b c d bits <<< "$1"
+  mask=$((0xffffffff << (32 - bits) & 0xffffffff))
+  first=$(((a << 24 | b << 16 | c << 8 | d) & mask))
+  last=$((first | (mask ^ 0xffffffff)))
+}
+
+dotted() { # <number>
+  echo "$(($1 >> 24 & 255)).$(($1 >> 16 & 255)).$(($1 >> 8 & 255)).$(($1 & 255))"
+}
+
+ends_of "$reserved"
+lowest=$first
+highest=$last
+ends_of "$apps"
+if ((first < lowest || last > highest)); then
+  finish 3 "couldn't check" "the apps' subnet isn't inside the reserved range"
+fi
+apps_own="$(dotted "$first")-$(dotted "$last")"
 if ! command -v iptables > /dev/null; then
   finish 3 "couldn't check" "iptables isn't on this server's PATH"
 fi
 
-# Each rule's words, as `iptables -S` prints them after the chain's name; no word holds a space.
+# Each rule is a match and this ending, as `iptables -S` prints them; no word holds a space.
 ending="-m conntrack --ctstate NEW -m comment --comment $COMMENT -j DROP"
-rules=("-s $reserved -m addrtype --dst-type LOCAL $ending")
-for each in "$@"; do rules+=("-s $launches -d $each $ending"); done
+# The script puts them in in this order.
+matches=("-s $reserved -m addrtype --dst-type LOCAL")
+for each in "$@"; do
+  matches+=("-s $launches -d $each" "-s $apps -d $each -m iprange ! --dst-range $apps_own")
+done
+matches+=("-s $reserved -d $link_local")
 
 is_in_place() { # <rule>
   local words
@@ -77,9 +112,8 @@ is_in_place() { # <rule>
 
 is_ours_now() { # <chain> <line>
   [ "$1" = PREROUTING ] || return 1
-  case "$2" in *" -s $reserved "*"--dst-type LOCAL "*) return 0 ;; esac
-  for each in "${refused[@]}"; do
-    case "$2" in *" -s $launches "*"-d $each "*) return 0 ;; esac
+  for match in "${matches[@]}"; do
+    case "$2" in "-A PREROUTING $match -m conntrack "*) return 0 ;; esac
   done
   return 1
 }
@@ -100,12 +134,13 @@ find_older() { # <table> <chain>: adds each older rule of SDS's own there to `ol
 look() { # sets `missing` and `older`
   missing=()
   older=()
-  for rule in "${rules[@]}"; do is_in_place "$rule" || missing+=("$rule"); done
+  for match in "${matches[@]}"; do
+    is_in_place "$match $ending" || missing+=("$match $ending")
+  done
   find_older mangle PREROUTING
   find_older filter INPUT
 }
 
-refused=("$@")
 look
 if ! $look_only; then
   for rule in "${missing[@]}"; do
