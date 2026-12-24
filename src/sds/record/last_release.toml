@@ -1,6 +1,6 @@
 # What the last release reads from a record. `sds.record.last_release` writes it, never a
 # person, and `docs/operations/release-of-sds.md` says when.
-commit = "17d0ddd2983349a3c3abdd828659cb141d37fb63"
+commit = "361ee30599a037fd468634c1280194f79f4eddc0"
 migration = "0002_member_entries"
 
 [reads]
@@ -36,6 +36,9 @@ RecordBackedUp = [
     "sha256",
     "size",
     "time",
+]
+WorkDeleted = [
+    "entries",
 ]
 Moved = []
 StageLine = [
