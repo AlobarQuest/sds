@@ -45,6 +45,7 @@ from sds.record.read_the_record import (
     read_the_record,
     the_exposures,
     the_instances_own_works,
+    with_the_instances,
 )
 from sds.record.work_list import WorkList
 
@@ -100,7 +101,7 @@ def read_for(
         return _unread(prefix, path, own)
     if isinstance(exposures, Unread):
         return _unread(prefix, path, exposures)
-    return _reply_with(prefix, path, (*works, *own), shown, exposures)
+    return _reply_with(prefix, path, with_the_instances(works, own), shown, exposures)
 
 
 def _unread(prefix: str, path: str, unread: Unread) -> JSONResponse:

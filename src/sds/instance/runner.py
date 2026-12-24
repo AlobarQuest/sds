@@ -542,7 +542,7 @@ class Runner:
             return None
         does = "SDS rotates it at once"
         if report.waits:
-            does = f"SDS rotates it by itself once nothing holds it: {report.waits}"
+            does = f"SDS isn't rotating it now: {report.waits}"
         message = f"SDS's own secret {report.secret} is exposed. {does}. The work is {report.work}."
         key = exposed_rotation_key(self._wired.instance, report.work)
         return self._alert(key, RunnerAlert.EXPOSED_AND_ROTATING, message)

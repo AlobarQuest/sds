@@ -27,8 +27,8 @@ It ends in one JSON line. `response` says what started, and `work` is the name i
   finds that one, and nothing more starts.
 - **While another rotation of the secret is open,** such as one for its age, or one for an exposure that may have
   switched already, the report is a rotation of its own. It touches nothing until the open one has ended, and then
-  rotates the secret again, by itself. `waits` names the open one. If that one is stuck, retry it or close it from
-  Change Manager: the exposed value may work until you do, and the alerts say what the new one waits for.
+  rotates the secret again, by itself. `waits` names the open one, and so do the alerts. If that one is stuck,
+  [retry it or close it](#a-rotation-thats-stuck): the exposed value may work until you do.
 - **With the Warden's stop set,** the report is recorded. A notice is still raised to the Warden and the client. A
   rotation doesn't start until the stop is cleared, and the line's `waits` says so: the Warden gets an alert that
   the secret is exposed, and the client sees the work in Change Manager. Clear it as
@@ -53,7 +53,14 @@ instance is back.
 `A secret SDS rotates is exposed`, at once, and again every `alert_again_after` until the rotation ends. It makes a new value, checks it, switches to it,
 and checks that the new value works and the old one is refused. If a check fails it puts the old value back, and
 tries again. One that's interrupted goes on by itself after a restart. One that's stuck is raised as an alert: the
-exposed value may still work, so look at it at once, and retry it from Change Manager.
+exposed value may still work, so look at it at once, as below.
+
+### A rotation that's stuck
+
+The alert names the work, and its record on the Warden's view in Change Manager says why. Mend the cause first. A
+retry goes on with the same rotation, and a close ends it, so that one that waits for it starts. Both are asks on the
+instance with the Warden's login, `POST /retries` and `POST /closes` (`src/sds/instance/web/wardens_paths.py`). **No
+page or command sends either yet.** Until one does, change the secret by hand if the exposed value still works.
 
 A password that's changed closes no connection that's already open. If someone may be connected to the record with
 the old one, restart the record's database once the rotation has finished.

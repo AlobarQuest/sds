@@ -213,9 +213,10 @@ migrated,** since the last release runs on it, and so does the landlord, since i
 Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
-   If Change Manager's list shows an open rotation of `record_password`, don't go back until it has finished: clear
-   the stop, let it end, and set the stop again. The last release can't finish it, and may not open the record while
-   it's open.
+   If Change Manager's list shows an open rotation of `record_password`, or more than one open rotation of any one
+   secret, don't go back until each has finished: clear the stop, let them end, and set the stop again. The last
+   release can't finish the first, and may not open the record while it's open. It doesn't know that one rotation of
+   a secret waits for another, and would run both at once.
 2. Remove both containers:
 
    ```sh

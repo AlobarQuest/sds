@@ -2,9 +2,12 @@
 nothing, and its alerts say what it waits for."""
 
 from sds.identity_and_secrets.rotation_call import Step
+from sds.instance.alert_book import ALERT_AGAIN_AFTER
 from sds.intake.answers import Taken
+from sds.intake.exposed_rotations_lane import ExposedRotationsLane
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
+from sds.record.errors import UnreadableEntryError
 from tests.instance.run.alerts.conftest import titled
 
 EXPOSED = "A secret SDS rotates is exposed"
@@ -60,3 +63,26 @@ def test_rule_21_an_exposure_is_told_of_until_its_rotation_ends(instance, hub):
     instance.passes.run(2)
 
     assert len(titled(hub, EXPOSED)) == 2
+
+
+def test_rule_21_an_exposures_own_stuck_rotation_is_said_to_be_stuck(instance, hub):
+    work = instance.report().work
+    instance.until_stuck(work)
+    instance.clock.later(instance.settings.value_of(ALERT_AGAIN_AFTER) + 1)
+    instance.passes.run(3)
+
+    assert "stuck at Release" in titled(hub, EXPOSED)[-1]["message"]
+
+
+def test_rule_21_a_rotation_whose_record_cant_be_read_doesnt_close_the_alert(instance, monkeypatch):
+    work = instance.report().work
+    lane = ExposedRotationsLane(instance.record, instance.outside.stop)
+    assert [each.work for each in lane.report(instance.clock()) if each.secret == instance.secret]
+
+    def unread(asked):
+        raise UnreadableEntryError(asked, "made up")
+
+    monkeypatch.setattr(instance.record, "entries", unread)
+    monkeypatch.setattr(instance.record, "opening", unread)
+    assert lane.report(instance.clock()) == ()
+    assert work is not None
