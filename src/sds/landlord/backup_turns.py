@@ -1,5 +1,7 @@
 """What every backup shares, a client's (`backups`) and the landlord's own state's (`state_copy`):
-one runs at a time, and the old ones are deleted once a new one is stored."""
+one runs at a time in the landlord's own process, and the old ones are deleted once a new one is
+stored. A takeover's proof (`backup_proof`) backs up in a process of its own, so nothing there waits
+for these: a person runs it when the nightly backups don't."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager

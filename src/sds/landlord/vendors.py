@@ -1,11 +1,11 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
 a deploy, a set, a create, a restart, a read of logs, a database's engine and host, an app's source,
-branch, and settings, and its own version (`Hosting`, which `coolify` gives), Docker for a launch, a
-placed secret, a database's dump, and a migration's build and run, and its images by label
-(`Docker`, which `docker` gives), Docker for a record's restore (`RestoringDocker`, which
-`docker_input` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests
-give fakes of each.
+branch, and settings, what a takeover lists of an app, and its own version (`Hosting`, which
+`coolify` gives), Docker for a launch, a placed secret, a database's dump, and a migration's build
+and run, and its images by label (`Docker`, which `docker` gives), Docker for a record's restore
+(`RestoringDocker`, which `docker_input` gives), and a client's bucket for its backups (`Storage`,
+which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -102,6 +102,38 @@ class AppSettings:
 
     def __repr__(self) -> str:
         return f"AppSettings({len(self.values)} variables)"
+
+
+@dataclass(frozen=True)
+class AppVariables:
+    """An application's own variables, those for its build alone among them: the ones whose value
+    the hosting gives, and the names of those whose value it hides."""
+
+    settings: AppSettings
+    hidden: frozenset[str]
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(sorted({*self.settings.values, *self.hidden}))
+
+
+@dataclass(frozen=True)
+class AppStorage:
+    """One storage of an application's: a `volume`, by its name, or a `file` or a `folder`; where
+    the application sees it, and where it is on the server, if the hosting says."""
+
+    kind: str
+    name: str
+    mount_path: str
+    host_path: str | None
+
+
+@dataclass(frozen=True)
+class AppPlace:
+    """One place the hosting runs an application: a network, and its server's uuid."""
+
+    network: str
+    server: str
 
 
 @dataclass(frozen=True)
@@ -205,6 +237,27 @@ class Hosting(Protocol):
     def app_settings(self, app: str) -> AppSettings:
         """The application `app`'s own variables, as its running container has them, or
         `VendorFailed`."""
+        ...
+
+    def app_name(self, app: str) -> str:
+        """The hosting's own name for the application `app`, or `VendorFailed`."""
+        ...
+
+    def app_domains(self, app: str) -> tuple[str, ...]:
+        """The addresses the application `app` is served at, none when it has none, or
+        `VendorFailed`."""
+        ...
+
+    def app_storage(self, app: str) -> tuple[AppStorage, ...]:
+        """The application `app`'s storage, never a file's content, or `VendorFailed`."""
+        ...
+
+    def app_places(self, app: str) -> tuple[AppPlace, ...]:
+        """Each place the application `app` runs, at least one, or `VendorFailed`."""
+        ...
+
+    def app_variables(self, app: str) -> AppVariables:
+        """Every variable of the application `app`'s but a preview's, or `VendorFailed`."""
         ...
 
 
