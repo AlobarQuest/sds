@@ -11,10 +11,11 @@ Otherwise it reads the rows of the work `--work` names and logs what it will del
 first entry's kind and name, and its rows' count by kind (rule 25). It asks the Warden to type the
 work's id back, on standard input, and deletes nothing unless the line typed is exactly that id.
 Then `sds.record.work_deletion` deletes those rows as the owner, with the guard off for that
-transaction alone. Passed, exit 0, is deleted with the guard refusing a change again; failed, exit
-1, is nothing deleted, as for a held work until its hold is lifted, or a guard that doesn't refuse
-after; couldn't check, exit 3, is a record it can't connect to, or a hold it can't read. Every log
-line is one JSON object on stdout, and names an error by its type alone.
+transaction alone, and adds the entry that says so, under the client the settings name. Passed, exit
+0, is deleted with the guard refusing a change again; failed, exit 1, is nothing deleted, as for a
+held work until its hold is lifted, or a guard that doesn't refuse after; couldn't check, exit 3, is
+a record it can't connect to, or a hold it can't read. Every log line is one JSON object on stdout,
+and names an error by its type alone.
 """
 
 import argparse
@@ -32,7 +33,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.as_the_owner import put_password
 from sds.instance.json_logs import configure_logging
 from sds.instance.outside import record_engine
-from sds.instance.outside_settings import RECORD_OWNER_ROLE
+from sds.instance.outside_settings import CLIENT_NAME, RECORD_OWNER_ROLE
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.record.work_deletion import Deleted, delete_shown, shown
@@ -82,7 +83,8 @@ def main(argv: Sequence[str] | None = None, *, typed: TextIO | None = None) -> i
         settings, settings.value_of(RECORD_OWNER_ROLE), partial(put_password, password)
     )
     try:
-        return _delete(engine, arguments.work, typed or sys.stdin)
+        client = settings.value_of(CLIENT_NAME)
+        return _delete(engine, arguments.work, client, typed or sys.stdin)
     finally:
         engine.dispose()
 
@@ -96,7 +98,7 @@ def _password(path: Path) -> SecretValue | None:
         return None
 
 
-def _delete(engine: Engine, work: str, typed: TextIO) -> int:
+def _delete(engine: Engine, work: str, client: str, typed: TextIO) -> int:
     try:
         with engine.connect() as connection:
             held = shown(connection, work)
@@ -123,7 +125,7 @@ def _delete(engine: Engine, work: str, typed: TextIO) -> int:
     if typed.readline().removesuffix("\n") != work:
         LOG.error("failed: the id typed isn't the work's, so nothing is deleted", work=work)
         return FAILED
-    deletion = delete_shown(engine, held)
+    deletion = delete_shown(engine, held, client)
     log = LOG.info if deletion.answer is Deleted.PASSED else LOG.error
     log(f"{deletion.answer.value}: {deletion.reason}", work=work, error=deletion.error)
     return CODES[deletion.answer]

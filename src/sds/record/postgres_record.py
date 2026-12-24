@@ -1,6 +1,8 @@
-"""The record, on PostgreSQL. `add` on either record is the one path that adds an entry."""
+"""The record, on PostgreSQL. `add` on either record is the one path that adds an entry.
+`add_within` is that path for an entry about a work, in a transaction that's already open."""
 
 from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager, nullcontext
 from itertools import groupby
 from typing import Any
 
@@ -15,7 +17,7 @@ from sqlalchemy import (
     literal_column,
     select,
 )
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 
 from sds.orchestrator.entries import (
     Cancelled,
@@ -59,21 +61,31 @@ class PostgresRecord:
             return entries_of(connection, work)
 
     def add(self, entry: Entry) -> None:
-        def check(connection: Connection) -> bool:
-            kept = entries_of(connection, entry.work)
-            if is_repeat(kept, entry):
-                return False
-            if isinstance(entry, Replied):
-                _check_reply(kept, entry)
-            if isinstance(entry, Stuck):
-                _check_stuck(kept, entry)
-            if isinstance(entry, Retried):
-                _check_retried(kept, entry)
-            if isinstance(entry, Cancelled):
-                _check_cancelled(kept, entry)
-            return True
+        _add_about_work(self._engine.begin, entry)
 
-        _add(self._engine, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
+
+def add_within(connection: Connection, entry: Entry) -> bool:
+    """Adds the entry in `connection`'s own transaction, which whoever opened it ends. Whether it
+    was added: False for one the record already holds."""
+    return _add_about_work(lambda: nullcontext(connection), entry)
+
+
+def _add_about_work(begin: Callable[[], AbstractContextManager[Connection]], entry: Entry) -> bool:
+    def check(connection: Connection) -> bool:
+        kept = entries_of(connection, entry.work)
+        if is_repeat(kept, entry):
+            return False
+        if isinstance(entry, Replied):
+            _check_reply(kept, entry)
+        if isinstance(entry, Stuck):
+            _check_stuck(kept, entry)
+        if isinstance(entry, Retried):
+            _check_retried(kept, entry)
+        if isinstance(entry, Cancelled):
+            _check_cancelled(kept, entry)
+        return True
+
+    return _add(begin, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
 
 
 class PostgresWorkList:
@@ -124,7 +136,7 @@ class PostgresMemberRecord:
             return True
 
         _add(
-            self._engine,
+            self._engine.begin,
             MEMBER_ROWS,
             MEMBER_ENTRIES,
             entry,
@@ -152,28 +164,34 @@ class PostgresMemberList:
 
 
 def _add[E: Entry | MemberEntry](
-    engine: Engine,
+    begin: Callable[[], AbstractContextManager[Connection]],
     rows: Rows[Any, E],
     table: Table,
     entry: E,
     lock: Callable[[], Function],
     check: Callable[[Connection], bool],
-) -> None:
-    """Adds the entry unless `check` gives False, for a repeat. `check` raises to refuse it."""
+) -> bool:
+    """Adds the entry, in the transaction `begin` gives, unless `check` gives False, for a repeat,
+    and gives whether it did. `check` raises to refuse it."""
     rows.check_kind(entry)
     # Before the repeat and reply checks, so that no message repeats a secret, and before any
     # database work.
     screen(entry)
     try:
-        with engine.begin() as connection:
+        with begin() as connection:
             # Everything after this sees every entry at the place that was added before it.
             connection.execute(select(lock()))
-            if check(connection):
+            new = check(connection)
+            if new:
                 connection.execute(insert(table).values(rows.row_of(entry)))
+            return new
     except (SQLAlchemyError, UnicodeError) as error:
         # The database's own message can repeat the row.
         why = _why(error)
-        raise NotAddedError(f"{rows.about(entry)}, isn't known to be added: {why}") from None
+        raise NotAddedError(
+            f"{rows.about(entry)}, isn't known to be added: {why}",
+            no_answer=isinstance(error, OperationalError),
+        ) from None
 
 
 def lock_on(work: str) -> Function:

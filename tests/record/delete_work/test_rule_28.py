@@ -11,6 +11,7 @@ import sds
 import sds.record.work_deletion
 from sds.instance.outside_settings import RECORD_OWNER_ROLE
 from sds.record.delete_work import FAILED, PASSED
+from sds.record.works_deleted import works_deleted_work
 
 
 def test_rule_28_the_wardens_command_deletes_one_works_rows_and_nothing_else(
@@ -41,6 +42,7 @@ def test_rule_28_the_guard_refuses_after_a_failed_delete(
     assert code == FAILED
     assert logged[-1]["error"] == "RuntimeError"
     assert database.rows(work) == rows
+    assert database.rows(works_deleted_work("client-a")) == []
     assert guard_refuses(database) is True
 
 

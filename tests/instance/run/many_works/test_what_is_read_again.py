@@ -23,7 +23,7 @@ def deleted(fresh, work):
     engine = fresh.engine("owner")
     with engine.connect() as connection:
         held = shown(connection, work)
-    assert delete_shown(engine, held).answer is Deleted.PASSED
+    assert delete_shown(engine, held, "client-1").answer is Deleted.PASSED
 
 
 def test_a_second_pass_with_nothing_new_reads_no_finished_work(runner, finishes, reads):
