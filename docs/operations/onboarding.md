@@ -17,6 +17,16 @@ docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/set
 2. Once the client has approved, a run creates what the file's `[creates]` names, and puts the
    onboarding in force.
 
+The page the client approves gives the branch, port, and limits of all that's created, and what couldn't be read
+for each feature, and why. What's created is what they approved: a file changed in any of those since is proposed
+again, and nothing is created before the client approves that one. An onboarding proposed by a release from before
+the page gave those is proposed again too, unless it creates nothing. One the client refused stays refused until
+the footprint, or which resources are created, changes.
+
+Something is created once. If a create was made and a later one wasn't, and the file's limits, port, or branch are
+changed before the next run, what's made keeps those it was made with, though the client approves the new ones. A
+person changes it in Coolify.
+
 Keep each member's file: a correction starts from it.
 
 ## What each feature being off means
@@ -97,12 +107,16 @@ it. That's so while the change waits, after the client refuses it, and when a cr
 onboarding in force names, the line lists it in `left_the_footprint`. It still exists. Whether it goes is
 the client's to say, and a person removes it.
 
-**What a correction can't do yet:**
+**A member can go back to an earlier footprint,** such as a health address moved and moved back, or a feature
+turned off that's ready again. It's a new proposal, since it names the onboarding in force that it replaces, and
+the client approves it again.
+
+**What a correction can't do:**
 
 - Change the limits, the port, the branch, or the hosts of what onboarding created. The file's `[creates]`
   says nothing of what's there already. So when an app's health address moves to a new host, a person
   serves the app there first.
-- Put an onboarding back to exactly what was proposed before, with the same footprint and the same
-  readiness: a health address moved and moved back, or a feature that was turned off and is ready again. An
-  approval is for one fingerprint, and an old one never approves a new proposal. The order of `commands` and
-  of `databases` is part of the fingerprint, so listing either in another order makes it a new proposal.
+- Ask the client again for what's been proposed already while the same onboarding, or none, is in force. That's
+  so at a first onboarding too, such as for a port changed and changed back before it's approved. A refusal is
+  final for what was refused, whatever couldn't be read since, or why. The order of `commands` and of
+  `databases` is part of what's approved, so either in another order is a new proposal.

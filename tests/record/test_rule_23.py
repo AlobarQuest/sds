@@ -36,7 +36,14 @@ from sds.record.member_entries import Reported
 from sds.record.member_parts import ONBOARDING, HowOnboarded, VersionLimitSet
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import MEMBER_ROWS, row_of
-from sds.record.samples import INSTANCE, NOON, about_member, every_kind, reported_about
+from sds.record.samples import (
+    INSTANCE,
+    NOON,
+    about_member,
+    every_kind,
+    onboarding_correction,
+    reported_about,
+)
 from sds.record.secret_samples import SECRET_SAMPLES
 from sds.record.secret_screen import texts_in
 from tests.orchestrator.conftest import InMemoryRecord
@@ -189,13 +196,16 @@ def _checked_when_made(entry, text):
 
 def _checked_when_made_about_member(entry, text):
     """Whether the entry itself refuses any other text in place of `text`: a member's part is
-    checked as it's made, all but its member's names, its actor's, and a version limit's
-    dependency, which is any name."""
+    checked as it's made, all but its member's names, its actor's, what an onboarding proposed says
+    is missing, unread, or the branch of the app it creates, and a version limit's dependency, which
+    is any name."""
     if type(entry) is Reported:
         return False
     free = (entry.member.client, entry.member.name, entry.by.name)
     if type(entry) is OnboardingProposed:
-        free += tuple(texts_of((*entry.missing, *entry.readiness)))
+        free += tuple(texts_of((*entry.missing, *entry.readiness, *(entry.unread or ()))))
+        app = None if entry.creates is None else entry.creates.app
+        free += () if app is None else (app.branch,)
     return text not in free and not (type(entry) is VersionLimitSet and text == entry.dependency)
 
 
@@ -295,7 +305,7 @@ def test_rule_23_a_secret_in_any_string_of_an_entry_about_a_member_is_refused(
     either_about_members, member, shape
 ):
     kind, value = SECRET_SAMPLES[shape]
-    for entry in about_member(member):
+    for entry in (*about_member(member), onboarding_correction(member)):
         for text in dict.fromkeys(texts_of(entry)):
             if _checked_when_made_about_member(entry, text):
                 with pytest.raises(ValueError):

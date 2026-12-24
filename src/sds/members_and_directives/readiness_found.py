@@ -18,12 +18,15 @@ class Found:
 
 
 PASSED: Final = Found()
+HEAD: Final = "the default branch's head"
 
 
 def lacks(what: str) -> Found:
     return Found(missing=Missing(what, AddedBy.OUTSIDE_SDS))
 
 
-def couldnt_read(read: GitHubAnswer[object]) -> Found:
-    """A GitHub read that didn't give the answer, with its reason and status."""
-    return Found(unread=Unread(read.asked, read.reason or read.answer.value, read.status))
+def couldnt_read(what: str, read: GitHubAnswer[object]) -> Found:
+    """A GitHub read of `what` that didn't give the answer, with its reason and status. `what` is in
+    the check's own words, not the read's, which can name a commit: the client approves it, so the
+    same thing unread is called the same each time."""
+    return Found(unread=Unread(what, read.reason or read.answer.value, read.status))

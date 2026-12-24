@@ -35,8 +35,8 @@ from sds.record.onboarding_in_force import features_once_created
 from sds.record.samples import (
     approval_of,
     onboarded,
+    onboarding_correction,
     onboarding_proposed,
-    onboarding_with_what_isnt_written_yet,
 )
 from tests.change_manager.conftest import BUILD, CHANGE_MANAGER_BASE, client_of
 from tests.change_manager.test_pages import Page
@@ -124,7 +124,7 @@ def test_the_page_shows_the_footprint_in_plain_words_from_its_content(
 def test_the_page_shows_what_is_created_why_an_item_couldnt_be_checked_and_what_it_replaces(
     client, cookie, member_record, at_decide_once
 ):
-    member_record.add(onboarding_with_what_isnt_written_yet(MEMBER))
+    member_record.add(onboarding_correction(MEMBER))
     text = Page(client.get(PAGE, headers=cookie).text).text
     for said in (
         "What's created once you approve",
@@ -132,8 +132,9 @@ def test_the_page_shows_what_is_created_why_an_item_couldnt_be_checked_and_what_
         "with at most 500 thousandths of a CPU and 256 MiB of memory.",
         "Database database-resource-1, "
         "with at most 250 thousandths of a CPU and 512 MiB of memory.",
-        "SDS couldn't read the landlord's list: the landlord answered 502",
-        str(onboarding_proposed(MEMBER).fingerprint.sha256),
+        "SDS couldn't read the landlord's list: the landlord didn't answer",
+        "It replaces the onboarding you approved before, whose fingerprint is "
+        f"{onboarding_proposed(MEMBER).fingerprint}",
     ):
         assert said in text
 
@@ -177,8 +178,11 @@ def test_databases_that_arent_names_are_shown_as_they_are():
 
 
 def test_an_onboarding_that_doesnt_say_what_it_creates_shows_no_such_part(
-    client, cookie, proposed, at_decide_once
+    client, cookie, member_record, at_decide_once
 ):
+    """One written before these parts were."""
+    before = replace(onboarding_proposed(MEMBER), creates=None, unread=None, replaces=None)
+    member_record.add(before)
     text = Page(client.get(PAGE, headers=cookie).text).text
     assert "What's created once you approve" not in text
     assert "It replaces" not in text

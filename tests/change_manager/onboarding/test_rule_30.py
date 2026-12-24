@@ -12,9 +12,9 @@ from sds.instance.web.record_reply import reply_of
 from sds.members_and_directives.onboarding_proposal import encoding_of
 from sds.record.member_entries import MemberName
 from sds.record.onboardings import ShownOnboarding
-from sds.record.samples import onboarding_with_what_isnt_written_yet
+from sds.record.samples import onboarding_correction
 
-PROPOSED = onboarding_with_what_isnt_written_yet(MemberName(client="client-a", name="app-a"))
+PROPOSED = onboarding_correction(MemberName(client="client-a", name="app-a"))
 
 
 @pytest.fixture

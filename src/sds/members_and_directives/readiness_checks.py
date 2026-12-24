@@ -54,7 +54,7 @@ from sds.members_and_directives.readiness import (
     database_item,
     existing_item,
 )
-from sds.members_and_directives.readiness_found import PASSED, Found, couldnt_read, lacks
+from sds.members_and_directives.readiness_found import HEAD, PASSED, Found, couldnt_read, lacks
 from sds.members_and_directives.update_readiness import (
     NPM_ITEM,
     PushedChecks,
@@ -72,6 +72,8 @@ DOCKERFILE_ITEM: Final = f"a {DOCKERFILE} at the default branch"
 HEALTH_ITEM: Final = "a health address that answers 200"
 BEHIND_ITEM: Final = "the default branch's rule refusing a pull request that's behind it"
 MIGRATIONS_ITEM: Final = "a migration command the npm toolchain module declares, in the footprint"
+DEFAULT_BRANCH: Final = "the default branch"
+PROTECTION: Final = "the default branch's protection"
 RUNNING_COMMIT: Final = "the app's running commit"
 HEALTH: Final = "the app's health"
 HTTPS: Final = "the app's HTTPS"
@@ -215,22 +217,22 @@ def _migrations(footprint: Onboarded) -> Found:
 def _protection(repository: ReadsTheRepository, branch: GitHubAnswer[str]) -> Protection | Found:
     """The default branch's protection, or why it couldn't be read."""
     if branch.answer is not Read.THE_ANSWER or branch.value is None:
-        return couldnt_read(branch)
+        return couldnt_read(DEFAULT_BRANCH, branch)
     found = repository.protection(branch.value)
     if found.answer is not Read.THE_ANSWER or found.value is None:
-        return couldnt_read(found)
+        return couldnt_read(PROTECTION, found)
     return found.value
 
 
 def _file(repository: ReadsTheRepository, head: GitHubAnswer[str], path: str, item: str) -> Found:
     if head.answer is not Read.THE_ANSWER or head.value is None:
-        return couldnt_read(head)
+        return couldnt_read(HEAD, head)
     found = repository.file_at(head.value, path)
     if found.answer is Read.THE_ANSWER:
         return PASSED
     if found.answer is Read.NOT_THERE:
         return lacks(item)
-    return couldnt_read(found)
+    return couldnt_read(item, found)
 
 
 def _running_commit(read: RunningCommitAnswer) -> Found:

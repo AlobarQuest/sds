@@ -15,18 +15,18 @@ The content is one JSON object with the keys `PARTS`, in that order:
   `READINESS_PARTS`: the feature (a `ReadyFor` value), and its check's answer
   (`sds.checks.result.Answer`'s value), as `answer_content` gives it.
 
-It may also hold these keys, `MORE_PARTS`, after those and in that order. Nothing writes them yet:
-they're read one release before they're written (rule 29), and `last_release.READ_AHEAD` holds
-them. Content without one of them says nothing of it, and keeps the fingerprint it had.
+It may also hold these keys, `MORE_PARTS`, after those and in that order. Content written before
+they were holds none of them. It says nothing of them, and keeps the fingerprint it had.
 
-- `creates`: what onboarding creates once the client approves, an object with the keys
-  `CREATES_PARTS`. `app` is null for none, or an object with the keys `APP_PARTS`: the branch it's
-  built from, its port, and its limits. `databases` lists each database, an object with the keys
-  `DATABASE_PARTS`: the landlord's name for it, and its limits.
+- `creates`: what onboarding creates once the client approves, less what's there already, an object
+  with the keys `CREATES_PARTS`. `app` is null for none, or an object with the keys `APP_PARTS`:
+  the branch it's built from, its port, and its limits. `databases` lists each database, an object
+  with the keys `DATABASE_PARTS`: the landlord's name for it, and its limits.
 - `unread`: what couldn't be read, in the order given, each an object with the keys `UNREAD_PARTS`:
   the feature, what couldn't be read, why, and GitHub's HTTP status, or null.
 - `replaces`: the fingerprint, in hex, of the onboarding in force that this one corrects. So an
-  onboarding put back to what it was before is a new proposal, with a fingerprint of its own.
+  onboarding put back to what it was before is a new proposal, with a fingerprint of its own. It's
+  left out when there's none in force, or the one in force was never proposed.
 
 The features, what's missing, and who adds it are `sds.members_and_directives.readiness`'s, and
 `proposed_of` takes the parts from the readiness checks' result.
@@ -124,6 +124,11 @@ def proposed_of(
     features = readiness.features
     missing = tuple((each.feature, item) for each in features for item in each.missing)
     return missing, tuple((each.feature, each.answer) for each in features)
+
+
+def unread_of(readiness: Readiness) -> tuple[FeatureUnread, ...]:
+    """What couldn't be read, each with its feature, in the order the readiness checks give it."""
+    return tuple((each.feature, item) for each in readiness.features for item in each.unread)
 
 
 def content_of(

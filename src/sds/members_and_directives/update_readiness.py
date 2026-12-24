@@ -24,7 +24,7 @@ from typing import Final, Protocol
 from sds.checks.result import Answer
 from sds.checks.run_check import CouldntCheckError
 from sds.members_and_directives.readiness import Unread
-from sds.members_and_directives.readiness_found import PASSED, Found, couldnt_read, lacks
+from sds.members_and_directives.readiness_found import HEAD, PASSED, Found, couldnt_read, lacks
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_rule import Protection
 from sds.modules.github.branch_ruleset import RequiredCheck
@@ -95,7 +95,7 @@ def update_readiness(
     if not npm:
         found.append(lacks(NPM_ITEM))
     elif head.answer is not Read.THE_ANSWER or head.value is None:
-        found.append(couldnt_read(head))
+        found.append(couldnt_read(HEAD, head))
     else:
         found += npms_files(repository, head.value)
     if isinstance(protection, Found):
@@ -158,7 +158,7 @@ def _unserved(read: GitHubAnswer[object], item: str, path: str) -> Found:
     """A file that isn't there, or can't be used as it is, is missing; else it's unread."""
     if read.answer is Read.NOT_THERE:
         return lacks(item)
-    return lacks(_usable(path, read.reason)) if read.unusable else couldnt_read(read)
+    return lacks(_usable(path, read.reason)) if read.unusable else couldnt_read(item, read)
 
 
 def _usable(path: str, reason: str) -> str:

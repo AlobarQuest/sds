@@ -57,6 +57,11 @@ from sds.identity_and_secrets.landlord_create_app import AppAsk
 from sds.identity_and_secrets.landlord_create_change_manager import ChangeManagerAsk
 from sds.identity_and_secrets.landlord_create_database import DatabaseAsk
 from sds.members_and_directives.footprint import Migrations
+from sds.members_and_directives.onboarding_proposal import (
+    AppToCreate,
+    DatabaseToCreate,
+    ToCreate,
+)
 from sds.orchestrator.actors import Actor
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import AppAt, HowOnboarded, Onboarded
@@ -85,7 +90,7 @@ class OnboardingFileError(ValueError):
 @dataclass(frozen=True)
 class Creates:
     """The landlord's asks onboarding makes: the client's Change Manager, and the member's app and
-    databases it creates, if any."""
+    databases it creates, if any, the databases in the footprint's order."""
 
     change_manager: ChangeManagerAsk
     app: AppAsk | None
@@ -96,6 +101,29 @@ class Creates:
         """The landlord's names of the member's app and databases onboarding creates."""
         app = () if self.app is None else (self.app.resource,)
         return frozenset({*app, *(each.resource for each in self.databases)})
+
+    @property
+    def to_create(self) -> ToCreate:
+        """What these asks create for the member, as the client approves it."""
+        app = self.app
+        return ToCreate(
+            app=None
+            if app is None
+            else AppToCreate(
+                branch=app.branch,
+                port=app.port,
+                cpu_millicores=app.cpu_millicores,
+                memory_mib=app.memory_mib,
+            ),
+            databases=tuple(
+                DatabaseToCreate(
+                    name=each.resource,
+                    cpu_millicores=each.cpu_millicores,
+                    memory_mib=each.memory_mib,
+                )
+                for each in self.databases
+            ),
+        )
 
     def without(self, created: frozenset[str]) -> "Creates":
         """These asks, less the app and databases `created` names, which are there already."""
@@ -248,7 +276,11 @@ def _databases(value: object, footprint: Onboarded, network: str) -> tuple[Datab
     table = _table(value, f"the file's {CREATES}.{DATABASES}")
     if not set(table) <= set(footprint.databases):
         raise OnboardingFileError(f"the file's {CREATES} has a database the footprint doesn't")
-    return tuple(DatabaseAsk(name, network, *_whole(table[name], LIMITS)) for name in table)
+    return tuple(
+        DatabaseAsk(name, network, *_whole(table[name], LIMITS))
+        for name in footprint.databases
+        if name in table
+    )
 
 
 def _whole(

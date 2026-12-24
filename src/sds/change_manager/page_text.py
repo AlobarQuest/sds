@@ -194,7 +194,7 @@ ONBOARDING_ASKED: Final = (
     " that one stays in force until then, and if you refuse this one."
 )
 ONBOARDING_FOOTPRINT: Final = "What the member needs to run"
-ONBOARDING_REPLACES: Final = "It replaces the onboarding you approved with the fingerprint"
+ONBOARDING_REPLACES: Final = "It replaces the onboarding you approved before, whose fingerprint is"
 ONBOARDING_CREATES: Final = "What's created once you approve"
 NOTHING_CREATED: Final = "Nothing is created."
 DATABASE: Final = "Database"
