@@ -95,7 +95,7 @@ check that the instance and the landlord are ready.
 ## Results on the shared server
 
 The tests above, run with the test client devtest on the shared server, 2026-12-23 and 2026-12-24 (UTC).
-The evidence of each, with its times, is in the comments of AppWardens/sds-work#58.
+The evidence of each test on `52cafa5d` or `17d0ddd2`, with its times, is in the comments of AppWardens/sds-work#58. The tests on `361ee305` were run with an HQ session, and their evidence is in HQ's progress log for 2026-12-24 (AlobarQuest/sds-hq, `state/progress.md`); this table holds their results.
 
 | Test | Release | Result |
 |---|---|---|
