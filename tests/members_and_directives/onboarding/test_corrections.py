@@ -326,19 +326,27 @@ def test_a_create_thats_not_done_leaves_the_last_approved_onboarding_in_force(
     assert names(reads) == (DATABASE,)
 
 
-def test_an_onboarding_proposed_before_isnt_proposed_last_again(run, onboarded, record):
-    run(MOVED)
-    answer(record)
+def test_an_onboarding_waiting_before_another_isnt_proposed_last_again(run, onboarded, record):
+    """Nothing came in force between the two, so it's the same onboarding."""
     run(MOVED)
     moved_again = MOVED.replace("new.example.test", "newer.example.test")
-    run(moved_again)
-    answer(record)
     run(moved_again)
     outcome = run(MOVED)
     assert (outcome.step, outcome.reason) == (Step.REFUSED, PROPOSED_BEFORE)
     proposed = latest_proposed(record.entries(MEMBER))
     assert proposed is not None and proposed.deploys is not None
     assert proposed.deploys.health_host == "newer.example.test"
+
+
+def test_an_onboarding_in_force_before_is_proposed_again_over_the_one_in_force_now(
+    run, onboarded, record, reads
+):
+    moved_again = MOVED.replace("new.example.test", "newer.example.test")
+    for text in (MOVED, moved_again, MOVED):
+        assert run(text).step is Step.PROPOSED
+        answer(record)
+        assert run(text).step is Step.ONBOARDED
+    assert health_host(reads) == "new.example.test"
 
 
 def test_a_member_onboarded_by_hand_is_proposed_to_the_client(run, record, landlord, reads):

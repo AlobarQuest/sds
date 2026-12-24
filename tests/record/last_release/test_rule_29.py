@@ -7,7 +7,7 @@ import re
 import pytest
 
 from sds.checks.result import Answer
-from sds.members_and_directives.onboarding_proposal import PARTS
+from sds.members_and_directives.onboarding_proposal import MORE_PARTS, PARTS, ToCreate
 from sds.record.errors import UnreadableEntryError
 from sds.record.last_release import (
     LIST,
@@ -23,7 +23,7 @@ from sds.record.last_release import (
     written,
 )
 from sds.record.onboarding_entries import OnboardingProposed
-from sds.record.samples import READINESS, onboarded, onboarding_with_what_isnt_written_yet
+from sds.record.samples import READINESS, onboarded, onboarding_proposed
 
 LAST = LastRelease("c3" * 20, "0002_member_entries", {"Held": frozenset({"commit"})})
 
@@ -81,18 +81,39 @@ def test_rule_29_a_field_read_ahead_goes_on_the_list_only_when_its_read():
         read([("Reported", body | {"color": "red"})])
 
 
+def already_written(ahead):
+    """The kinds in `ahead` whose body holds no field this code doesn't write already."""
+    writes = written()
+    return [kind for kind, body in ahead if read([(kind, body)])[kind] == writes[kind]]
+
+
 def test_rule_29_what_this_code_reads_ahead_is_read_and_isnt_written_yet():
-    """One that's written comes off `READ_AHEAD`."""
-    reads, writes = read(), written()
-    assert all(reads[kind] - writes[kind] for kind, _body in READ_AHEAD)
+    """One that's written comes off `READ_AHEAD`, which may hold nothing."""
+    assert already_written([("Reported", {"happened": "x", "kind": "k", "values": []})]) == [
+        "Reported"
+    ]
+    assert already_written(READ_AHEAD) == []
 
 
-def test_rule_29_an_onboarding_proposed_reads_its_next_parts_and_leaves_them_unwritten():
-    ahead = onboarding_with_what_isnt_written_yet(MEMBER)
-    assert entry_ahead("OnboardingProposed", ahead.content()) == ahead
-    proposed = OnboardingProposed.of(onboarded(MEMBER), READINESS)
-    assert (proposed.creates, proposed.unread, proposed.replaces) == (None, None, None)
-    assert proposed.content().keys() == set(PARTS)
+@pytest.mark.parametrize("part", MORE_PARTS)
+def test_rule_29_the_last_release_reads_each_part_an_onboarding_proposed_writes(part):
+    """Each is written, so a last release that didn't read it fails the check."""
+    proposed = OnboardingProposed.of(
+        onboarded(MEMBER),
+        READINESS,
+        ToCreate(app=None, databases=()),
+        onboarding_proposed(MEMBER).fingerprint,
+    )
+    assert proposed.content().keys() == {*PARTS, *MORE_PARTS}
+    last = the_last_release()
+    unread = {field for field in last.reads["OnboardingProposed"] if field.split(".")[0] == part}
+    fewer = last.reads["OnboardingProposed"] - unread
+    result = check_the_last_release(
+        dataclasses.replace(last, reads={**last.reads, "OnboardingProposed": fewer})
+    )
+    assert result.answer is Answer.FAILED
+    for field in unread:
+        assert f"OnboardingProposed.{field} is written" in result.reason
 
 
 def filled_parts(value):

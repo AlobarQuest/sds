@@ -363,8 +363,9 @@ def every_kind(work: str) -> tuple[Entry, ...]:
 def with_every_part(work: str, member: MemberName) -> tuple[Entry | MemberEntry, ...]:
     """The parts that no entry of `every_kind` or `about_member` holds, each filled in an entry
     here: a version with a dependency, an advisory, and a setting; a candidate with a commit; an ask
-    of a person that passes on a reply; a footprint with migrations; and an onboarding refused with
-    a reason. They're samples of what's written, not one work's story."""
+    of a person that passes on a reply; a footprint with migrations; an onboarding that creates an
+    app and a database and replaces another; and one refused with a reason. They're samples of
+    what's written, not one work's story."""
     said = replied(work, "ask", Reply(CLIENT, "yes"))
     ask = PersonCall(
         name="ask again", ask="?", passes=(said.key,), of=ActorKind.PERSON_AT_THE_CLIENT
@@ -397,6 +398,7 @@ def with_every_part(work: str, member: MemberName) -> tuple[Entry | MemberEntry,
         ),
         entry,
         proposed,
+        onboarding_correction(member),
         replace(approved, answer=Answer.REFUSE, reason="not now"),
     )
 
@@ -615,21 +617,18 @@ def onboarding_proposed(member: MemberName) -> OnboardingProposed:
     return approval_of(onboarded(member))[0]
 
 
-def onboarding_with_what_isnt_written_yet(member: MemberName) -> OnboardingProposed:
-    """An onboarding proposed with each part that's read and not written yet: what it creates, what
-    couldn't be read, and the onboarding it replaces."""
+def onboarding_correction(member: MemberName) -> OnboardingProposed:
+    """An onboarding proposed that creates an app and a database, and replaces
+    `onboarding_proposed`."""
     entry = replace(onboarded(member), databases=("database-resource-1",))
-    return replace(
-        approval_of(entry)[0],
-        creates=ToCreate(
-            app=AppToCreate(branch="main", port=3000, cpu_millicores=500, memory_mib=256),
-            databases=(
-                DatabaseToCreate(name="database-resource-1", cpu_millicores=250, memory_mib=512),
-            ),
+    creates = ToCreate(
+        app=AppToCreate(branch="main", port=3000, cpu_millicores=500, memory_mib=256),
+        databases=(
+            DatabaseToCreate(name="database-resource-1", cpu_millicores=250, memory_mib=512),
         ),
-        unread=((ReadyFor.BACKUPS, Unread("the landlord's list", "the landlord answered 502")),),
-        replaces=onboarding_proposed(member).fingerprint,
     )
+    replaces = onboarding_proposed(member).fingerprint
+    return OnboardingProposed.of(entry, READINESS, creates, replaces)
 
 
 def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, OnboardingAnswered]:
@@ -640,8 +639,10 @@ def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, Onboard
 def approval_of(entry: Onboarded) -> tuple[OnboardingProposed, OnboardingAnswered]:
     """The onboarding of `entry`'s footprint, proposed, and the client's approval of it, after which
     the record adds `entry`. Its health address is missing, for the Warden to add outside SDS, and
-    its databases' backups couldn't be checked."""
-    proposed = OnboardingProposed.of(entry, READINESS)
+    its databases' backups couldn't be checked. It creates nothing."""
+    proposed = OnboardingProposed.of(
+        entry, READINESS, ToCreate(app=None, databases=()), replaces=None
+    )
     answered = OnboardingAnswered(
         member=entry.member,
         by=CLIENT,

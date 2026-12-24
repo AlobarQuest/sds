@@ -7,6 +7,11 @@ the client's approval naming its fingerprint. An earlier proposal's answer appro
 new one is proposed. That says nothing of the onboarding in force, which stays so whatever is
 proposed after it: `sds.record.onboarding_in_force` gives that one.
 
+A proposal asks what an earlier one asked (`asked_before`) when both replace the same onboarding in
+force and differ in nothing but what couldn't be read, or why. That changes nothing the client
+decides: which features are on follows from what's missing and each feature's answer. So a read that
+fails for another reason never asks the client again what they refused.
+
 The member's record refuses three entries, inside the member's lock, after its repeat check:
 
 - an `OnboardingAnswered` that doesn't answer the latest onboarding proposed, or with none
@@ -19,12 +24,13 @@ The member's record refuses three entries, inside the member's lock, after its r
 
 from collections.abc import Sequence
 
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberEntry
 from sds.record.member_parts import Onboarded
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
-from sds.record.onboarding_in_force import IN_FORCE, in_force, is_a_correction
+from sds.record.onboarding_in_force import IN_FORCE, created_by, in_force, is_a_correction
 
 
 def latest_proposed(entries: Sequence[MemberEntry]) -> OnboardingProposed | None:
@@ -54,6 +60,48 @@ def approved(entries: Sequence[MemberEntry]) -> OnboardingProposed | None:
         return None
     answer = answer_to(entries, proposed)
     return proposed if answer is not None and answer.answer is Answer.APPROVE else None
+
+
+def replaced_now(entries: Sequence[MemberEntry]) -> Fingerprint | None:
+    """The fingerprint of the proposal in force, which one proposed now replaces; None when no
+    onboarding is in force, or the one in force was never proposed."""
+    force = in_force(entries)
+    return None if force is None or force.proposed is None else force.proposed.fingerprint
+
+
+def says_what_it_creates(proposed: OnboardingProposed) -> bool:
+    """Whether `proposed` gives the branch, port, and limits of all it creates: one written before
+    those were doesn't, unless it creates nothing."""
+    return proposed.creates is not None or not created_by(proposed)
+
+
+def asked_before(
+    entries: Sequence[MemberEntry], proposal: OnboardingProposed
+) -> OnboardingProposed | None:
+    """The last onboarding proposed that asks the client what `proposal` does, or None.
+
+    One written before a proposal had all its parts is compared by the parts it has, and by what
+    was in force when it was proposed. When it doesn't say what it creates, it asks the same only
+    once refused: otherwise the client is asked again, to see what's created."""
+    now = _asked(proposal, proposal.replaces)
+    for at in reversed(range(len(entries))):
+        earlier = entries[at]
+        if type(earlier) is not OnboardingProposed:
+            continue
+        before = _asked(earlier, replaced_now(entries[:at]))
+        if any(now[part] != held for part, held in before.items()):
+            continue
+        answered = answer_to(entries, earlier)
+        refused = answered is not None and answered.answer is Answer.REFUSE
+        if refused or says_what_it_creates(earlier):
+            return earlier
+    return None
+
+
+def _asked(proposed: OnboardingProposed, replaces: Fingerprint | None) -> dict[str, object]:
+    """What `proposed` asks the client: its content, less what couldn't be read and why."""
+    said = {part: held for part, held in proposed.content().items() if part != "unread"}
+    return said | {"replaces": replaces}
 
 
 def refusal_of_onboarding(kept: Sequence[MemberEntry], entry: MemberEntry) -> str | None:

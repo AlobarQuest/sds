@@ -1,6 +1,6 @@
 # What the last release reads from a record. `sds.record.last_release` writes it, never a
 # person, and `docs/operations/release-of-sds.md` says when.
-commit = "c02589a38c3af88a7d591f9330e13304efd1f831"
+commit = "17d0ddd2983349a3c3abdd828659cb141d37fb63"
 migration = "0002_member_entries"
 
 [reads]
@@ -174,6 +174,16 @@ Onboarded = [
     "resource",
 ]
 OnboardingProposed = [
+    "creates",
+    "creates.app",
+    "creates.app.branch",
+    "creates.app.cpu_millicores",
+    "creates.app.memory_mib",
+    "creates.app.port",
+    "creates.databases",
+    "creates.databases.cpu_millicores",
+    "creates.databases.memory_mib",
+    "creates.databases.name",
     "footprint",
     "footprint.commands",
     "footprint.databases",
@@ -198,6 +208,12 @@ OnboardingProposed = [
     "readiness",
     "readiness.answer",
     "readiness.feature",
+    "replaces",
+    "unread",
+    "unread.feature",
+    "unread.reason",
+    "unread.status",
+    "unread.unread",
 ]
 OnboardingAnswered = [
     "answer",

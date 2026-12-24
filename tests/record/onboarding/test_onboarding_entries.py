@@ -10,12 +10,13 @@ from sds.checks.result import Answer as CheckAnswer
 from sds.members_and_directives.onboarding_proposal import fingerprint_of_content
 from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor, Unread
 from sds.record.member_entries import MemberName
+from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import MEMBER_ROWS
 from sds.record.samples import (
     onboarded,
     onboarding_approved,
+    onboarding_correction,
     onboarding_proposed,
-    onboarding_with_what_isnt_written_yet,
 )
 
 MEMBER = MemberName(client="client-a", name="app-a")
@@ -81,8 +82,8 @@ def test_a_proposal_that_isnt_whole_is_refused_as_its_made(changed):
         replace(onboarding_proposed(MEMBER), **changed)
 
 
-def test_a_proposal_with_its_next_parts_comes_back_from_its_row():
-    proposed = onboarding_with_what_isnt_written_yet(MEMBER)
+def test_a_proposal_with_all_its_parts_comes_back_from_its_row():
+    proposed = onboarding_correction(MEMBER)
     row = MEMBER_ROWS.row_of(proposed)
     assert MEMBER_ROWS.entry_of(row | {"number": 1, "body": _body(proposed)}) == proposed
 
@@ -102,9 +103,49 @@ def test_a_proposal_with_its_next_parts_comes_back_from_its_row():
         "a fingerprint that isn't one",
     ],
 )
-def test_a_proposals_next_parts_that_dont_fit_it_are_refused(changed):
+def test_a_proposals_parts_that_dont_fit_it_are_refused(changed):
     with pytest.raises(ValueError):
-        replace(onboarding_with_what_isnt_written_yet(MEMBER), **changed)
+        replace(onboarding_correction(MEMBER), **changed)
+
+
+def test_a_proposal_written_before_these_parts_were_reads_and_keeps_its_fingerprint():
+    """The body and the name are as the release before wrote them."""
+    name = "014d06ac7f5ee19b4fde678690369cd95ad66dea6339ed43a20ab190c83d3969"
+    body = {
+        "footprint": {
+            "owner": "example-owner",
+            "repository": "example-app",
+            "resource": "repository-resource-1",
+            "npm": True,
+            "commands": ["test", "build"],
+            "databases": [],
+            "deploys": {
+                "app": "app-resource-1",
+                "running_commit_host": "app.example.test",
+                "running_commit_path": "/commit",
+                "health_host": "app.example.test",
+                "health_path": "/health",
+            },
+            "migrations": None,
+        },
+        "missing": [
+            {
+                "feature": "Deploy",
+                "missing": "a health address",
+                "added_by": "added outside SDS",
+            }
+        ],
+        "readiness": [
+            {"feature": "Update", "answer": "passed"},
+            {"feature": "Deploy", "answer": "failed"},
+            {"feature": "Backups", "answer": "couldn't check"},
+        ],
+    }
+    row = MEMBER_ROWS.row_of(onboarding_proposed(MEMBER))
+    kept = MEMBER_ROWS.entry_of(row | {"number": 1, "name": name, "body": body})
+    assert type(kept) is OnboardingProposed
+    assert (kept.creates, kept.unread, kept.replaces) == (None, None, None)
+    assert (kept.name, _body(kept)) == (name, body)
 
 
 def _body(entry):

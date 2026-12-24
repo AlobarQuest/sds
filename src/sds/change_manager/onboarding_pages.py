@@ -72,7 +72,7 @@ def onboarding_shown(onboarding: Onboarding) -> str:
         said = _creates(content["creates"], content["footprint"])
         creates = f"<h3>{text.ONBOARDING_CREATES}</h3>{said}"
     if "replaces" in content:
-        replaces = f"<p>{text.ONBOARDING_REPLACES}: {_said(content['replaces'])}</p>"
+        replaces = f"<p>{text.ONBOARDING_REPLACES} {_fingerprint(content['replaces'])}</p>"
     fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
     return (
         f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>{replaces}"
@@ -276,6 +276,13 @@ def _names(names: object) -> str:
 
 def _are_names(given: object) -> TypeGuard[list[str]]:
     return isinstance(given, list) and all(type(name) is str for name in given)
+
+
+def _fingerprint(value: object) -> str:
+    """A fingerprint in the stored content, as the page shows the onboarding's own."""
+    if type(value) is str:
+        return f"<code>{escaped(FINGERPRINT_PREFIX + value)}</code>"
+    return _said(value)
 
 
 def _said(value: object) -> str:

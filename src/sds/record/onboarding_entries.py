@@ -7,9 +7,9 @@ content `sds.members_and_directives.onboarding_proposal` states. Its fingerprint
 and its name is the fingerprint, so the same proposal sent again by the same Warden adds nothing,
 whenever it's sent, and a new proposal is a new entry. A proposal already kept is never proposed
 last again: the one proposed last is the last one added. The Warden runs onboarding, so it's the
-Warden's. Each feature's readiness is there once, and what's missing names only those features. What
-it creates, what couldn't be read, and the onboarding it replaces are read and not written yet: `of`
-leaves them out (`sds.record.last_release.READ_AHEAD`).
+Warden's. Each feature's readiness is there once, and what's missing names only those features. One
+written before a proposal said what it creates, what couldn't be read, and the onboarding it
+replaces says none of the three.
 
 `OnboardingAnswered` is the client's answer to one proposal: approve or refuse, with a reason if
 they give one. Only a person at the client gives it (rules 7 and 31). Its name is the fingerprint
@@ -31,6 +31,7 @@ from sds.members_and_directives.onboarding_proposal import (
     fingerprint_of_content,
     proposed_of,
     unread_content,
+    unread_of,
 )
 from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor, Unread
 from sds.orchestrator.actors import ActorKind
@@ -42,8 +43,8 @@ from sds.record.member_parts import FOOTPRINT_FIELDS, FootprintEntry, Onboarded
 @dataclass(frozen=True, kw_only=True)
 class OnboardingProposed(FootprintEntry):
     """`missing` is each missing item with its feature, and `readiness` each feature's answer, in
-    the order the readiness checks give them. `creates`, `unread`, and `replaces` are None for a
-    proposal that doesn't say."""
+    the order the readiness checks give them. `creates` and `unread` are None for a proposal written
+    before they were, and `replaces` for that and for one that replaces none."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
@@ -85,9 +86,16 @@ class OnboardingProposed(FootprintEntry):
             raise ValueError("an onboarding proposed creates the footprint's databases, each once")
 
     @classmethod
-    def of(cls, onboarded: Onboarded, readiness: Readiness) -> Self:
-        """The proposal of `onboarded`'s footprint, with what the readiness checks found, for its
-        member, by its actor, at its time."""
+    def of(
+        cls,
+        onboarded: Onboarded,
+        readiness: Readiness,
+        creates: ToCreate,
+        replaces: Fingerprint | None,
+    ) -> Self:
+        """The proposal of `onboarded`'s footprint, with what the readiness checks found, what it
+        creates, and the proposal in force that it replaces, if any, for its member, by its actor,
+        at its time."""
         footprint = {name: getattr(onboarded, name) for name in FOOTPRINT_FIELDS}
         missing, answers = proposed_of(readiness)
         return cls(
@@ -96,6 +104,9 @@ class OnboardingProposed(FootprintEntry):
             at=onboarded.at,
             missing=missing,
             readiness=answers,
+            creates=creates,
+            unread=unread_of(readiness),
+            replaces=replaces,
             **footprint,
         )
 

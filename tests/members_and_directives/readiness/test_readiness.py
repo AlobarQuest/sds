@@ -4,7 +4,7 @@ and who adds it, and which features are on."""
 import pytest
 
 from sds.checks.result import Answer, Result
-from sds.members_and_directives.onboarding_proposal import features_on
+from sds.members_and_directives.onboarding_proposal import ToCreate, features_on
 from sds.members_and_directives.readiness import (
     ADDRESSES_ITEM,
     TAKING_IT_OVER,
@@ -25,6 +25,7 @@ from sds.members_and_directives.readiness_checks import (
     https_item,
     readiness_of,
 )
+from sds.members_and_directives.readiness_found import HEAD as HEAD_ITEM
 from sds.members_and_directives.update_readiness import LOCK_FILE_ITEM, NPM_ITEM
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_rule import BranchRule, Protection
@@ -55,9 +56,12 @@ CREATED_DATABASE = Missing(f"the database {DATABASE}", AddedBy.ONBOARDING)
 ADDRESSES = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING)
 
 
+NOTHING = ToCreate(app=None, databases=())
+
+
 def on(entry, readiness):
     """The features on once the client approves the onboarding proposed from `readiness`."""
-    return features_on(OnboardingProposed.of(entry, readiness).content())
+    return features_on(OnboardingProposed.of(entry, readiness, NOTHING, None).content())
 
 
 def feature(readiness, which):
@@ -97,7 +101,7 @@ def test_a_head_that_cant_be_read_is_couldnt_check_for_every_file(readers, repos
     readiness = readiness_of(EVERYTHING, frozenset(), False, readers)
     for which in (ReadyFor.UPDATE, ReadyFor.DEPLOY):
         assert feature(readiness, which).answer is Answer.COULDNT_CHECK
-        assert Unread("the head", "GitHub answered 502", 502) in feature(readiness, which).unread
+        assert Unread(HEAD_ITEM, "GitHub answered 502", 502) in feature(readiness, which).unread
     reads = {"file_at", "manifest_text", "locked_versions"}
     assert not any(asked[0] in reads for asked in repository.asked)
 

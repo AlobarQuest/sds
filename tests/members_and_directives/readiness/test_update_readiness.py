@@ -149,12 +149,14 @@ def test_a_locked_version_thats_not_a_full_one_is_a_reason(update, repository):
     assert "left-pad" in found.missing[0].what and MARKER not in found.missing[0].what
 
 
-@pytest.mark.parametrize("which", ["manifest", "locked"])
-def test_a_file_github_wont_show_is_couldnt_check_with_its_status(update, repository, which):
+@pytest.mark.parametrize(
+    ("which", "item"), [("manifest", MANIFEST_ITEM), ("locked", LOCK_FILE_ITEM)]
+)
+def test_a_file_github_wont_show_is_couldnt_check_with_its_status(update, repository, which, item):
     setattr(repository, which, couldnt("a file", status=403))
     found = update()
     assert (found.answer, found.missing) == (Answer.COULDNT_CHECK, ())
-    assert found.unread == (Unread("a file", "GitHub answered 403", 403),)
+    assert found.unread == (Unread(item, "GitHub answered 403", 403),)
 
 
 def test_a_failed_item_outranks_one_that_couldnt_be_checked(update, repository):

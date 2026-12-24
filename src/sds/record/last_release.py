@@ -26,8 +26,8 @@ The last release can't read that either, so a person sees that it's read one rel
 written.
 
 A field that's read and not written yet is in no sample, so its body goes in `READ_AHEAD`, by its
-kind's name, and comes off once the code writes it. An onboarding proposed is named by its body's
-fingerprint, so its row is given that name.
+kind's name, and comes off once the code writes it. It holds nothing while every field is written.
+An onboarding proposed is named by its body's fingerprint, so its row is given that name.
 """
 
 import ast
@@ -47,20 +47,13 @@ from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.migrate import last_migration, number_of
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import rows_for
-from sds.record.samples import (
-    about_member,
-    every_kind,
-    onboarding_with_what_isnt_written_yet,
-    with_every_part,
-)
+from sds.record.samples import about_member, every_kind, with_every_part
 
 CHECK: Final = "the last release reads what this code writes"
 LIST: Final = Path(__file__).with_name("last_release.toml")
 CODE: Final = Path(__file__).parents[1]
 MEMBER: Final = MemberName("client", "member")
-READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = (
-    ("OnboardingProposed", onboarding_with_what_isnt_written_yet(MEMBER).content()),
-)
+READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = ()
 
 Fields = Mapping[str, frozenset[str]]
 

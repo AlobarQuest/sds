@@ -8,11 +8,12 @@
    feature's answer, as the Warden's `OnboardingProposed`, and stops: the client approves it in
    Change Manager. The checks push one branch to the member's repository and wait for its checks,
    up to a time limit, unless the file says those checks hold a production secret. A proposal is for
-   this file when it holds the file's footprint; lists, as onboarding creates it, just what the
-   file's `[creates]` creates; and says those checks hold a production secret just when the file
-   does.
+   this file when it holds the file's footprint; gives just what the file's `[creates]` creates,
+   each with its branch, port, and limits; and says those checks hold a production secret just when
+   the file does. So what's created is what the client approved.
 2. With it proposed and unanswered, it stops, and asks and adds nothing.
-3. With it refused, it stops. A new proposal is a run with a changed file.
+3. With it refused, it stops. A new proposal is a run with a changed file. One that differs only
+   in what couldn't be read, or why, is no new proposal (`asked_before`).
 4. With it approved, it asks the landlord to create each database, then the app, the file names,
    and adds onboarding's entry with the features on. A create refused or couldn't check stops it
    with the reason in fixed words, and nothing is recorded as onboarded. Running it again asks
@@ -29,10 +30,15 @@ Run for a member that's onboarded, it corrects the onboarding by the same steps:
   running commit now.
 - Until the client approves the new one, and after they refuse it, the last approved one stays in
   force. Readiness that was refused is proposed again only once it changes.
+- The proposal names the one in force that it replaces, so a member can be corrected back to an
+  earlier footprint: that's a new proposal, which the client approves again.
 - Once approved, it creates only what onboarding didn't create for the member before, and then adds
   the fact that puts the correction in force (`sds.record.onboarding_in_force`).
 - It removes nothing. `Outcome.left` names what the footprint in force names and the file's doesn't.
 - Change Manager is there already, so it isn't asked for.
+
+A proposal written before proposals gave the branch, port, and limits doesn't say all the client
+approves. So one that creates something is proposed again, whole, unless the client refused it.
 
 The features on are `features_once_created`'s, once each create is answered created: the create's
 caller checks that reply names exactly the resource asked (HQ's call: no other landlord ask). They
@@ -79,7 +85,13 @@ from sds.record.errors import RefusedOnboardingError
 from sds.record.member_entries import MemberEntry
 from sds.record.member_parts import Onboarded
 from sds.record.member_record import MemberRecord
-from sds.record.onboarding_approval import answer_to, latest_proposed
+from sds.record.onboarding_approval import (
+    answer_to,
+    asked_before,
+    latest_proposed,
+    replaced_now,
+    says_what_it_creates,
+)
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.onboarding_in_force import (
     InForce,
@@ -195,23 +207,29 @@ def _next_step(run: _Run) -> Outcome:
     came_already = run.force is not None and run.force.proposed == proposed
     if proposed is not None and not came_already and _for_the_file(proposed, run):
         answered = answer_to(run.entries, proposed)
-        if answered is None:
-            return Outcome(Step.AWAITING)
-        if answered.answer is Answer.APPROVE:
+        if answered is not None and answered.answer is Answer.REFUSE:
+            if run.changes_the_footprint:
+                return Outcome(Step.REFUSED_BY_THE_CLIENT)
+        elif says_what_it_creates(proposed):
+            if answered is None:
+                return Outcome(Step.AWAITING)
             return _create_and_record(proposed, run)
-        if run.changes_the_footprint:
-            return Outcome(Step.REFUSED_BY_THE_CLIENT)
     return _propose(run)
 
 
 def _for_the_file(proposed: OnboardingProposed, run: _Run) -> bool:
-    """Whether `proposed` holds the file's footprint, lists, as onboarding creates it, just what
-    this run creates, and says the checks hold a production secret just when the file does."""
+    """Whether `proposed` holds the file's footprint, creates just what this run does, with the
+    same branch, port, and limits, and says the checks hold a production secret just when the file
+    does. One that doesn't give those is compared by the names of what it creates."""
     said = any(item.what == SECRETS_ITEM for _, item in proposed.missing)
+    if proposed.creates is None:
+        creates_the_same = created_by(proposed) == run.creates.names
+    else:
+        creates_the_same = proposed.creates == run.creates.to_create
     return (
         said is run.checks_hold_secrets
         and proposed.footprint() == run.footprint.footprint()
-        and created_by(proposed) == run.creates.names
+        and creates_the_same
     )
 
 
@@ -227,12 +245,15 @@ def _propose(run: _Run) -> Outcome:
     readiness = readiness_of(
         footprint, creates.names, run.checks_hold_secrets, readers, run.created
     )
-    proposal = OnboardingProposed.of(footprint, readiness)
+    proposal = OnboardingProposed.of(
+        footprint, readiness, creates.to_create, replaced_now(run.entries)
+    )
     stops = _nothing_to_propose(run, proposal, readiness)
     if stops is not None:
         return stops
-    if any(type(each) is OnboardingProposed and each.name == proposal.name for each in run.entries):
-        return _proposed_before(proposal, run.entries)
+    earlier = asked_before(run.entries, proposal)
+    if earlier is not None:
+        return _proposed_before(earlier, run.entries)
     return _add(parts.record, proposal, PROPOSED_BY_ANOTHER) or Outcome(Step.PROPOSED)
 
 
@@ -241,7 +262,8 @@ def _nothing_to_propose(
 ) -> Outcome | None:
     """Why `proposal`, of what the readiness checks `found`, isn't proposed in place of the
     onboarding in force: neither its footprint nor its readiness changed, or something can't be read
-    now, so whether a feature changed isn't known. None when it's to be proposed."""
+    now, so whether a feature changed isn't known, from the one in force or from one the client
+    refused last for the same file. None when it's to be proposed."""
     force = run.force
     if force is None or force.proposed is None:
         return None
@@ -249,6 +271,11 @@ def _nothing_to_propose(
     before = _answers(force.proposed, on)
     now = _answers(proposal, features_once_created(proposal))
     lacked = _lacks_from_outside(force.proposed)
+    known = [(before, lacked)]
+    refused = _refused_last(run)
+    if refused is not None:
+        answers = _answers(refused, features_once_created(refused))
+        known.append((answers, _lacks_from_outside(refused)))
     unsure = [
         each.feature
         for each in found.features
@@ -258,7 +285,10 @@ def _nothing_to_propose(
             and (
                 each.feature in on
                 if run.changes_the_footprint
-                else _may_only_seem_changed(each, before.get(each.feature), lacked)
+                else any(
+                    _may_only_seem_changed(each, answers.get(each.feature), lacks)
+                    for answers, lacks in known
+                )
             )
         )
     ]
@@ -268,6 +298,15 @@ def _nothing_to_propose(
     changes = run.changes_the_footprint or bool(run.creates.names)
     unchanged = not changes and (before, lacked) == (now, _lacks_from_outside(proposal))
     return Outcome(Step.ALREADY_ONBOARDED) if unchanged else None
+
+
+def _refused_last(run: _Run) -> OnboardingProposed | None:
+    """The onboarding proposed last, when it's for the file and the client refused it."""
+    proposed = latest_proposed(run.entries)
+    if proposed is None or not _for_the_file(proposed, run):
+        return None
+    answered = answer_to(run.entries, proposed)
+    return proposed if answered is not None and answered.answer is Answer.REFUSE else None
 
 
 def _answers(proposed: OnboardingProposed, on: tuple[ReadyFor, ...]) -> dict[ReadyFor, CheckAnswer]:
@@ -293,10 +332,9 @@ def _may_only_seem_changed(
     return not had <= set(found.missing)
 
 
-def _proposed_before(proposal: OnboardingProposed, entries: Sequence[MemberEntry]) -> Outcome:
-    latest = latest_proposed(entries)
-    if latest is not None and latest.name == proposal.name:
-        answered = answer_to(entries, latest)
+def _proposed_before(earlier: OnboardingProposed, entries: Sequence[MemberEntry]) -> Outcome:
+    if earlier == latest_proposed(entries):
+        answered = answer_to(entries, earlier)
         if answered is not None and answered.answer is Answer.REFUSE:
             return Outcome(Step.REFUSED_BY_THE_CLIENT)
     return Outcome(Step.REFUSED, PROPOSED_BEFORE)
