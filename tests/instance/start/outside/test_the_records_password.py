@@ -110,7 +110,7 @@ def test_the_record_opens_with_the_value_set_aside_once_the_secrets_is_refused(o
     assert IN_THE_STORE not in said.out + said.err and THE_ROLES not in said.out + said.err
 
 
-@pytest.mark.parametrize("set_aside", [None, ANOTHER])
+@pytest.mark.parametrize("set_aside", [None, ANOTHER], ids=["none", "another value"])
 def test_a_record_that_no_value_opens_isnt_opened(opens, set_aside):
     with pytest.raises(OperationalError):
         opens(IN_THE_STORE, set_aside=set_aside)
