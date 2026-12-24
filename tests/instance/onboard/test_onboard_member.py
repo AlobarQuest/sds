@@ -89,6 +89,16 @@ def test_a_footprint_file_that_fails_its_checks_is_refused_and_nothing_is_asked(
     assert (landlord.asked, record.kept) == ([], [])
 
 
+def test_a_host_longer_than_dns_takes_is_refused_in_plain_words_and_nothing_is_asked(
+    onboarding, landlord
+):
+    code, line = onboarding(FOOTPRINT.replace("app.example.test", f"{'a' * 64}.example.test"))
+    assert code == REFUSED
+    assert "is too long to be a host's" in line["reason"]
+    assert "a" * 64 not in line["reason"]
+    assert landlord.asked == []
+
+
 def test_a_file_with_no_answer_about_the_checks_secrets_is_refused_and_nothing_is_asked(
     onboarding, landlord, record
 ):

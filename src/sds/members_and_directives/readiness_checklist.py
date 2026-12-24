@@ -6,7 +6,8 @@ a clone in place of GitHub and on a footprint made of what was found. What nothi
 is added as couldn't check, so no feature passes for want of an answer: whether the checks hold a
 production secret, which databases the app has, and an address that wasn't found. An address that
 wasn't found is never asked for. An app's migrations need npm's files to be ones SDS serves, so what
-keeps SDS from serving the app's kind keeps Migrations from passing too.
+keeps SDS from serving the app's kind keeps Migrations from passing too. A lock file SDS can't use
+is one for the kind, Update, and Migrations alike.
 """
 
 from collections.abc import Callable
@@ -58,6 +59,7 @@ MIGRATIONS_ASKED: Final = "whether the app has a migration command"
 FOLDER_ASKED: Final = "which folder holds the app's migrations"
 COMMIT_PATH: Final = "where the app reports its running commit"
 HEALTH_PATH: Final = "where the app answers its health check"
+LOCK_AGAIN: Final = "Run npm install with a current npm, and commit the lock file"
 
 TO_DO: Final = {
     readiness_checks.DOCKERFILE_ITEM: f"Add a Dockerfile. {SAMPLES}",
@@ -80,7 +82,8 @@ TO_DO: Final = {
     ),
     update_readiness.NPM_ITEM: "SDS updates npm projects alone. Its other features don't need npm",
     update_readiness.MANIFEST_ITEM: "If the npm project is elsewhere, move it to the root",
-    update_readiness.LOCK_FILE_ITEM: "Run npm install with a current npm, and commit the lock file",
+    update_readiness.LOCK_FILE_ITEM: LOCK_AGAIN,
+    update_readiness.NOT_LOCKED_ITEM: LOCK_AGAIN,
     APP_ITEM: "Nothing now: onboarding creates it",
     ADDRESSES_ITEM: "Nothing now: SDS's first deploy brings them",
     WHOSE_APP: (

@@ -41,6 +41,7 @@ from sds.instance.clone import NotACloneError, clone_at
 from sds.instance.json_logs import configure_logging
 from sds.members_and_directives.draft_footprint import draft_footprint
 from sds.members_and_directives.found_in_app import facts_in
+from sds.members_and_directives.host_length import TOO_LONG, is_too_long
 from sds.members_and_directives.readiness_checklist import AppReads, checklist_of, checklist_text
 from sds.modules.health.reader import HealthReader
 from sds.modules.https_redirect.reader import read_redirect
@@ -52,9 +53,6 @@ DRAFT: Final = "footprint.toml"
 REPORT: Final = "readiness.md"
 # The seconds one request to the app may take in all, as an instance's `read_timeout` says.
 TIMEOUT: Final = 10.0
-# The most characters DNS takes in a name (RFC 1035, section 2.3.4), and in each part between dots.
-LONGEST_HOST: Final = 253
-LONGEST_LABEL: Final = 63
 
 SERVED: Final = 0
 REFUSED: Final = 2
@@ -139,11 +137,8 @@ def _host(given: str | None) -> str | None:
         # Not swallowed: refused in words that never repeat the address, which can hold a secret.
         why = "the address isn't a host alone, such as app.example.com, or https:// and one"
         raise RefusedError(why) from None
-    if len(host) > LONGEST_HOST or any(len(part) > LONGEST_LABEL for part in host.split(".")):
-        raise RefusedError(
-            f"the address is too long to be a host's: it can have {LONGEST_HOST} characters, and"
-            f" {LONGEST_LABEL} in each part between dots"
-        )
+    if is_too_long(host):
+        raise RefusedError(f"the address is {TOO_LONG}")
     return host
 
 

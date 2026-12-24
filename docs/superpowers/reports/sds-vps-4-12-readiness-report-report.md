@@ -32,7 +32,7 @@ The answers are the readiness checks that exist, run on a clone in place of GitH
 - A clone not at its default branch's head is refused: its files wouldn't be what SDS reads.
 - No git command is run: a repository's own settings can name a program for git to run.
 - `["?"]` marks a question: no key takes it, including the optional ones that a missing line would leave out unseen.
-- "A kind SDS can't serve" is what npm's manifest and lock file lack whatever they depend on. One dependency SDS can't update fails Update alone.
+- "A kind SDS can't serve" is a manifest or lock file SDS can't use, which one with no entry for a direct dependency is. One dependency SDS can't update fails Update alone.
 - `[creates.app]` is always drafted, with its limits as questions: whether SDS creates the app anew is a person's decision.
 - The samples are one page, not a folder: the areas check takes no JavaScript or Dockerfile under `docs/`.
 - The address's limit is 10 seconds a request, the server example's `read_timeout`.

@@ -131,6 +131,8 @@ ROOT_FILE: Final = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
 LOCK_FILE_VERSIONS: Final = frozenset({2, 3})
+# Why a lock file that locks no version for a dependency the manifest names can't be used.
+NO_ENTRY: Final = "the lock file has no entry for a direct dependency"
 # git's modes for a tree entry: a file, an executable file, a symbolic link, a submodule, and a
 # directory. GitHub's REST reference lists the same five for a tree's `mode`
 # (https://docs.github.com/en/rest/git/trees#create-a-tree).
@@ -829,7 +831,7 @@ def _versions_in(entries: dict[str, object], names: Iterable[str]) -> dict[str, 
     for name in names:
         version = _locked_in(entries, name)
         if version is None:
-            raise Unusable("the lock file has no entry for a direct dependency")
+            raise Unusable(NO_ENTRY)
         versions[name] = version
     return versions
 

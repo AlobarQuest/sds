@@ -165,6 +165,45 @@ def test_migrations_arent_passed_without_a_lock_file_sds_can_use(clone_of, run, 
     assert why in ran.section("Migrations")
 
 
+NOT_LOCKED = (
+    "a package-lock.json that SDS can read: the lock file has no entry for a direct dependency"
+)
+
+
+def test_a_lock_file_with_no_entry_for_a_dependency_fails_the_kind_update_and_migrations(
+    clone_of, run
+):
+    ran = run(clone_of({**MIGRATES, LOCK_FILE: LOCK_TEXT}))
+
+    assert ran.code == 2
+    assert ran.line["kind"] == "failed"
+    assert f"- {NOT_LOCKED}\n" in ran.report.split("\n## ")[0]
+    for feature in ("Update", "Migrations"):
+        assert ran.line["features"][feature] == "failed"
+        told = f"- Missing: {NOT_LOCKED}. **What to do:** Run npm install"
+        assert told in ran.section(feature)
+
+
+def test_an_app_with_no_dependencies_and_a_good_lock_file_is_served(clone_of, run):
+    manifest = json.dumps({"scripts": {"migrate": "a"}})
+
+    ran = run(clone_of({**MIGRATES, MANIFEST: manifest, LOCK_FILE: LOCK_TEXT}))
+
+    assert ran.code == 0
+    assert ran.line["kind"] == ran.line["features"]["Migrations"] == "passed"
+    assert LOCK_FILE not in ran.section("Update")
+
+
+def test_a_version_locked_in_another_form_fails_update_alone(clone_of, run):
+    lock = MIGRATES[LOCK_FILE].replace("2.0.0", "file:a")
+
+    ran = run(clone_of({**MIGRATES, LOCK_FILE: lock}))
+
+    assert ran.line["kind"] == ran.line["features"]["Migrations"] == "passed"
+    assert ran.line["features"]["Update"] == "failed"
+    assert f"a full version in {LOCK_FILE} for pg" in ran.section("Update")
+
+
 def test_migrations_arent_passed_for_an_app_with_workspaces(clone_of, run):
     manifest = json.dumps({**json.loads(MIGRATES[MANIFEST]), "workspaces": ["a"]})
 

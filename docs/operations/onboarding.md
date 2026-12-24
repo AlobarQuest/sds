@@ -12,7 +12,8 @@ docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/set
   --footprint <file> --by "<the Warden's name>"
 ```
 
-`<file>` is its path in the container. Its answer about the checks' secrets is explained in
+`<file>` is its path in the container. A host in it can have 253 characters, and 63 in each part between dots; a
+longer one is refused. Its answer about the checks' secrets is explained in
 [Putting SDS on a server](server-run.md).
 
 1. The first run checks the member's readiness and proposes the onboarding. Its last line gives

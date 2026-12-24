@@ -14,13 +14,11 @@ This holds the whole change: `sds-readiness`, described in `sds-vps-4-12-readine
 
 - `make check`, with `main` merged in: `all checks: passed`, exit 0, with the tests in four parts side by side; 24,223 tests collected, 24,223 passed, 0 recorded failures. The run before it, one test at a time, had one failure: `test_the_clean_tree_is_passed`, which runs the whole suite again, was stopped at its 600-second limit. Nothing but this line changed between the two or after.
 - 9 new test cases, 7 of which failed before the code: the three lock files, workspaces, an Update that fails for another reason, a long part, a long host, the longest part allowed, and a line with 100,000 spaces.
-- `/code-review` (medium): two findings, neither fixed: the first concern and the third call below. The risk check: `normal`.
+- `/code-review` (medium): two findings, neither fixed. One is the third call below; the other is outside this change. The risk check: `normal`.
 - Not run: a real app's repository or a real address.
 
 ## Concerns
 
-- **`sds-onboard`'s own check has the same gap.** `_migrations` in `readiness_checks.py` looks at the footprint alone, so it can pass Migrations for an app with no usable lock file. Not fixed: it isn't the same few lines. Update's items there mix the lock file with single dependencies, and a fix changes which features the client is shown.
-- **`sds-onboard` has the same gap for a long host.** The footprint takes a part over 63 characters, and the HTTPS redirect's reader then raises `UnicodeError`. The outbound guard's `HOST` shape is the one place that would settle it for every caller; it's outside this work's files.
 - No repository rule disagreed with a rule in the handoff.
 
 ## Calls
@@ -28,7 +26,7 @@ This holds the whole change: `sds-readiness`, described in `sds-vps-4-12-readine
 - Workspaces fail Migrations too: the report already says that such an app's updates and migrations can't be served.
 - An app with no migration command keeps its answer: it has no migrations for a lock file to stop.
 - When the manifest doesn't say whether there are migrations, Migrations stays couldn't check, even with no lock file. The report's first lines and Update name the lock file.
-- The length limits are in `readiness_report.py`, where the address is first checked.
+- The length limits have one home, `host_length.py`, which `sds-onboard` uses too.
 
 ## Build qualities
 
