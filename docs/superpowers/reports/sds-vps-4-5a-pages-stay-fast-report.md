@@ -33,29 +33,25 @@ They never show a wrong list. It ends when both images are the new release. The 
 
 - The names' query still visits a few rows of every work inside PostgreSQL: about 1 s at 50,000 works. Going lower
   needs a schema change.
-- The list of waiting works has no limit, so that none is left out. Each one is read whole on every page.
-- Every page of the list reads each member's onboarding record.
+- Every page of the list reads each waiting work whole, with no limit, and each member's onboarding record.
 - If the Warden deletes a work while someone goes through the pages, one work can move to a page already seen.
-- A page can list fewer than 50 works: the record's own backups and marked notices take a place. The last page can
-  then list none, and says so.
-- Once marked rotated, an old exposed credential is listed only on the page its age gives.
+- The record's own backups and marked notices take a place on a page, so the last page can list no work, and says so.
+  Once marked, an old exposed credential is listed only on the page its age gives.
 - The runner's pass is the second piece, and isn't changed here.
 
 ## My calls
 
 - Page size is a named limit, 50, not a setting: nothing about a client changes it.
 - Page numbers, not cursors: simple links. A new work can move one work to the next page between two clicks.
-- A waiting work is also in its place by age, so the pages together hold every work once.
-- The Warden's list also shows what waits for the Warden: came to them, stuck, held, or stopped.
+- A waiting work is also in its place by age. The Warden's list also shows what waits for the Warden.
 - The database picks the works that may wait by their entries' kinds, and the code judges each from its entries. It
   can pick too many, never too few.
 - A work of another client, or a name with a secret's shape, makes a read that meets it couldn't check. A page checks
   the works it reads, not the whole record.
 - An unreadable work is listed by name; its own page, or an answer to it, is a 503. A page number that isn't valid is a
   400, and one past the last page a 404. Unmarked exposed credentials are on every page.
-- One unit test went with the function it tested; the same order is now tested on PostgreSQL.
-- Small edits outside the pages' files (`outside.py`, `wiring.py`, `onboardings.py`, and other areas' tests) join the
-  new reads, or replace uses of functions that are gone.
+- One unit test went with the function it tested; PostgreSQL tests the same order. Small edits to `outside.py`,
+  `wiring.py`, `onboardings.py`, and other areas' tests join the new reads.
 
 ## Rules followed
 
