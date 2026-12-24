@@ -3,7 +3,9 @@
 import json
 import os
 import subprocess
+import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -45,6 +47,13 @@ MIGRATES = {
     LOCK_FILE: LOCK_TEXT.replace("/ms", "/pg"),
     "db/migrations/1.sql": "select 1;\n",
 }
+
+
+def link_out(file):
+    """Moves the file out of the clone, and leaves a link to it."""
+    outside = file.parents[1] / "outside"
+    file.rename(outside)
+    file.symlink_to(outside)
 
 
 def onboarded(text):
@@ -128,6 +137,54 @@ def test_an_app_sds_cant_serve_is_told_so_first_with_the_reason(clone_of, run, f
     assert why in first
 
 
+@pytest.mark.parametrize(
+    ("spoil", "answer", "why"),
+    [
+        (Path.unlink, "failed", f"Missing: {LOCK_FILE_ITEM}. **What to do:** Run npm install"),
+        (
+            lambda lock: lock.write_text("{"),
+            "failed",
+            "the lock file isn't one JSON object with each key named once. **What to do:** Change",
+        ),
+        (
+            link_out,
+            "couldn't check",
+            f"Couldn't check: {LOCK_FILE_ITEM}: it isn't a plain file that can be read: OSError."
+            " **What to do:** Have it be a plain file",
+        ),
+    ],
+    ids=["no lock file", "malformed", "a link out"],
+)
+def test_migrations_arent_passed_without_a_lock_file_sds_can_use(clone_of, run, spoil, answer, why):
+    clone = clone_of(MIGRATES)
+    spoil(clone / LOCK_FILE)
+
+    ran = run(clone)
+
+    assert ran.line["features"]["Migrations"] == ran.line["kind"] == answer
+    assert why in ran.section("Migrations")
+
+
+def test_migrations_arent_passed_for_an_app_with_workspaces(clone_of, run):
+    manifest = json.dumps({**json.loads(MIGRATES[MANIFEST]), "workspaces": ["a"]})
+
+    ran = run(clone_of({**MIGRATES, MANIFEST: manifest}))
+
+    assert ran.line["features"]["Migrations"] == "failed"
+    assert WORKSPACES_ITEM in ran.section("Migrations")
+
+
+def test_an_update_that_fails_for_another_reason_leaves_migrations_as_they_are(clone_of, run):
+    manifest = MIGRATES[MANIFEST].replace('"8.0.0"', '"latest"')
+
+    ran = run(clone_of({**MIGRATES, MANIFEST: manifest}))
+
+    assert ran.line["kind"] == "passed"
+    assert ran.line["features"]["Update"] == "failed"
+    assert "the clone holds no workflow" in ran.section("Update")
+    assert ran.line["features"]["Migrations"] == "passed"
+
+
 def test_a_dependency_sds_cant_update_doesnt_make_the_app_one_sds_cant_serve(clone_of, run):
     manifest = ready_files()[MANIFEST].replace('"2.0.0"', '"latest"')
 
@@ -205,6 +262,16 @@ def test_a_value_that_isnt_plainly_there_is_a_question(clone_of, run, files):
     questions = questions_in(run(clone_of(files)).draft)
 
     assert {"deploys.health_path", "creates.app.port"} <= set(questions)
+
+
+def test_a_long_line_in_the_dockerfile_is_read_quickly(clone_of, run):
+    clone = clone_of({"Dockerfile": f"FROM a\nEXPOSE 3000{' ' * 100_000}3000\n"})
+
+    started = time.process_time()
+    ran = run(clone)
+
+    assert time.process_time() - started < 3
+    assert "port = 3000" in ran.draft.splitlines()
 
 
 def test_the_test_script_npm_writes_is_no_command(clone_of, run):

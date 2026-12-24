@@ -5,7 +5,8 @@ The answers are onboarding's own readiness checks' (`readiness_checks`, `update_
 a clone in place of GitHub and on a footprint made of what was found. What nothing in a clone says
 is added as couldn't check, so no feature passes for want of an answer: whether the checks hold a
 production secret, which databases the app has, and an address that wasn't found. An address that
-wasn't found is never asked for.
+wasn't found is never asked for. An app's migrations need npm's files to be ones SDS serves, so what
+keeps SDS from serving the app's kind keeps Migrations from passing too.
 """
 
 from collections.abc import Callable
@@ -28,6 +29,7 @@ from sds.members_and_directives.readiness import (
     existing_item,
 )
 from sds.members_and_directives.readiness_checks import Readers, ReadsTheRepository, readiness_of
+from sds.members_and_directives.readiness_found import Found
 from sds.members_and_directives.update_readiness import PUSHED
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
@@ -142,12 +144,13 @@ def checklist_of(
     # False asks nothing of the Warden's answer, which `_also_unread` adds as couldn't check.
     readers = _readers(clone, facts, reads)
     found = readiness_of(footprint, creates | databases, False, readers)
-    kind, why = _kind(clone, head)
-    return Checklist(kind, why, tuple(_told_whole(each, facts, host) for each in found.features))
+    npm = update_readiness.npms_kind(clone, head)
+    kind, why = _kind(npm)
+    features = tuple(_told_whole(each, facts, host, npm) for each in found.features)
+    return Checklist(kind, why, features)
 
 
-def _kind(clone: ReadsTheRepository, head: str) -> tuple[Answer, tuple[str, ...]]:
-    found = update_readiness.npms_kind(clone, head)
+def _kind(found: list[Found]) -> tuple[Answer, tuple[str, ...]]:
     if missing := tuple(each.missing.what for each in found if each.missing is not None):
         return Answer.FAILED, missing
     unread = tuple(
@@ -221,9 +224,11 @@ def _never_deployed(_: str) -> bool:
     return False
 
 
-def _told_whole(found: FeatureReadiness, facts: AppFacts, host: str | None) -> FeatureReadiness:
+def _told_whole(
+    found: FeatureReadiness, facts: AppFacts, host: str | None, npm: list[Found]
+) -> FeatureReadiness:
     """`found`, with what a clone can't say. A feature that passed on what a clone says is couldn't
-    check when it also needs that."""
+    check when it also needs that. Migrations also has what `npm`, the app's kind, lacks."""
     if found.feature is ReadyFor.BACKUPS:
         asked = Unread(DATABASES_ASKED, ONLY_A_PERSON)
         return FeatureReadiness(ReadyFor.BACKUPS, Answer.COULDNT_CHECK, unread=(asked,))
@@ -231,10 +236,20 @@ def _told_whole(found: FeatureReadiness, facts: AppFacts, host: str | None) -> F
         asked = Unread(MIGRATIONS_ASKED, facts.migration_command.ask)
         return FeatureReadiness(ReadyFor.MIGRATIONS, Answer.COULDNT_CHECK, unread=(asked,))
     also = _also_unread(found.feature, facts, host)
-    if not also:
+    lacking: list[Missing] = []
+    # An app with no migration command has no migrations for npm's files to keep from running.
+    if found.feature is ReadyFor.MIGRATIONS and facts.migration_command is not None:
+        lacking = [each.missing for each in npm if each.missing is not None]
+        also += [each.unread for each in npm if each.unread is not None]
+    if not also and not lacking:
         return found
     answer = Answer.COULDNT_CHECK if found.answer is Answer.PASSED else found.answer
-    return replace(found, answer=answer, unread=(*found.unread, *also))
+    return replace(
+        found,
+        answer=Answer.FAILED if lacking else answer,
+        missing=(*found.missing, *lacking),
+        unread=(*found.unread, *also),
+    )
 
 
 def _also_unread(feature: ReadyFor, facts: AppFacts, host: str | None) -> list[Unread]:

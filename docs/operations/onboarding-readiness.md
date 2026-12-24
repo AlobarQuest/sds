@@ -33,8 +33,9 @@ The last line is JSON, with each answer and how many questions the draft has.
 | 3 | Whether SDS serves this kind of app couldn't be checked, and `readiness.md` starts with why |
 
 **`readiness.md`** has a part for each feature: passed, failed, or couldn't check, with what to do about each thing
-that isn't passed. Fix those in the app, clone it again, and run this again. Expect some couldn't check however
-ready the app is, because a clone can't say:
+that isn't passed. Fix those in the app, clone it again, and run this again. Migrations never passes for an app of a
+kind SDS can't serve, since it needs npm's files too. Expect some couldn't check however ready the app is, because a
+clone can't say:
 
 - what the default branch's protection requires, which only GitHub knows;
 - which checks run on the branches SDS pushes, which `sds-onboard` finds out by pushing one;

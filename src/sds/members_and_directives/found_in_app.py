@@ -45,7 +45,7 @@ DATABASE_SETTING: Final = re.compile(
 )
 
 FROM: Final = re.compile(r"\s*FROM\s", re.I)
-EXPOSE: Final = re.compile(r"\s*EXPOSE\s+(?P<ports>.+?)\s*", re.I)
+EXPOSE: Final = re.compile(r"\s*EXPOSE\s+(?P<ports>\S.*)", re.I)
 PORT: Final = re.compile(r"(?P<port>[0-9]{1,5})(?:/tcp)?")
 # What `npm init` writes as the test command: it only fails.
 NO_TEST: Final = 'echo "Error: no test specified" && exit 1'

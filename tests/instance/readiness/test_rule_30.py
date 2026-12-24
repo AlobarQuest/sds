@@ -135,6 +135,8 @@ def test_rule_30_an_address_that_doesnt_answer_couldnt_be_checked(clone_of, run,
         "app.example.test/a",
         "",
         "A.b",
+        f"{'a' * 64}.example.test",
+        f"{'a.' * 126}test",
     ],
 )
 def test_rule_30_an_address_of_another_shape_is_refused_and_nothing_is_read(
@@ -145,6 +147,13 @@ def test_rule_30_an_address_of_another_shape_is_refused_and_nothing_is_read(
     assert ran.code == 2
     assert app.asked == []
     assert not ran.out.exists()
+
+
+def test_rule_30_an_address_with_the_longest_part_a_host_can_have_is_read(clone_of, run, app):
+    host = f"{'a' * 63}.example.test"
+
+    assert run(clone_of(ready_files()), host).code == 0
+    assert (host,) in app.asked
 
 
 @pytest.mark.parametrize(
