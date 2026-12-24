@@ -11,6 +11,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.instance.outside import GISTS
 from sds.orchestrator.entries import (
     Cancelled,
     Closed,
@@ -34,6 +35,7 @@ from sds.record.samples import (
     VERSION_WITH_A_KIND,
     WARDEN,
 )
+from sds.record.works_in_memory import WorksInMemory
 from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import insert, new_database, server
 
@@ -118,12 +120,14 @@ def held_update_work(work, member=MEMBER, dependency=DEPENDENCY):
 
 
 class OnPostgres:
-    """A record on PostgreSQL that adds, and lists every work through `PostgresWorkList`."""
+    """A record on PostgreSQL that adds, and lists every work through `PostgresWorkList`, or
+    through the runner's `WorksInMemory`."""
 
-    def __init__(self, database):
+    def __init__(self, database, in_memory=False):
         self.database = database
         self.record = database.record()
-        self.listed = PostgresWorkList(database.engine("running"))
+        engine = database.engine("running")
+        self.listed = WorksInMemory(engine, GISTS) if in_memory else PostgresWorkList(engine)
 
     def add(self, entry):
         self.record.add(entry)
@@ -137,13 +141,17 @@ class OnPostgres:
     def entries(self, work):
         return self.listed.entries(work)
 
+    def gists(self, gist, named=None):
+        return self.listed.gists(gist, named)
 
-@pytest.fixture(params=["in memory", "on PostgreSQL"])
+
+@pytest.fixture(params=["in memory", "on PostgreSQL", "in the runner's memory"])
 def work_list(request):
     """A work list that holds only what the test adds."""
     if request.param == "in memory":
         return InMemoryRecord()
-    return OnPostgres(request.getfixturevalue("new_database")().in_service())
+    in_memory = request.param == "in the runner's memory"
+    return OnPostgres(request.getfixturevalue("new_database")().in_service(), in_memory)
 
 
 @pytest.fixture

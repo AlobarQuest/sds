@@ -2,14 +2,17 @@
 record: the one home of where they're kept (the Warden, 2026-12-03: in the work's record, not in
 settings). The old value's copy, and the old value's fingerprint. Whether the work's last switch
 left it unknown which value Change Manager holds, when its switch was done, whether a rotation
-hasn't ended, and whether one that hasn't has asked for its switch.
+hasn't ended, and whether one that hasn't has asked for its switch. `ROTATING` is what the scans of
+every rotation need of each.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.rotation_call import (
@@ -23,9 +26,10 @@ from sds.identity_and_secrets.rotation_call import (
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import Call, ModuleCall
-from sds.orchestrator.entries import Called, Entry, Replied
+from sds.orchestrator.entries import Called, Entry, Replied, SecretToRotate
 from sds.orchestrator.place import rotation_of, where_it_stands
 from sds.orchestrator.stages import Stage
+from sds.record.work_list import Gist
 
 
 def temporary_made(work: str, entries: Sequence[Entry]) -> str | None:
@@ -174,11 +178,10 @@ def switch_asked_at(entries: Sequence[Entry]) -> datetime | None:
     return asks[-1] if asks else None
 
 
-def may_be_switching(work: str, entries: Sequence[Entry], secret: str) -> bool:
-    """Whether the work is a rotation of `secret` that has asked for its switch and hasn't ended.
-    From that ask on, a new value may be placed while the secret still holds the old one. The ask
-    is in the record before the module is asked, so none is missed."""
-    return switch_asked_at(entries) is not None and is_under_way(work, entries, secret)
+def has_begun(entries: Sequence[Entry]) -> bool:
+    """Whether a rotation has asked for anything: its first ask is Make's, and is in the record
+    before it's sent."""
+    return any(isinstance(entry, Called) for entry in entries)
 
 
 def switched_at(work: str, entries: Sequence[Entry]) -> datetime | None:
@@ -207,6 +210,48 @@ def switched_at(work: str, entries: Sequence[Entry]) -> datetime | None:
         if read_reply(step, secret, temporary, entry.reply.data).outcome is Outcome.DONE:
             found = entry.at
     return found
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rotating:
+    """A rotation: its first entry, `opened`; whether it `has_begun`; when it last asked for its
+    switch, and when that was last answered done. `is_open` until it's finished, closed, or
+    cancelled, stopped or stuck work included. `under_way` until it has ended: one closed or
+    cancelled at Make or later goes on to Watch and report first. `may_begin` says that nothing
+    ended or stopped it."""
+
+    opened: SecretToRotate
+    has_begun: bool
+    switch_asked_at: datetime | None
+    switched_at: datetime | None
+    is_open: bool
+    under_way: bool
+    may_begin: bool
+
+    def may_be_switching(self, secret: str) -> bool:
+        """Whether it's a rotation of `secret` that has asked for its switch and hasn't ended. From
+        that ask on, a new value may be placed while the secret still holds the old one. The ask is
+        in the record before the module is asked, so none is missed."""
+        return self.opened.secret == secret and self.under_way and self.switch_asked_at is not None
+
+
+def _rotating(work: str, entries: Sequence[Entry]) -> Rotating | None:
+    opened = rotation_of(work, entries)
+    if opened is None:
+        return None
+    place = where_it_stands(work, entries)
+    return Rotating(
+        opened=opened,
+        has_begun=has_begun(entries),
+        switch_asked_at=switch_asked_at(entries),
+        switched_at=switched_at(work, entries),
+        is_open=place is None or not (place.finished or place.ended is not None),
+        under_way=is_under_way(work, entries, opened.secret),
+        may_begin=place is None or (place.ended is None and place.stopped is None),
+    )
+
+
+ROTATING: Final = Gist("a rotation, and how far it has come", _rotating)
 
 
 def _step_of(text: str) -> Step | None:

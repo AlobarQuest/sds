@@ -25,14 +25,14 @@ code declares their defaults here, and the wiring reads the values. A report ask
 `every` has passed since the last run gives nothing.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 from sds.identity_and_secrets.inventory import ROTATED
-from sds.identity_and_secrets.rotation_record import switched_at
+from sds.identity_and_secrets.rotation_record import ROTATING, Rotating
 from sds.identity_and_secrets.rotation_values import check_rotated
 from sds.identity_and_secrets.secret_ages import ROTATION_AGE, Changed, ReadsAges, changed_at
 from sds.intake.answers import IntakeAnswer, couldnt_check
@@ -40,11 +40,10 @@ from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
-from sds.orchestrator.place import rotation_of
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
-from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
+from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 
 # How often the lane runs, when no setting says.
 LANE_EVERY: Final = timedelta(hours=1)
@@ -76,18 +75,18 @@ class RotationReport:
 
 @dataclass(frozen=True)
 class _Read:
-    """The works a run could read, each with its entries, and those it couldn't. It meets the door's
-    `RotationWorks`: it lists only the works that can be read, and reads and adds each afresh."""
+    """The rotations a run could read, and the works it couldn't. It meets the door's
+    `RotationWorks`: it gives only the works that can be read, each afresh."""
 
     record: RecordOfWork
-    whole: dict[str, tuple[Entry, ...]]
+    rotations: tuple[Rotating, ...]
     unread: tuple[UnreadWork, ...]
 
-    def works(self) -> Sequence[str]:
-        return tuple(self.whole)
-
-    def entries(self, work: str) -> Sequence[Entry]:
-        return self.record.entries(work)
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> dict[str, T | UnreadWork]:
+        found = self.record.gists(gist, named)
+        return {work: its for work, its in found.items() if not isinstance(its, UnreadWork)}
 
     def add(self, entry: Entry) -> None:
         self.record.add(entry)
@@ -131,15 +130,12 @@ class RotationLane:
 
     def _read(self) -> _Read:
         """Every work, read once for the run. Raises when the record can't be read."""
-        whole: dict[str, tuple[Entry, ...]] = {}
-        unread: list[UnreadWork] = []
-        for work in tuple(self.works.works()):
-            entries = read_work(self.works, work)
-            if isinstance(entries, UnreadWork):
-                unread.append(entries)
-            else:
-                whole[work] = entries
-        return _Read(self.works, whole, tuple(unread))
+        found = tuple(self.works.gists(ROTATING).values())
+        return _Read(
+            self.works,
+            tuple(each for each in found if isinstance(each, Rotating)),
+            tuple(each for each in found if isinstance(each, UnreadWork)),
+        )
 
     def _report(self, secret: str, read: _Read, now: datetime) -> RotationReport:
         check_rotated(secret)
@@ -193,13 +189,12 @@ class RotationLane:
         none. And whether any such rotation was for its age: one can wait beside an exposure's."""
         switched: datetime | None = None
         began: list[SecretToRotate] = []
-        for work, entries in read.whole.items():
-            rotation = rotation_of(work, entries)
-            if rotation is None or not self._rotates(secret, rotation):
+        for rotation in read.rotations:
+            if not self._rotates(secret, rotation.opened):
                 continue
-            at = switched_at(work, entries)
+            at = rotation.switched_at
             if at is None:
-                began.append(rotation)
+                began.append(rotation.opened)
             elif switched is None or at > switched:
                 switched = at
         since = [each for each in began if switched is None or each.at > switched]

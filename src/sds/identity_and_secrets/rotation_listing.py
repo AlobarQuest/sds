@@ -23,7 +23,7 @@ stays so. It has the placing turn meanwhile, so it never lists under a switch's 
 Nothing here logs or raises a value, or a fingerprint of one.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Final, Protocol
 
@@ -35,6 +35,7 @@ from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.machine_callers import MOST_FOR_ONE_ACTOR
 from sds.identity_and_secrets.placing_turn import PlacingTurn
 from sds.identity_and_secrets.rotation_record import (
+    ROTATING,
     is_under_way,
     keep_done,
     new_value_made,
@@ -56,6 +57,7 @@ from sds.identity_and_secrets.store import (
 from sds.identity_and_secrets.values import Fingerprint
 from sds.intake.rotation import names_a_rotation
 from sds.orchestrator.entries import Entry
+from sds.record.work_list import Gist, UnreadWork
 
 LOG = structlog.get_logger(__name__)
 
@@ -75,7 +77,9 @@ class CredentialUnreadError(Exception):
 
 
 class ReadsWorks(Protocol):
-    def works(self) -> Sequence[str]: ...
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]: ...
 
     def entries(self, work: str) -> Sequence[Entry]: ...
 
@@ -131,13 +135,15 @@ def _under_way(works: ReadsWorks) -> tuple[str, Sequence[Entry]] | None:
     whose values Change Manager may hold. With none that did, it's the one that made a value: any
     other waits its turn (`sds.orchestrator.beside_a_rotation`)."""
     try:
-        found = [
-            (work, entries)
-            for work in tuple(works.works())
-            if names_a_rotation(work)
-            for entries in (tuple(works.entries(work)),)
-            if is_under_way(work, entries, CHANGE_MANAGER_CREDENTIAL)
-        ]
+        found: list[tuple[str, Sequence[Entry]]] = []
+        for work, its in works.gists(ROTATING, names_a_rotation).items():
+            if isinstance(its, UnreadWork):
+                raise its.error
+            if its is None or not its.under_way:
+                continue
+            entries = tuple(works.entries(work))
+            if is_under_way(work, entries, CHANGE_MANAGER_CREDENTIAL):
+                found.append((work, entries))
     except Exception as error:
         # Not swallowed: raised as couldn't check, naming the error's type alone, since its text can
         # hold an entry's.

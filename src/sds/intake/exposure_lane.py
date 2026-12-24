@@ -31,11 +31,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sds.identity_and_secrets.inventory import WARDENS_SECRETS
-from sds.intake.exposure import ExposureWorks
+from sds.intake.exposure import EXPOSURE, ExposureWorks
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.exposures import Exposure, ToldOfExposure, exposure_of, is_an_exposure
+from sds.orchestrator.exposures import Exposure, ToldOfExposure, is_an_exposure
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
+from sds.record.work_list import UnreadWork
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -77,21 +78,19 @@ class ExposureLane:
     def report(self, now: datetime) -> tuple[ExposureReport, ...]:
         self.looked = set()
         reports: list[ExposureReport] = []
-        for work in tuple(self.works.works()):
-            report = self._report(work, now)
+        for work, exposure in self.works.gists(EXPOSURE, is_an_exposure).items():
+            report = self._report(work, exposure, now)
             if report is not None:
                 reports.append(report)
         self.looked.add(None)
         return tuple(reports)
 
-    def _report(self, work: str, now: datetime) -> ExposureReport | None:
-        if not is_an_exposure(work):
-            return None
-        try:
-            exposure = exposure_of(work, tuple(self.works.entries(work)))
-        except Exception as error:
-            # Not swallowed: the notice is couldn't check, naming the error's type, never its text.
-            return _couldnt_check(work, f"its entries can't be read: {type(error).__name__}")
+    def _report(
+        self, work: str, exposure: Exposure | UnreadWork | None, now: datetime
+    ) -> ExposureReport | None:
+        if isinstance(exposure, UnreadWork):
+            why = f"its entries can't be read: {type(exposure.error).__name__}"
+            return _couldnt_check(work, why)
         if exposure is None:
             return _couldnt_check(work, "it holds no exposed credential of its own")
         if exposure.marked is not None or not self._due(exposure, now):

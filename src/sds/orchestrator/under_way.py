@@ -19,6 +19,7 @@ acting on it, and the conveyor makes work wait beside it (`sds.orchestrator.besi
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from sds.orchestrator.entries import Called, Entry, Retried
@@ -28,18 +29,37 @@ from sds.orchestrator.stages import Stage
 from sds.watch_and_report.revert import is_the_rollbacks
 
 
+@dataclass(frozen=True)
+class Asks:
+    """The first ask, at `at`, of what a work asked of its member's app at `stage` and still waits
+    on. It says nothing of the time since."""
+
+    stage: Stage
+    at: datetime
+
+    def acts(self, limits: TimeLimits, now: datetime) -> bool:
+        """Whether the work is acting on the app at `now`."""
+        return now - self.at <= limits.of(self.stage)
+
+
 def is_acting(work: str, entries: Sequence[Entry], limits: TimeLimits, now: datetime) -> bool:
     """Whether the work, whose entries these are, is acting on its member's app at `now`."""
+    asks = asks_of(work, entries)
+    return asks is not None and asks.acts(limits, now)
+
+
+def asks_of(work: str, entries: Sequence[Entry]) -> Asks | None:
+    """What the work asked of the app and waits on, or None when it waits on nothing."""
     place = where_it_stands(work, entries)
     if place is None or _is_settled(place):
-        return False
+        return None
     if first_entry(work, entries) is None or backup_of(work, entries) is not None:
-        return False
+        return None
     asks = asks_on_the_app(place, entries)
     if place.ended is not None:
         out = unanswered(entries, place.stage, place.round)
         asks = tuple(ask for ask in asks if ask in out)
-    return bool(asks) and now - asks[0].at <= limits.of(place.stage)
+    return Asks(place.stage, asks[0].at) if asks else None
 
 
 def asks_on_the_app(place: Place, entries: Sequence[Entry]) -> tuple[Called, ...]:

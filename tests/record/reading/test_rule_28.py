@@ -1,10 +1,13 @@
 """Rule 28: reading the record adds no row and changes none, whatever the read gives out."""
 
+from functools import partial
+
 from sqlalchemy import text
 
 from sds.members_and_directives.coverage import Unread
 from sds.record.postgres_record import PostgresWorkList
 from sds.record.work_pages import PostgresWorkPages
+from sds.record.works_in_memory import WorksInMemory
 from tests.record.reading.conftest import asked_for, requested_by_another, something_happened
 
 TABLES = ("record.entries", "record.member_entries")
@@ -42,5 +45,6 @@ def test_rule_28_the_work_list_and_the_pages_offer_nothing_but_reading(fresh):
         made = reader(fresh.engine("running"))
         return {name for name in dir(made) if not name.startswith("_")}
 
-    assert offers(PostgresWorkList) == {"works", "entries", "opening"}
+    assert offers(PostgresWorkList) == {"works", "entries", "opening", "gists"}
+    assert offers(partial(WorksInMemory, gists=())) == {"works", "entries", "opening", "gists"}
     assert offers(PostgresWorkPages) == {"page"}

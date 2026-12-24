@@ -201,6 +201,7 @@ def _parts(settings: Settings, commit: str, start: Start) -> Parts:
         runners_sender(sender, acting),
         runners_sdk(sdk, acting),
         engine=outside.engine,
+        in_memory=True,
     )
     runners = replace(
         runners,
@@ -235,6 +236,7 @@ def _outside(
     sender: Sender,
     sdk: Callable[[str, str], Sdk],
     engine: Engine | None = None,
+    in_memory: bool = False,
 ) -> Outside:
     return outside_parts(
         settings,
@@ -244,6 +246,7 @@ def _outside(
         stop_file=start.stop_file,
         landlord_credential_file=start.landlord_credential_file,
         engine=engine,
+        in_memory=in_memory,
     )
 
 

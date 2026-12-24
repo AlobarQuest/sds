@@ -7,16 +7,16 @@ changes no secret and needs no work through the flow. A new value is only ever a
 
 It never works against a rotation. It places nothing unless it's its turn (`placing_turn`) and the
 record shows no rotation of this secret that has asked for its switch and hasn't ended
-(`rotation_record.may_be_switching`): from that ask on, the store can hold the older value. A record
-that can't be read counts as such a rotation. The Warden's stop is asked last, right before the
-place (rule 35). Running it again is safe: it's the same place of the same value (rule 21).
+(`rotation_record.Rotating.may_be_switching`): from that ask on, the store can hold the older value.
+A record that can't be read counts as such a rotation. The Warden's stop is asked last, right before
+the place (rule 35). Running it again is safe: it's the same place of the same value (rule 21).
 
 Each place is one log line, naming the instance as who acted (rule 11), with the landlord's answer,
 and the check after it is another. The value goes from the store to the place ask alone: no answer,
 log line, or error here holds it, or a fingerprint of it (rule 23).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping
 from enum import Enum
 from typing import Final, NoReturn, Protocol
 
@@ -27,13 +27,13 @@ from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.placing_turn import PlacingTurn
-from sds.identity_and_secrets.rotation_record import may_be_switching
+from sds.identity_and_secrets.rotation_record import ROTATING
 from sds.identity_and_secrets.store import Read, SecretStore, read
 from sds.identity_and_secrets.values import SecretValue
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import Entry
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.record.work_list import Gist, UnreadWork
 
 LOG = structlog.get_logger(__name__)
 
@@ -64,9 +64,9 @@ _CHECKED: Final = {
 
 
 class ReadsWorks(Protocol):
-    def works(self) -> Sequence[str]: ...
-
-    def entries(self, work: str) -> Sequence[Entry]: ...
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]: ...
 
 
 class PutBack:
@@ -141,10 +141,12 @@ class PutBack:
 
     def _may_be_rotating(self) -> bool:
         try:
-            return any(
-                may_be_switching(work, self._works.entries(work), CHANGE_MANAGER_CREDENTIAL)
-                for work in tuple(self._works.works())
-            )
+            for its in self._works.gists(ROTATING).values():
+                if isinstance(its, UnreadWork):
+                    raise its.error
+                if its is not None and its.may_be_switching(CHANGE_MANAGER_CREDENTIAL):
+                    return True
+            return False
         except Exception as error:
             # Not swallowed: logged by its type, since its text can hold a secret. A record that
             # can't be read may hold a rotation under way.

@@ -24,10 +24,10 @@ from the client's other project at each send. When each secret SDS rotates last 
 SDS's own project, for house rule 2's lane, and a rotation reads, writes, and keeps its temporaries
 there through the store, the writer, and the temporaries, on the same token."""
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import psycopg
 import structlog
@@ -43,8 +43,10 @@ from sds.identity_and_secrets.landlord_role_password import RolePasswordCaller
 from sds.identity_and_secrets.model_secret import ModelSecret
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.rotation_record import ROTATING
 from sds.identity_and_secrets.store import SecretStore
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.alarm import AT_ITS_END
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     ages_for,
@@ -80,6 +82,9 @@ from sds.instance.run_settings import (
 from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
+from sds.intake.backup_lane import BACKUP
+from sds.intake.exposure import EXPOSURE
+from sds.intake.restart_lane import RESTARTS
 from sds.members_and_directives.npm_on_the_record import NpmOnTheRecord
 from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.members_and_directives.people import Client
@@ -88,7 +93,10 @@ from sds.modules.model_station.anthropic_api import AnthropicApi, Prices
 from sds.modules.model_station.claude_subscription import ClaudeSubscription
 from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
+from sds.orchestrator.beside_a_restart import ON_THE_APP
+from sds.orchestrator.beside_a_rollback import ROLLS_BACK
 from sds.orchestrator.entries import Entry
+from sds.orchestrator.held_updates import HOLDS
 from sds.record.connects import connected, signs_in
 from sds.record.engine import open_engine
 from sds.record.onboardings import Onboardings
@@ -99,23 +107,40 @@ from sds.record.postgres_record import (
     PostgresWorkList,
 )
 from sds.record.rotation_turn import rotation_turn
+from sds.record.work_list import Gist, UnreadWork
 from sds.record.work_pages import NamesOnAPage, PostgresWorkPages, WaitsFor
-from sds.release.deployed import deployed_before
+from sds.record.works_in_memory import WorksInMemory
+from sds.release.deployed import DEPLOYED, deployed_before
 
 LOG = structlog.get_logger(__name__)
 
 
+# What the scans of a pass need of each work, which the runner keeps in memory.
+GISTS: Final = (
+    AT_ITS_END,
+    BACKUP,
+    DEPLOYED,
+    EXPOSURE,
+    HOLDS,
+    ON_THE_APP,
+    RESTARTS,
+    ROLLS_BACK,
+    ROTATING,
+)
+
+
 class PostgresRecordOfWork:
     """Meets `sds.instance.wiring.RecordAndPages` on one engine: the record, its list of works, and
-    their pages."""
+    their pages. With `in_memory`, which the runner's has, it reads a work again only when an entry
+    was added to it (`sds.record.works_in_memory`)."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, *, in_memory: bool = False) -> None:
         self._record = PostgresRecord(engine)
-        self._list = PostgresWorkList(engine)
+        self._list = WorksInMemory(engine, GISTS) if in_memory else PostgresWorkList(engine)
         self._pages = PostgresWorkPages(engine)
 
     def entries(self, work: str) -> tuple[Entry, ...]:
-        return self._record.entries(work)
+        return self._list.entries(work)
 
     def add(self, entry: Entry) -> None:
         self._record.add(entry)
@@ -125,6 +150,11 @@ class PostgresRecordOfWork:
 
     def opening(self, work: str) -> Entry | None:
         return self._list.opening(work)
+
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]:
+        return self._list.gists(gist, named)
 
     def page(self, number: int, people: frozenset[WaitsFor]) -> NamesOnAPage:
         return self._pages.page(number, people)
@@ -139,8 +169,10 @@ def outside_parts(
     stop_file: Path,
     landlord_credential_file: Path,
     engine: Engine | None = None,
+    in_memory: bool = False,
 ) -> Outside:
-    """`engine` is the record's, when another call here opened it already."""
+    """`engine` is the record's, when another call here opened it already. `in_memory` is whether
+    the works read are kept in memory, as the runner's are (`PostgresRecordOfWork`)."""
     store = store_for(settings, token_file, sdk)
     client = client_of(settings)
     temporaries = temporaries_for(settings, token_file, sdk)
@@ -165,7 +197,7 @@ def outside_parts(
     timeout = settings.value_of(READ_TIMEOUT)
     member_record = PostgresMemberRecord(engine)
     listed = PostgresMemberList(engine)
-    works = PostgresRecordOfWork(engine)
+    works = PostgresRecordOfWork(engine, in_memory=in_memory)
     members = MembersOnTheRecord(member_record, listed, client, partial(deployed_before, works))
     return Outside(
         record=works,

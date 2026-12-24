@@ -18,13 +18,14 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sds.identity_and_secrets.inventory import ROTATED
-from sds.intake.rotation import is_open, names_a_rotation
+from sds.identity_and_secrets.rotation_record import ROTATING, Rotating
+from sds.intake.rotation import names_a_rotation
 from sds.orchestrator.beside_a_rotation import why_a_rotation_waits
 from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
-from sds.orchestrator.place import rotation_of, where_it_stands
+from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
-from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.record.work_list import UnreadWork, WorkList
 
 
 @dataclass(frozen=True)
@@ -45,28 +46,24 @@ class ExposedRotationsLane:
     def report(self, now: datetime) -> tuple[ExposedRotationReport, ...]:
         found: list[ExposedRotationReport] = []
         anyones = False
-        for work in sorted(self.works.works()):
-            if names_a_rotation(work):
-                entries = read_work(self.works, work)
-                anyones = anyones or (isinstance(entries, UnreadWork) and entries.is_anyones)
-                found.extend(self._report(work, entries))
+        for work, its in self.works.gists(ROTATING, names_a_rotation).items():
+            anyones = anyones or (isinstance(its, UnreadWork) and its.is_anyones)
+            if its is not None:
+                found.extend(self._report(work, its))
         told = {each.secret for each in found}
         none = [ExposedRotationReport(each) for each in ROTATED if each not in told]
         return (*found, *(() if anyones else none))
 
-    def _report(
-        self, work: str, entries: tuple[Entry, ...] | UnreadWork
-    ) -> tuple[ExposedRotationReport, ...]:
-        if isinstance(entries, UnreadWork):
-            rotation = entries.opening
-            if not isinstance(rotation, SecretToRotate) or rotation.why is not WhyRotate.EXPOSED:
-                return ()
-            return (ExposedRotationReport(rotation.secret, work, "its record can't be read"),)
-        rotation = rotation_of(work, entries)
-        if rotation is None or rotation.why is not WhyRotate.EXPOSED or not is_open(work, entries):
+    def _report(self, work: str, its: Rotating | UnreadWork) -> tuple[ExposedRotationReport, ...]:
+        opened = its.opening if isinstance(its, UnreadWork) else its.opened
+        if not isinstance(opened, SecretToRotate) or opened.why is not WhyRotate.EXPOSED:
             return ()
-        waits = why_it_isnt_acting(work, entries, self.works, self.stop)
-        return (ExposedRotationReport(rotation.secret, work, waits),)
+        if isinstance(its, UnreadWork):
+            return (ExposedRotationReport(opened.secret, work, "its record can't be read"),)
+        if not its.is_open:
+            return ()
+        waits = why_it_isnt_acting(work, self.works.entries(work), self.works, self.stop)
+        return (ExposedRotationReport(opened.secret, work, waits),)
 
 
 def why_it_isnt_acting(

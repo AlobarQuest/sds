@@ -54,7 +54,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
-from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
+from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 
 # The secret store module holds the landlord's backup caller, so it reports a backup that's due.
 REPORTER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
@@ -231,19 +231,14 @@ class BackupLane:
         """Each member's backups, as the record holds them, and, under None, the works that can't be
         read and may be anyone's. Raises when the record can't be read."""
         found: dict[MemberName | None, _Standing] = {}
-        for work in tuple(self.works.works()):
-            entries = read_work(self.works, work)
-            if isinstance(entries, UnreadWork):
+        for its in self.works.gists(BACKUP).values():
+            if isinstance(its, UnreadWork):
                 # A rotation is no member's, and its own lane reports it.
-                if entries.member is not None or entries.is_anyones:
-                    was = found.get(entries.member, _Standing())
-                    found[entries.member] = replace(was, unread=(*was.unread, entries))
-                continue
-            backup = backup_of(work, entries)
-            if backup is None:
-                continue
-            member = MemberName(client=backup.client, name=backup.member)
-            found[member] = _with(found.get(member, _Standing()), work, backup.at, entries)
+                if its.member is not None or its.is_anyones:
+                    was = found.get(its.member, _Standing())
+                    found[its.member] = replace(was, unread=(*was.unread, its))
+            elif its is not None:
+                found[its.member] = _with(found.get(its.member, _Standing()), its)
         return found
 
 
@@ -255,18 +250,43 @@ def _nothing_fact(due: datetime) -> str:
     return f"no backup at {due.isoformat()}"
 
 
-def _with(was: _Standing, work: str, started: datetime, entries: Sequence[Entry]) -> _Standing:
+@dataclass(frozen=True)
+class _Backup:
+    """One backup's work: whose it is, when it started, whether it's open, and whether Release
+    finished it."""
+
+    member: MemberName
+    started: datetime
+    is_open: bool
+    is_good: bool
+
+
+def _backup(work: str, entries: Sequence[Entry]) -> _Backup | None:
+    backup = backup_of(work, entries)
+    if backup is None:
+        return None
     place = where_it_stands(work, entries)
-    is_open = place is None or not (place.finished or place.ended is not None)
-    released = any(
-        isinstance(entry, StageLine)
-        and (entry.stage, entry.outcome) == (Stage.RELEASE, Outcome.DONE)
-        for entry in entries
+    return _Backup(
+        member=MemberName(client=backup.client, name=backup.member),
+        started=backup.at,
+        is_open=place is None or not (place.finished or place.ended is not None),
+        is_good=any(
+            isinstance(entry, StageLine)
+            and (entry.stage, entry.outcome) == (Stage.RELEASE, Outcome.DONE)
+            for entry in entries
+        ),
     )
+
+
+BACKUP: Final = Gist("a member's backup", _backup)
+
+
+def _with(was: _Standing, backup: _Backup) -> _Standing:
+    good = backup.started if backup.is_good else None
     return replace(
         was,
-        open=was.open or is_open,
-        latest=max(filter(None, (was.latest, started))),
-        first=min(filter(None, (was.first, started))),
-        last_good=max(filter(None, (was.last_good, started if released else None)), default=None),
+        open=was.open or backup.is_open,
+        latest=max(filter(None, (was.latest, backup.started))),
+        first=min(filter(None, (was.first, backup.started))),
+        last_good=max(filter(None, (was.last_good, good)), default=None),
     )

@@ -17,6 +17,9 @@ tells of an app that's down, and asks the stop itself right before each restart.
 missing or can't be read is an alert too. A pass never waits out a model's attempt, a backup's ask,
 or any other call outside the instance: each runs off the loop (`sds.instance.off_the_loop`), so the
 loop goes on reading the stop, stepping the other works, and running the lanes and the alarm. A
+pass looks at no work at its end (`Place.at_its_end`), but at one this runner looked at before it
+ended, until its alerts are closed and no reply to it is under way. So a pass takes no longer as
+finished works add up. A launch one of them left is still raised in every pass. A
 call's reply is kept at the work's first step once it's done, and a reporter's reports at the first
 pass, even under the stop, since an ask already sent can't be taken back.
 
@@ -50,7 +53,7 @@ raised by a pass, a reporter, a read, or a step, is named with those reasons too
 """
 
 import threading
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from typing import Final, cast
@@ -61,7 +64,7 @@ from sds.checks.result import Answer as CheckAnswer
 from sds.decide.expiry import expired_and_not_ended
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL, WARDENS_SECRETS
 from sds.instance.acting import EndingError
-from sds.instance.alarm import Answer, Condition, WorkAnswer
+from sds.instance.alarm import AT_ITS_END, Answer, Condition, WorkAnswer
 from sds.instance.alert_keys import (
     alarm_key,
     backup_key,
@@ -98,6 +101,7 @@ from sds.intake.restart_lane import AppBack, AppDown, RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.modules.alert_hub.alert import RESOLVED
 from sds.orchestrator.conveyor import Step, StepKind
+from sds.orchestrator.entries import LaunchLeft
 from sds.orchestrator.exposures import is_an_exposure
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.says_why import named, why_raised
@@ -111,6 +115,8 @@ LOG = structlog.get_logger(__name__)
 # pass; any other waits for the next pass. A work takes at most this many steps in one pass.
 GOING_ON: Final = frozenset({StepKind.MOVED, StepKind.RAN, StepKind.REPLIED})
 MOST_STEPS: Final = 100
+# The last step of a work at its end.
+ENDS: Final = frozenset({StepKind.CANCELLED, StepKind.CLOSED, StepKind.FINISHED})
 EXPIRY_NOT_RAISED: Final = "the proposal version expired, and alert-hub hasn't its alert yet"
 # The conditions the alarm reads from the record, whatever the step said.
 FROM_THE_RECORD: Final = frozenset({Condition.PAST_LIMIT, Condition.LAUNCH_LEFT})
@@ -144,6 +150,9 @@ class Runner:
         # The works this runner has looked at for an expiry, and those whose alert isn't sent.
         self._looked_at: set[str] = set()
         self._expiries_to_raise: set[str] = set()
+        # The works this runner stepped that it isn't done with: each may have an alert open, or a
+        # reply still to keep, whether or not it has ended since.
+        self._not_done_with: set[str] = set()
 
     def run(self, ending: threading.Event) -> None:
         self._ending = ending
@@ -181,7 +190,7 @@ class Runner:
         """Once the loop has ended: wait for the work off it to end, then keep each reply that's
         done, so what it cost and did is in the record, and the next runner doesn't ask again."""
         self._wired.background.wait_until_idle()
-        for work in self._wired.works.works():
+        for work in sorted(self._not_done_with):
             try:
                 self._wired.orchestrator.keep_a_finished_reply(work, self._clock())
             except Exception as error:
@@ -194,13 +203,10 @@ class Runner:
 
     def one_pass(self) -> None:
         wired = self._wired
+        if self._passes == 0:
+            self._read_every_work()
         self._run_the_reporters()
-        # Neither an exposure's notice nor the record's own backups move through the flow.
-        works = sorted(
-            work
-            for work in wired.works.works()
-            if not (is_an_exposure(work) or is_the_records_backups(work))
-        )
+        ended, works = self._works()
         # Each pass starts at the next work, so the same work isn't always the last to ask for a
         # place off the loop, and none waits for one without end (rule 21).
         first = self._passes % len(works) if works else 0
@@ -209,6 +215,8 @@ class Runner:
         steps = self._step_each(works)
         if self._ending.is_set():
             works = [work for work, step in steps.items() if step.alert]
+        elif ended:
+            self._raise_the_launches_left(ended)
         entered = [work for work in works if self._has_entered(work)]
         steps = {work: step for work, step in steps.items() if work in entered}
         # Read now, after the steps, so no work has arrived where it stands later than this.
@@ -226,14 +234,58 @@ class Runner:
                 )
         for work in entered:
             answered = [answer for answer in answers if answer.work == work]
-            self._alarm_answered(work, answered, steps.get(work))
-        LOG.info("a pass ran", works=len(works))
+            step = steps.get(work)
+            whole = self._alarm_answered(work, answered, step)
+            if whole and step is not None and step.kind in ENDS and not step.a_reply_may_come:
+                self._not_done_with.discard(work)
+                self._looked_at.discard(work)
+        LOG.info("a pass ran", works=len(works), at_their_end=len(ended))
 
-    def _alarm_answered(self, work: str, answers: Sequence[WorkAnswer], step: Step | None) -> None:
+    def _read_every_work(self) -> None:
+        """The first list reads every work. So it's made before the lanes run, since each one off
+        the loop would make it too."""
+        try:
+            self._works()
+        except Exception as error:
+            # Not swallowed: logged. The lanes run and the stop is asked all the same, and the
+            # pass's own list, after them, raises.
+            _log_raised("the works couldn't be read before the lanes ran", error)
+
+    def _works(self) -> tuple[dict[str, tuple[LaunchLeft, ...]], list[str]]:
+        """The works at their end that this runner is done with, each with its launches left, and
+        every other work, by name."""
+        works = self._wired.works
+        try:
+            found = works.gists(AT_ITS_END, _moves)
+        except NotConnectedYetError:
+            raise
+        except Exception as error:
+            # Not swallowed: logged. One work may be what can't be read, so each is looked at on its
+            # own, which raises that one and goes on with the others. When it's the record, the list
+            # raises too.
+            _log_raised("the works couldn't be read together", error)
+            found = dict.fromkeys(filter(_moves, works.works()))
+        self._not_done_with &= found.keys()
+        self._looked_at &= found.keys()
+        self._expiries_to_raise &= found.keys()
+        ended = {
+            work: left
+            for work, left in found.items()
+            if isinstance(left, tuple) and work not in self._not_done_with
+        }
+        return ended, sorted(found.keys() - ended.keys())
+
+    def _raise_the_launches_left(self, ended: Mapping[str, Sequence[LaunchLeft]]) -> None:
+        for work, left in ended.items():
+            if left:
+                self._alarm_answered(work, self._wired.alarm.launches_left(work, left), None)
+
+    def _alarm_answered(self, work: str, answers: Sequence[WorkAnswer], step: Step | None) -> bool:
         """Tell the book which of the work's conditions are open, and raise what the alarm couldn't
         raise itself: a work it couldn't check, or an alert it had no key for. Some conditions are
         read from the record, and the others are what a step said: one that raised, or that the stop
-        held, says nothing of the condition an earlier one gave."""
+        held, says nothing of the condition an earlier one gave. Whether the book now knows all
+        that's open of the work."""
         keyed = [(answer.key, answer.condition) for answer in answers if answer.key is not None]
         stands = [key for key, condition in keyed if condition in FROM_THE_RECORD]
         said = [key for key, condition in keyed if condition not in FROM_THE_RECORD]
@@ -251,6 +303,7 @@ class Runner:
             message = f"The work alarm has no answer for {work}: {answer.reason}."
             self._alert(key, RunnerAlert.ALARM_COULDNT_CHECK, message)
         self._wired.sender.now_open(("alarm", work), [key] if unraised else [], whole=True)
+        return whole
 
     def _run_the_reporters(self) -> None:
         """Run each lane. The Warden's stop is asked before each: while it holds them, run only
@@ -294,6 +347,7 @@ class Runner:
         for work in works:
             if self._ending.is_set():
                 break
+            self._not_done_with.add(work)
             step = self._step(work)
             if step is not None:
                 steps[work] = step
@@ -654,6 +708,12 @@ class Runner:
         """Raise the alert, and give its key."""
         send_alert(self._wired.sender, key, alert, message)
         return key
+
+
+def _moves(work: str) -> bool:
+    """Whether the work moves through the flow: neither an exposure's notice nor the record's own
+    backups do."""
+    return not (is_an_exposure(work) or is_the_records_backups(work))
 
 
 def _looked_whole(report: Report) -> bool:

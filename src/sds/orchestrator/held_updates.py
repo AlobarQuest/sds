@@ -25,14 +25,13 @@ check at Propose reads the holds through `ReadsHeldUpdates` and ends the work wh
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Protocol
+from typing import Final, Protocol
 
 from sds.orchestrator.entries import Entry, Held, Lifted, Proposed
-from sds.orchestrator.place import first_entry
 from sds.orchestrator.says_why import SaysWhyError
 from sds.propose.dependency import Dependency
 from sds.record.member_entries import MemberName
-from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.record.work_list import Gist, UnreadWork, WorkList, member_of
 from sds.verify.major_version import same_precedence
 
 
@@ -72,7 +71,7 @@ def held_updates_of(work: str, entries: Sequence[Entry]) -> tuple[HeldUpdate, ..
     rounds = _standing_rounds(entries)
     if not rounds:
         return ()
-    if _member_of(work, entries) is None:
+    if member_of(work, entries) is None:
         raise HoldUnreadError(work, rounds[0], HoldUnread.NO_MEMBER)
     updates = {
         (entry.version.dependency.name, entry.version.dependency.new)
@@ -98,12 +97,6 @@ def holds(updates: Iterable[HeldUpdate], dependency: Dependency) -> bool:
     )
 
 
-def _member_of(work: str, entries: Sequence[Entry]) -> MemberName | None:
-    """The member the work's first entry names, or None when it has no first entry."""
-    first = first_entry(work, entries)
-    return None if first is None else MemberName(client=first.client, name=first.member)
-
-
 def _standing_rounds(entries: Sequence[Entry]) -> list[int]:
     held = {entry.round for entry in entries if isinstance(entry, Held)}
     lifted = {entry.round for entry in entries if isinstance(entry, Lifted)}
@@ -118,6 +111,28 @@ class ReadsHeldUpdates(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class _Holds:
+    """A work's member, and its standing held updates, or the round and the case of a hold that
+    can't be read."""
+
+    member: MemberName | None
+    updates: tuple[HeldUpdate, ...] = ()
+    unread: tuple[int, HoldUnread] | None = None
+
+
+def _holds(work: str, entries: Sequence[Entry]) -> _Holds:
+    member = member_of(work, entries)
+    try:
+        return _Holds(member, held_updates_of(work, entries))
+    except HoldUnreadError as error:
+        # Not swallowed: kept, and raised for each member whose the work may be.
+        return _Holds(member, unread=(error.round, error.case))
+
+
+HOLDS: Final = Gist("a work's standing held updates", _holds)
+
+
 class HeldUpdatesOnTheRecord:
     """Meets `ReadsHeldUpdates`, from a `WorkList`. It only reads."""
 
@@ -127,13 +142,15 @@ class HeldUpdatesOnTheRecord:
     def held_updates(self, member: MemberName) -> tuple[HeldUpdate, ...]:
         """In order of work, then round, so that reading twice gives the same answer."""
         found = []
-        for work in sorted(self._work_list.works()):
-            entries = read_work(self._work_list, work)
-            if isinstance(entries, UnreadWork):
-                if entries.may_be_of(member):
-                    raise entries.error
+        for work, its in self._work_list.gists(HOLDS).items():
+            if isinstance(its, UnreadWork):
+                if its.may_be_of(member):
+                    raise its.error
                 continue
             # Work that names another member is ruled out; work that names none can't be.
-            if _member_of(work, entries) in (member, None):
-                found.extend(held_updates_of(work, entries))
+            if its.member not in (member, None):
+                continue
+            if its.unread is not None:
+                raise HoldUnreadError(work, *its.unread)
+            found.extend(its.updates)
         return tuple(found)

@@ -58,17 +58,17 @@ from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.health.call import MODULE as HEALTH
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.beside_a_restart import OnTheApp, on_the_app
 from sds.orchestrator.entries import Entry, Outcome, Replied, StageLine
 from sds.orchestrator.limits import TimeLimits
-from sds.orchestrator.place import first_entry, restart_of, where_it_stands
+from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.orchestrator.this_round import TRIES
-from sds.orchestrator.under_way import is_acting
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
-from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
+from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 from sds.release.restart import RESTART
 
 REPORTER: Final = Actor(ActorKind.MODULE, HEALTH)
@@ -322,23 +322,21 @@ class RestartLane:
         restarts: list[datetime] = []
         came_back = 0
         unread: list[UnreadWork] = []
-        for work in tuple(self.works.works()):
-            entries = read_work(self.works, work)
-            if isinstance(entries, UnreadWork):
+        for its in self.works.gists(RESTARTS).values():
+            if isinstance(its, UnreadWork):
                 # Another member's work, or a rotation, holds nothing back here. The runner raises
                 # each work it can't read, by name, on every pass.
-                if entries.may_be_of(member):
-                    unread.append(entries)
+                if its.may_be_of(member):
+                    unread.append(its)
                 continue
-            first = first_entry(work, entries)
-            if first is None or (first.client, first.member) != (member.client, member.name):
+            if its.on_the_app.member != member:
                 continue
-            if restart_of(work, entries) is None:
-                acting = acting or is_acting(work, entries, self.limits, now)
+            if not its.on_the_app.is_a_restart:
+                acting = acting or its.on_the_app.is_acting(self.limits, now)
                 continue
-            restart_open = restart_open or _is_open(work, entries)
-            restarts += _asked_at(entries)
-            came_back += _brought_it_back(entries)
+            restart_open = restart_open or its.is_open
+            restarts += its.asked_at
+            came_back += its.brought_it_back
         return _Standing(
             acting=acting,
             restart_open=restart_open,
@@ -375,3 +373,26 @@ def _asked_at(entries: Sequence[Entry]) -> tuple[datetime, ...]:
         ):
             first[entry.call_name] = min(entry.at, first.get(entry.call_name, entry.at))
     return tuple(first.values())
+
+
+@dataclass(frozen=True)
+class _Work:
+    """What the lane needs of one work: what it asked of the app, and, read as a restart, whether
+    it's open, when Release asked it, and whether it brought the app back."""
+
+    on_the_app: OnTheApp
+    is_open: bool
+    asked_at: tuple[datetime, ...]
+    brought_it_back: bool
+
+
+def _work(work: str, entries: Sequence[Entry]) -> _Work:
+    return _Work(
+        on_the_app(work, entries),
+        _is_open(work, entries),
+        _asked_at(entries),
+        _brought_it_back(entries),
+    )
+
+
+RESTARTS: Final = Gist("a member's work, as house rule 4's lane reads it", _work)

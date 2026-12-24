@@ -19,10 +19,11 @@ secret, or, when it can't be said which that is, of every one. The runner raises
 
 from collections.abc import Sequence
 
+from sds.identity_and_secrets.rotation_record import ROTATING, Rotating, has_begun
 from sds.intake.rotation import names_a_rotation
-from sds.orchestrator.entries import Called, Entry, SecretToRotate
-from sds.orchestrator.place import rotation_of, where_it_stands
-from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.orchestrator.entries import Entry, SecretToRotate
+from sds.orchestrator.place import rotation_of
+from sds.record.work_list import UnreadWork, WorkList
 
 
 def why_a_rotation_waits(work: str, entries: Sequence[Entry], works: WorkList) -> str | None:
@@ -31,32 +32,21 @@ def why_a_rotation_waits(work: str, entries: Sequence[Entry], works: WorkList) -
     rotation = rotation_of(work, entries)
     if rotation is None or has_begun(entries):
         return None
-    for other in sorted(works.works()):
-        if other == work or not names_a_rotation(other):
+    for other, theirs in works.gists(ROTATING, names_a_rotation).items():
+        if other == work:
             continue
-        theirs = read_work(works, other)
         if isinstance(theirs, UnreadWork):
             opening = theirs.opening
             if not isinstance(opening, SecretToRotate) or opening.secret == rotation.secret:
                 return f"the work waits at Make while {other} can't be read"
-        elif _goes_first(other, theirs, rotation):
+        elif theirs is not None and _goes_first(other, theirs, rotation):
             return f"the work waits at Make until {other}, another rotation of its secret, ends"
     return None
 
 
-def has_begun(entries: Sequence[Entry]) -> bool:
-    """Whether a rotation has asked for anything: its first ask is Make's, and is in the record
-    before it's sent."""
-    return any(isinstance(entry, Called) for entry in entries)
-
-
-def _goes_first(other: str, theirs: Sequence[Entry], rotation: SecretToRotate) -> bool:
-    their_rotation = rotation_of(other, theirs)
-    if their_rotation is None or their_rotation.secret != rotation.secret:
+def _goes_first(other: str, theirs: Rotating, rotation: SecretToRotate) -> bool:
+    if theirs.opened.secret != rotation.secret:
         return False
-    place = where_it_stands(other, theirs)
-    if has_begun(theirs):
-        return place is None or not (place.finished or place.ends_at_once)
-    if place is not None and (place.ended is not None or place.stopped is not None):
-        return False
-    return (their_rotation.at, other) < (rotation.at, rotation.work)
+    if theirs.has_begun:
+        return theirs.under_way
+    return theirs.may_begin and (theirs.opened.at, other) < (rotation.at, rotation.work)

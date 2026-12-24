@@ -23,7 +23,7 @@ switched: that's always safe. A rotation that can't be read keeps no exposure ou
 what the fact held."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -31,7 +31,7 @@ from typing import Protocol
 import structlog
 
 from sds.identity_and_secrets.inventory import ROTATED
-from sds.identity_and_secrets.rotation_record import switch_asked_at
+from sds.identity_and_secrets.rotation_record import ROTATING
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
@@ -47,9 +47,8 @@ from sds.intake.something_happened import FACTS_WORK
 from sds.members_and_directives.kinds_of_change import ROTATION
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
-from sds.orchestrator.place import rotation_of, where_it_stands
 from sds.orchestrator.stages import Stage
-from sds.record.errors import UnreadableEntryError
+from sds.record.work_list import Gist, UnreadWork
 
 LOG = structlog.get_logger(__name__)
 
@@ -81,11 +80,11 @@ class RotationFact:
 
 
 class RotationWorks(Protocol):
-    def works(self) -> Sequence[str]:
-        """The name of every work the record holds, as `sds.record.work_list.WorkList` gives."""
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]:
+        """As `sds.record.work_list.WorkList.gists` says."""
         ...
-
-    def entries(self, work: str) -> Sequence[Entry]: ...
 
     def add(self, entry: Entry) -> None: ...
 
@@ -168,27 +167,16 @@ def _the_open_one(works: RotationWorks, first: SecretToRotate) -> str | None:
     """The open rotation of the same secret that answers the fact: this fact's own work, already
     started, or another. None when there's none."""
     exposed = first.why is WhyRotate.EXPOSED
-    for work in tuple(works.works()):
-        if not names_a_rotation(work):
-            continue
-        try:
-            entries = tuple(works.entries(work))
-        except UnreadableEntryError as error:
+    for work, its in works.gists(ROTATING, names_a_rotation).items():
+        if isinstance(its, UnreadWork):
             if not exposed:
-                raise
-            # Not swallowed: logged, and the exposure is recorded whatever this work is.
-            LOG.error("a rotation couldn't be read", work=work, error=type(error).__name__)
+                raise its.error
+            # The exposure is recorded whatever this work is.
+            LOG.error("a rotation couldn't be read", work=work, error=type(its.error).__name__)
             continue
-        rotating = rotation_of(work, entries)
-        if rotating is None or rotating.secret != first.secret or not is_open(work, entries):
+        if its is None or its.opened.secret != first.secret or not its.is_open:
             continue
-        replaces_it = rotating.why is WhyRotate.EXPOSED and switch_asked_at(entries) is None
+        replaces_it = its.opened.why is WhyRotate.EXPOSED and its.switch_asked_at is None
         if work == first.work or not exposed or replaces_it:
             return work
     return None
-
-
-def is_open(work: str, entries: Sequence[Entry]) -> bool:
-    """Whether the rotation isn't finished, closed, or cancelled."""
-    place = where_it_stands(work, entries)
-    return place is None or not (place.finished or place.ended is not None)

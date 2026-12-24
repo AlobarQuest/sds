@@ -18,7 +18,7 @@ out what's due.
 """
 
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -31,6 +31,7 @@ from sds.modules.model_station.contract import Conversation, ModelAnswer, TalksT
 from sds.orchestrator.entries import Entry, ModelSendStarted
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_record import MemberRecord
+from sds.record.work_list import Gist, UnreadWork
 
 
 class NotTheRunnerError(Exception):
@@ -90,6 +91,11 @@ class RunnersRecord:
 
     def opening(self, work: str) -> Entry | None:
         return self._record.opening(work)
+
+    def gists[T](
+        self, gist: Gist[T], named: Callable[[str], bool] | None = None
+    ) -> Mapping[str, T | UnreadWork]:
+        return self._record.gists(gist, named)
 
     def add(self, entry: Entry) -> None:
         """A send to a model starts with its entry, so refusing the entry refuses the send. Asked

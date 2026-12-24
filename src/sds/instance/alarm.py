@@ -18,6 +18,8 @@ step: the work goes on, so the step that left it is soon not the latest. It's re
 work stands (`Place.launches_left`) on every pass, whatever the step and whether or not the work is
 past its limit, as one alert for each round with a launch left. Its key takes the round, so a pass
 run again sends the same alert for one work, stage, and round, and alert-hub counts it as a repeat.
+For work at its end nothing else can need an alert, so `AT_ITS_END` gives its launches left, and
+`launches_left` raises them with no read of the work.
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
@@ -33,12 +35,13 @@ from sds.instance.held_reraise import check_period, periods_held
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
-from sds.orchestrator.entries import Entry, Expired, check_time
+from sds.orchestrator.entries import Entry, Expired, LaunchLeft, check_time
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 from sds.orchestrator.says_why import named
 from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
+from sds.record.work_list import Gist
 from sds.watch_and_report.revert import not_back
 
 
@@ -144,6 +147,15 @@ class Raised:
     count: int | None = None
 
 
+def _at_its_end(work: str, entries: Sequence[Entry]) -> tuple[LaunchLeft, ...] | None:
+    place = where_it_stands(work, entries)
+    return None if place is None or not place.at_its_end else place.launches_left
+
+
+# None for work that isn't at its end (`Place.at_its_end`).
+AT_ITS_END: Final = Gist("the launches left of a work at its end", _at_its_end)
+
+
 class Alarm:
     def __init__(
         self,
@@ -208,24 +220,14 @@ class Alarm:
                 found.append(_expired(work, self._orchestrator.record.entries(work)))
             elif condition is not None:
                 found.append(self._from_step(work, now, step, condition))
-        return (*found, *self._launches_left(work))
-
-    def _launches_left(self, work: str) -> tuple[Raised, ...]:
-        """One alert for each round whose launch Make left, said from its `LaunchLeft` entry: the
-        work, the stage, the round, and why, in SDS's own words, and nothing from any reply."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
-        return tuple(
-            Raised(
-                work,
-                Condition.LAUNCH_LEFT,
-                f"Launch left at {left.stage.value}: {work}, round {left.round}",
-                f"{work} {left.said}.",
-                left.round,
-            )
-            for left in place.launches_left
-        )
+        return (*found, *_launches_left(work, place.launches_left))
+
+    def launches_left(self, work: str, left: Sequence[LaunchLeft]) -> tuple[WorkAnswer, ...]:
+        """The alerts for work at its end that `left` these launches (`AT_ITS_END`)."""
+        return tuple(self._send(one) for one in _launches_left(work, left))
 
     def _from_step(self, work: str, now: datetime, step: Step, condition: Condition) -> Raised:
         """A stop, work that came to the Warden, stuck work, held work, and work that waits for the
@@ -302,6 +304,21 @@ class Alarm:
         return WorkAnswer(
             work, Answer.COULDNT_SEND, condition, key, f"{sent.answer.value}: {sent.reason}"
         )
+
+
+def _launches_left(work: str, launches: Sequence[LaunchLeft]) -> tuple[Raised, ...]:
+    """One alert for each round whose launch Make left, said from its `LaunchLeft` entry: the work,
+    the stage, the round, and why, in SDS's own words, and nothing from any reply."""
+    return tuple(
+        Raised(
+            work,
+            Condition.LAUNCH_LEFT,
+            f"Launch left at {left.stage.value}: {work}, round {left.round}",
+            f"{work} {left.said}.",
+            left.round,
+        )
+        for left in launches
+    )
 
 
 def condition_of(step: Step) -> Condition | None:

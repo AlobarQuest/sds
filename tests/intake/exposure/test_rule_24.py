@@ -106,7 +106,8 @@ def test_rule_24_a_member_named_in_the_setting_is_raised_to_the_client_alone(rec
     told = lane(warden_not_told_for=frozenset({"member-1"})).report(NOW)
     assert {each.member: each.warden for each in told} == {"member-1": False, "member-2": True}
     tellings = [entry for entry in record.kept if type(entry) is ToldOfExposure]
-    assert [each.warden for each in tellings] == [False, True]
+    kept = sorted((each.work, each.warden) for each in tellings)
+    assert kept == sorted((each.work, each.warden) for each in told)
 
 
 def test_rule_24_a_members_own_interval_is_used_in_place_of_the_instances(report, lane):

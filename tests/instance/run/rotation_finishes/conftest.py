@@ -79,6 +79,10 @@ class Process:
         self._check()
         return self._record.entries(work)
 
+    def gists(self, gist, named=None):
+        self._check()
+        return self._record.gists(gist, named)
+
     def add(self, entry):
         self._check()
         self._record.add(entry)

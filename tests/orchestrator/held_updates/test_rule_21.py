@@ -5,6 +5,7 @@ import pytest
 
 from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.record.errors import UnreadableEntryError
+from sds.record.work_list import read_each
 from tests.orchestrator.held_updates.conftest import (
     ANOTHER_DEPENDENCY,
     ANOTHER_MEMBER,
@@ -35,6 +36,9 @@ def test_rule_21_a_work_the_double_cant_read_makes_the_read_raise():
 
         def opening(self, work):
             raise UnreadableEntryError("a row that can't be read")
+
+        def gists(self, gist, named=None):
+            return read_each(self, gist, named)
 
     with pytest.raises(UnreadableEntryError):
         HeldUpdatesOnTheRecord(CantRead()).held_updates(MEMBER)
