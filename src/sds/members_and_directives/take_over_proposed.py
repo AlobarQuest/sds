@@ -34,7 +34,8 @@ from sds.members_and_directives.onboarding_proposal import COULDNT_CHECK
 LONGEST_NAME: Final = 255
 LONGEST_DOMAIN: Final = 2048
 LONGEST_PATH: Final = 4096
-LONGEST_REASON: Final = 4096
+# A backup that failed gives one line for each table that differs.
+LONGEST_REASON: Final = 65536
 # The most items any one list here may hold.
 MOST_ITEMS: Final = 1000
 # No control character, and nothing UTF-8 can't encode.

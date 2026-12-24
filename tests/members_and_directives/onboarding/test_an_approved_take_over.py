@@ -32,8 +32,9 @@ def test_an_approved_takeover_is_refused_with_no_ask_and_nothing_onboarded(run, 
     assert run(NO_CREATES).step is Step.AWAITING
     answer(record)
     kept = list(record.kept)
-    for _ in range(2):
-        outcome = run(NO_CREATES)
+    # Whatever the file says since: another one could create an app beside the one that runs.
+    for text in (NO_CREATES, NO_CREATES, WITH_ANOTHER_DATABASE):
+        outcome = run(text)
         assert (outcome.step, outcome.reason) == (Step.REFUSED, NOT_TAKEN_OVER)
     assert landlord.asked == []
     assert record.kept == kept

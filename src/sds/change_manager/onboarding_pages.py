@@ -317,12 +317,14 @@ def _other_hosts(given: Mapping[str, Any]) -> str:
     checked for one: all of them, when the settings couldn't be read."""
     if is_unchecked(given["settings"]):
         return text.HOSTS_COULDNT_BE_CHECKED
+    hosts, unread = given["other_database_hosts"], given["settings_whose_host_couldnt_be_checked"]
     said = _listed(
-        given["other_database_hosts"],
-        lambda each: f"{_said(each['host'])}, {text.NAMED_BY} {_names(each['settings'])}",
+        hosts, lambda each: f"{_said(each['host'])}, {text.NAMED_BY} {_names(each['settings'])}"
     )
-    unread = given["settings_whose_host_couldnt_be_checked"]
-    return said if unread == [] else f"{said}<p>{text.SETTINGS_UNCHECKED}: {_names(unread)}.</p>"
+    if unread == []:
+        return said
+    # With none found, "None" would say that nothing points to one, which isn't known.
+    return f"{said if hosts else ''}<p>{text.SETTINGS_UNCHECKED}: {_names(unread)}.</p>"
 
 
 def _limits(given: Mapping[str, Any]) -> str:

@@ -53,7 +53,7 @@ def test_the_page_says_what_would_be_taken_over(shown):
         "database-uuid-1: PostgreSQL. Version: 16.4. Its backup was restored in a test, and every"
         " table had all its rows.",
         "cache.example.test, named by CACHE_URL",
-        "which one couldn't be checked: OLD_DB_HOST.",
+        "Which database these settings point to, if any, couldn't be checked: OLD_DB_HOST.",
         f"as SDS keeps it sha256:{'ab' * 32}",
         str(WHOLE.fingerprint),
     ):
@@ -75,6 +75,13 @@ def test_each_part_that_couldnt_be_checked_is_on_the_page_with_why(shown):
     ):
         assert said in text
     assert "was restored in a test" not in text
+
+
+def test_a_host_that_couldnt_be_checked_is_never_shown_as_none(shown):
+    content = json.loads(encoding_of(WHOLE.content()))
+    content["take_over"]["other_database_hosts"] = []
+    text = shown(replace(entry_ahead(OnboardingProposed.__name__, content), member=MEMBER))
+    assert "which SDS wouldn't take Which database these settings point to, if any," in text
 
 
 def test_a_backup_that_failed_its_test_restore_says_so(shown):

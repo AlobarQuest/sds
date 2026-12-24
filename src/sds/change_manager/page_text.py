@@ -281,9 +281,7 @@ BACKUP_TEXT: Final = MappingProxyType(
 NAMED_BY: Final = "named by"
 COULDNT_BE_CHECKED: Final = "Couldn't be checked"
 HOSTS_COULDNT_BE_CHECKED: Final = "Couldn't be checked, since the app's settings couldn't be read."
-SETTINGS_UNCHECKED: Final = (
-    "These settings may point to a database too, and which one couldn't be checked"
-)
+SETTINGS_UNCHECKED: Final = "Which database these settings point to, if any, couldn't be checked"
 YES: Final = "Yes"
 NO: Final = "No"
 NONE: Final = "None"

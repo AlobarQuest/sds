@@ -44,7 +44,7 @@ the client approves covers all of it.
 
 **SDS reads and shows this, and doesn't write it yet.** `sds-onboard` proposes no takeover, and its file has no place
 for one. If the record holds one the client approved, `sds-onboard` exits 2 with `the client approved taking over the
-app, and this release of SDS doesn't do that yet`. It asks the landlord for nothing, the member isn't recorded as
+app, and this release of SDS doesn't do that yet`, whatever the file says. It asks the landlord for nothing, the member isn't recorded as
 onboarded, and an onboarding already in force stays so.
 
 ## What each feature being off means
