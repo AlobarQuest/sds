@@ -15,8 +15,10 @@ can't wait:
 - for the client: the work stands anywhere but Decide or Verify; at Decide, it holds its line, the
   version's expiry, a cancel, or a stop there; at Verify, it holds no line there, or a stop. An
   exposure's notice is left out once it's marked rotated.
-- for the Warden: nothing there came to the Warden, is stuck, is held, or is stopped; or it ended
-  there, by its last stage's line, or by a close or a cancel before Make.
+- for the Warden: nothing there is stopped, and nothing there came to the Warden, is stuck, or is
+  held, or it ended there, by its last stage's line, or by a close or a cancel before Make. Work
+  stopped there is never left out, since a close or a cancel that came after the stop may have no
+  effect.
 
 PostgreSQL finds each work from the one before it by the table's primary key, `(work, number)`, and
 its last move from its end by the same key. What stands there it finds by the table's other key. So
@@ -111,10 +113,11 @@ WITH RECURSIVE works AS (
       OR (starts_with(works.work, :notice) AND NOT EXISTS (
         SELECT FROM record.entries mark WHERE mark.work = works.work AND mark.stage = :first
            AND mark.round = 1 AND mark.kind = :marked))
-    )) OR (:for_the_warden AND {_holds("waits_for_the_warden")}
+    )) OR (:for_the_warden AND ({_holds("stopped")} OR (
+      {_holds("raised")}
       AND NOT (place.stage = :last AND {_holds("line")})
       AND NOT (place.stage = ANY(:before_make) AND {_holds("ended")})
-    )
+    )))
 )
 SELECT (SELECT count(*) FROM works) AS works,
        ARRAY(SELECT work FROM works ORDER BY at DESC, work LIMIT :size OFFSET :before) AS names,
@@ -132,7 +135,7 @@ _KINDS_AND_STAGES: Final = {
     "line": _names(StageLine),
     "stopped": _names(Stopped),
     "ends_the_wait_at_decide": _names(StageLine, Expired, Cancelled, Stopped),
-    "waits_for_the_warden": _names(CameToTheWarden, Stuck, Held, Stopped),
+    "raised": _names(CameToTheWarden, Stuck, Held),
     "ended": _names(Closed, Cancelled),
     "notice": EXPOSURE_WORK,
     "first": Stage.INTAKE.value,

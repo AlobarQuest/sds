@@ -7,13 +7,15 @@ here is cut after each of its entries, so each state it went through is a work o
 page PostgreSQL gives is held to the one read from every work the record holds.
 """
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+from sds.orchestrator.entries import Cancelled, Outcome, StageLine, Stopped
 from sds.orchestrator.exposures import Exposed, MarkedRotated, exposure_work
 from sds.orchestrator.place import first_entry
-from sds.orchestrator.stages import Stage
+from sds.orchestrator.stages import LAST, Stage
 from sds.record.work_pages import WORKS_ON_A_PAGE, WaitsFor
 from tests.decide.conftest import requested
 from tests.orchestrator.close.conftest import came_to_the_warden, closed
@@ -52,6 +54,37 @@ def came_then_closed(flow):
     flow.record.add(closed(flow))
 
 
+def stopped_then(add):
+    """Work at Decide that SDS stopped, with what `add` gives added after: it has no effect."""
+
+    def setup(flow):
+        flow.run_to(Stage.DECIDE)
+        flow.record.add(stop_here(flow, Stage.DECIDE))
+        flow.record.add(add(flow))
+
+    return setup
+
+
+def failed_last_then_stopped():
+    """Work whose last stage's line says it failed, stopped there."""
+    flow = finished_flow()
+    line = flow.record.kept.pop()
+    assert isinstance(line, StageLine) and line.stage is LAST
+    flow.record.kept.append(replace(line, outcome=Outcome.FAILED))
+    flow.record.kept.append(stop_here(flow, LAST))
+    return flow
+
+
+def stop_here(flow, stage):
+    return Stopped(
+        work=flow.work, stage=stage, round=1, by=flow.instance, at=flow.now, reason="made up"
+    )
+
+
+def cancel_at_decide(flow):
+    return Cancelled(work=flow.work, stage=Stage.DECIDE, round=1, by=flow.client, at=flow.now)
+
+
 def an_ending(how):
     ending = Ending(how)
     ending.stop()
@@ -63,6 +96,11 @@ FLOWS = {
     "at Decide, then finished": lambda: finished_flow(),
     "stuck, then retried": lambda: set_up(stuck_then_retried),
     "came to the Warden, then closed": lambda: set_up(came_then_closed),
+    "stopped, then cancelled": lambda: set_up(stopped_then(cancel_at_decide)),
+    "stopped, then closed": lambda: set_up(
+        stopped_then(lambda flow: closed(flow, stage=Stage.DECIDE))
+    ),
+    "failed at the last stage, then stopped": lambda: failed_last_then_stopped(),
     "held": lambda: held_work().flow,
     **{f"{how}, stopped, closed": lambda how=how: an_ending(how) for how in ENDINGS},
     **{f"acceptance: {case}": lambda case=case: set_up(CASES[case][0]) for case in CASES},
