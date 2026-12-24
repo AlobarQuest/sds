@@ -78,6 +78,7 @@ from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.record_backups import RecordBackedUp
+from sds.record.take_over_body import take_over_of
 from sds.record.works_deleted import WorkDeleted
 
 
@@ -680,6 +681,7 @@ def _onboarding_proposed(common: MemberCommon, name: str, fields: Fields) -> Mem
         creates=_to_create(fields.take("creates", dict)) if fields.has("creates") else None,
         unread=fields.each("unread", _unread) if fields.has("unread") else None,
         replaces=Fingerprint(fields.text("replaces")) if fields.has("replaces") else None,
+        take_over=take_over_of(fields.anything("take_over")) if fields.has("take_over") else None,
     )
     footprint.end()
     return proposed

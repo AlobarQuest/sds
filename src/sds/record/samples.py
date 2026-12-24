@@ -646,6 +646,67 @@ def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, Onboard
     return approval_of(onboarded(member))
 
 
+def take_overs_proposed() -> tuple[dict[str, object], ...]:
+    """The bodies of two onboardings proposed that take over an app that already runs: one whose
+    parts were all read, and one with each part that can be unchecked. This code reads them and
+    doesn't write them yet, so they're in no sample above (`last_release.READ_AHEAD`)."""
+    entry = replace(onboarded(MemberName("client", "member")), databases=("database-resource-1",))
+    content = approval_of(entry)[0].content()
+    unchecked = {"couldnt_check": "the hosting answered 502"}
+    whole = {
+        "app": {"uuid": "app-uuid-1", "name": "Example shop"},
+        "source": {"repository": "example-owner/example-app", "branch": "main"},
+        "domains": ["https://app.example.test"],
+        "settings": ["CACHE_URL", "DATABASE_URL", "OLD_DB_HOST"],
+        "other_database_hosts": [{"host": "cache.example.test", "settings": ["CACHE_URL"]}],
+        "settings_whose_host_couldnt_be_checked": ["OLD_DB_HOST"],
+        "storage": [
+            {
+                "kind": "volume",
+                "name": "uploads",
+                "mount_path": "/app/uploads",
+                "host_path": None,
+            },
+            {
+                "kind": "file",
+                "name": "",
+                "mount_path": "/app/app.conf",
+                "host_path": "/data/app.conf",
+            },
+        ],
+        "databases": [
+            {
+                "uuid": "database-uuid-1",
+                "engine": "PostgreSQL",
+                "version": "16.4",
+                "backup": {"answer": "passed", "reason": ""},
+            }
+        ],
+        "list_fingerprint": "ab" * 32,
+    }
+    unread = whole | {
+        "app": {"uuid": "app-uuid-1", "name": unchecked},
+        "source": unchecked,
+        "domains": unchecked,
+        "settings": unchecked,
+        "other_database_hosts": [],
+        "settings_whose_host_couldnt_be_checked": [],
+        "storage": unchecked,
+        "databases": [
+            {
+                "uuid": "database-uuid-1",
+                "engine": "PostgreSQL",
+                "version": unchecked,
+                "backup": {
+                    "answer": "couldn't check",
+                    "reason": "the database couldn't be read, so it isn't backed up",
+                },
+            }
+        ],
+    }
+    return content | {"take_over": whole}, content | {"take_over": unread}
+
+
 def approval_of(entry: Onboarded) -> tuple[OnboardingProposed, OnboardingAnswered]:
     """The onboarding of `entry`'s footprint, proposed, and the client's approval of it, after which
     the record adds `entry`. Its health address is missing, for the Warden to add outside SDS, and

@@ -27,6 +27,14 @@ they were holds none of them. It says nothing of them, and keeps the fingerprint
 - `replaces`: the fingerprint, in hex, of the onboarding in force that this one corrects. So an
   onboarding put back to what it was before is a new proposal, with a fingerprint of its own. It's
   left out when there's none in force, or the one in force was never proposed.
+- `take_over`: what a takeover of an app that already runs would take, an object with the keys
+  `TAKE_OVER_PARTS`. `app` has the keys `TAKEN_APP_PARTS`, `source` `TAKEN_SOURCE_PARTS`, each of
+  `storage` `TAKEN_STORAGE_PARTS`, each of `other_database_hosts` `OTHER_HOST_PARTS`, and each of
+  `databases` `TAKEN_DATABASE_PARTS`, whose `backup` has the keys `BACKUP_PARTS`. `domains` and
+  `settings` are lists of text. In place of the app's name, `source`, `domains`, `settings`,
+  `storage`, or a database's version, an object with the one key `COULDNT_CHECK` says why it
+  couldn't be checked. `sds.members_and_directives.take_over_proposed` says what each value is. It's
+  left out when nothing is taken over.
 
 The features, what's missing, and who adds it are `sds.members_and_directives.readiness`'s, and
 `proposed_of` takes the parts from the readiness checks' result.
@@ -41,7 +49,7 @@ result, so Change Manager can import it.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any, Final
+from typing import Any, Final, TypeGuard
 
 from sds.checks.json_text import compact_text
 from sds.checks.result import Answer
@@ -77,11 +85,30 @@ DEPLOYS_PARTS: Final = (
 MIGRATIONS_PARTS: Final = ("command", "path", "databases")
 MISSING_PARTS: Final = ("feature", "missing", "added_by")
 READINESS_PARTS: Final = ("feature", "answer")
-MORE_PARTS: Final = ("creates", "unread", "replaces")
+MORE_PARTS: Final = ("creates", "unread", "replaces", "take_over")
 CREATES_PARTS: Final = ("app", "databases")
 APP_PARTS: Final = ("branch", "port", "cpu_millicores", "memory_mib")
 DATABASE_PARTS: Final = ("name", "cpu_millicores", "memory_mib")
 UNREAD_PARTS: Final = ("feature", "unread", "reason", "status")
+TAKE_OVER_PARTS: Final = (
+    "app",
+    "source",
+    "domains",
+    "settings",
+    "other_database_hosts",
+    "settings_whose_host_couldnt_be_checked",
+    "storage",
+    "databases",
+    "list_fingerprint",
+)
+TAKEN_APP_PARTS: Final = ("uuid", "name")
+TAKEN_SOURCE_PARTS: Final = ("repository", "branch")
+TAKEN_STORAGE_PARTS: Final = ("kind", "name", "mount_path", "host_path")
+OTHER_HOST_PARTS: Final = ("host", "settings")
+TAKEN_DATABASE_PARTS: Final = ("uuid", "engine", "version", "backup")
+BACKUP_PARTS: Final = ("answer", "reason")
+# The one key of what's in the place of a part of a takeover that couldn't be checked.
+COULDNT_CHECK: Final = "couldnt_check"
 
 
 type FeatureMissing = tuple[ReadyFor, Missing]
@@ -236,11 +263,39 @@ def encoding_of(content: Mapping[str, object]) -> str:
         whole["creates"] = creates
     if "unread" in more:
         whole["unread"] = _each(whole["unread"], UNREAD_PARTS, "what couldn't be read")
+    if "take_over" in more:
+        whole["take_over"] = _take_over(whole["take_over"])
     return compact_text(whole)
 
 
 def fingerprint_of_content(content: Mapping[str, object]) -> Fingerprint:
     return fingerprint_of(encoding_of(content))
+
+
+def is_unchecked(given: object) -> TypeGuard[Mapping[str, object]]:
+    """Whether a part of a takeover says why it couldn't be checked, in place of its value."""
+    return isinstance(given, Mapping) and set(given) == {COULDNT_CHECK}
+
+
+def _take_over(given: object) -> dict[str, object]:
+    whole = _ordered(given, TAKE_OVER_PARTS, "what it takes over")
+    whole["app"] = _ordered(whole["app"], TAKEN_APP_PARTS, "the app it takes over")
+    if not is_unchecked(whole["source"]):
+        whole["source"] = _ordered(whole["source"], TAKEN_SOURCE_PARTS, "the app's source")
+    if not is_unchecked(whole["storage"]):
+        whole["storage"] = _each(whole["storage"], TAKEN_STORAGE_PARTS, "the app's storage")
+    whole["other_database_hosts"] = _each(
+        whole["other_database_hosts"], OTHER_HOST_PARTS, "the other database hosts"
+    )
+    databases = _each(whole["databases"], TAKEN_DATABASE_PARTS, "the databases it takes over")
+    for each in databases:
+        each["backup"] = _ordered(each["backup"], BACKUP_PARTS, "a database's backup")
+    whole["databases"] = databases
+    plain = [whole["domains"], whole["settings"], whole["app"]["name"]]
+    for each in (*plain, *(database["version"] for database in databases)):
+        if isinstance(each, Mapping) and not is_unchecked(each):
+            raise ValueError("a part of what it takes over is an object with other keys")
+    return whole
 
 
 def _ordered(given: object, keys: tuple[str, ...], what: str) -> dict[str, object]:

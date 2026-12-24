@@ -33,6 +33,20 @@ person changes it in Coolify.
 
 Keep each member's file: a correction starts from it.
 
+## An onboarding that takes over an app that already runs
+
+An onboarding proposed can say what a takeover would take of an app that already runs: its name, repository and
+branch, domains, settings by name only, storage, and databases, each with whether its backup was restored in a test;
+the other databases its settings point to; and the fingerprint of [the landlord's kept list](take-over.md). The page
+shows it as **The app SDS would take over**. It says that approving lets SDS take the app over, that nothing has
+changed yet, and that the data stays where it is. What couldn't be checked is shown as that, with why. The fingerprint
+the client approves covers all of it.
+
+**SDS reads and shows this, and doesn't write it yet.** `sds-onboard` proposes no takeover, and its file has no place
+for one. If the record holds one the client approved, `sds-onboard` exits 2 with `the client approved taking over the
+app, and this release of SDS doesn't do that yet`, whatever the file says. It asks the landlord for nothing, the member isn't recorded as
+onboarded, and an onboarding already in force stays so.
+
 ## What each feature being off means
 
 The page the client approves says, for each feature, whether it's on once they approve. A feature runs only

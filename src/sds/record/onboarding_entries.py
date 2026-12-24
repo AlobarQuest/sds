@@ -9,7 +9,8 @@ whenever it's sent, and a new proposal is a new entry. A proposal already kept i
 last again: the one proposed last is the last one added. The Warden runs onboarding, so it's the
 Warden's. Each feature's readiness is there once, and what's missing names only those features. One
 written before a proposal said what it creates, what couldn't be read, and the onboarding it
-replaces says none of the three.
+replaces says none of the three. `take_over` is what a takeover of an existing app would take, or
+None: the last release doesn't read it, so nothing in SDS writes it yet (rule 29).
 
 `OnboardingAnswered` is the client's answer to one proposal: approve or refuse, with a reason if
 they give one. Only a person at the client gives it (rules 7 and 31). Its name is the fingerprint
@@ -34,6 +35,7 @@ from sds.members_and_directives.onboarding_proposal import (
     unread_of,
 )
 from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor, Unread
+from sds.members_and_directives.take_over_proposed import TakeOver, take_over_content
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberEntry
@@ -53,6 +55,7 @@ class OnboardingProposed(FootprintEntry):
     creates: ToCreate | None = None
     unread: tuple[FeatureUnread, ...] | None = None
     replaces: Fingerprint | None = None
+    take_over: TakeOver | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -73,6 +76,7 @@ class OnboardingProposed(FootprintEntry):
                 raise ValueError("what's unread names only features whose readiness is given")
         if self.replaces is not None and type(self.replaces) is not Fingerprint:
             raise ValueError("an onboarding proposed names the one it replaces by its fingerprint")
+        self._check_take_over()
 
     def _check_creates(self) -> None:
         if self.creates is None:
@@ -84,6 +88,16 @@ class OnboardingProposed(FootprintEntry):
         names = [each.name for each in self.creates.databases]
         if len(set(names)) != len(names) or not set(names) <= set(self.databases):
             raise ValueError("an onboarding proposed creates the footprint's databases, each once")
+
+    def _check_take_over(self) -> None:
+        if self.take_over is None:
+            return
+        if type(self.take_over) is not TakeOver:
+            raise ValueError("an onboarding proposed holds what it takes over, or nothing")
+        if self.deploys is None:
+            raise ValueError("an onboarding proposed takes over an app only for one that deploys")
+        if self.creates is not None and self.creates.app is not None:
+            raise ValueError("an onboarding proposed creates an app or takes one over, never both")
 
     @classmethod
     def of(
@@ -119,6 +133,8 @@ class OnboardingProposed(FootprintEntry):
             content["unread"] = [unread_content(each) for each in self.unread]
         if self.replaces is not None:
             content["replaces"] = self.replaces.sha256
+        if self.take_over is not None:
+            content["take_over"] = take_over_content(self.take_over)
         return content
 
     @property

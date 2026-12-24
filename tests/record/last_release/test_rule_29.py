@@ -1,6 +1,7 @@
 """Rule 29, the way back: the last release reads whatever this code adds to the record, so a new
 kind of entry or a new field is read one release before it's written."""
 
+import ast
 import dataclasses
 import re
 
@@ -10,6 +11,7 @@ from sds.checks.result import Answer
 from sds.members_and_directives.onboarding_proposal import MORE_PARTS, PARTS, ToCreate
 from sds.record.errors import UnreadableEntryError
 from sds.record.last_release import (
+    CODE,
     LIST,
     MEMBER,
     READ_AHEAD,
@@ -98,7 +100,10 @@ def test_rule_29_what_this_code_reads_ahead_is_read_and_isnt_written_yet():
     assert already_written(READ_AHEAD) == []
 
 
-@pytest.mark.parametrize("part", MORE_PARTS)
+WRITTEN_PARTS = tuple(part for part in MORE_PARTS if part != "take_over")
+
+
+@pytest.mark.parametrize("part", WRITTEN_PARTS)
 def test_rule_29_the_last_release_reads_each_part_an_onboarding_proposed_writes(part):
     """Each is written, so a last release that didn't read it fails the check."""
     proposed = OnboardingProposed.of(
@@ -107,7 +112,7 @@ def test_rule_29_the_last_release_reads_each_part_an_onboarding_proposed_writes(
         ToCreate(app=None, databases=()),
         onboarding_proposed(MEMBER).fingerprint,
     )
-    assert proposed.content().keys() == {*PARTS, *MORE_PARTS}
+    assert proposed.content().keys() == {*PARTS, *WRITTEN_PARTS}
     last = the_last_release()
     unread = {field for field in last.reads["OnboardingProposed"] if field.split(".")[0] == part}
     fewer = last.reads["OnboardingProposed"] - unread
@@ -117,6 +122,25 @@ def test_rule_29_the_last_release_reads_each_part_an_onboarding_proposed_writes(
     assert result.answer is Answer.FAILED
     for field in unread:
         assert f"OnboardingProposed.{field} is written" in result.reason
+
+
+def test_rule_29_no_code_writes_what_an_onboarding_takes_over():
+    """The last release refuses an onboarding proposed with a `take_over` part, so the part is read
+    a release before it's written. Only its reader makes one."""
+    assert "take_over" not in the_last_release().reads["OnboardingProposed"]
+    assert "take_over" not in written()["OnboardingProposed"]
+    assert "take_over" in read()["OnboardingProposed"]
+    makes = {
+        str(path.relative_to(CODE))
+        for path in CODE.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Name) and node.func.id == "TakeOver")
+            or any(given.arg == "take_over" for given in node.keywords)
+        )
+    }
+    assert makes == {"record/bodies.py", "record/take_over_body.py"}
 
 
 def filled_parts(value):
