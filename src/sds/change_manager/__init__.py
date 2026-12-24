@@ -1,20 +1,18 @@
 """Change Manager.
 
-Takes in:
-The record, read through the instance's path for reading it, and a client's answer, with the
-client's signed login token. Its caller (`caller`) takes the instance's address, the outbound guard,
-and where Change Manager's credential, good only at that instance, is placed, which it reads once at
-each call; each call takes the person's login token. Its settings (`settings`) take the
+Takes in: The record, read through the instance's path for reading it, and a client's answer, with
+the client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
+guard, and where Change Manager's credential, good only at that instance, is placed, which it reads
+once at each call; each call takes the person's login token. Its settings (`settings`) take the
 configuration file's path. Its entry point (`run`), the console script `sds-change-manager`, takes
 `--settings`, the build's commit where the image writes it, and Change Manager's credential where
 the landlord places it. Its sign-in (`sign_in`) is built from those settings and the outbound guard
 (`sign_in_parts`), with the login service's two sign-in addresses, and seals each pending sign-in
 for the browser (`pending_sign_ins`); its finish takes the login service's callback: the state, the
 browser's sealed sign-in, and the one-use code. Its application is given the sign-in's parts, its
-pending
-sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its caller; its
-sign-in's routes (`sign_in_routes`) take the browser's start, the login service's callback with its
-query and the state cookie, and a sign-out with the session cookie and its `Origin`. Its pages
+pending sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its caller;
+its sign-in's routes (`sign_in_routes`) take the browser's start, the login service's callback with
+its query and the state cookie, and a sign-out with the session cookie and its `Origin`. Its pages
 (`page_routes`) take the session cookie, a work's name and a version's number in the path, and an
 answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its
 `Origin`; a work's name and a round in the path, and an acceptance form (`acceptance_form`): accept
@@ -23,8 +21,9 @@ answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174); an
 an exposed credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's sign-in
 and pages (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
 pending sign-ins and sessions, and the Warden's session cookie. An act on a work takes the work's
-name in the path, the round too for the Warden's, and a form with one box, ticked (`act_forms`),
-with its `Origin`: the client's cancel, and the Warden's close, retry, and lift.
+name in the path, how many entries the page showed too for the Warden's, and a form with one box,
+ticked (`act_forms`), with its `Origin`: the client's cancel, and the Warden's close, retry, and
+lift.
 
 Gives out:
 Each work by its member, or, for the client's instance's own work, which names no member, such as a

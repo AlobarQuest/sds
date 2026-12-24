@@ -36,7 +36,7 @@ def test_rule_26_a_clients_session_never_reaches_the_wardens_acts(
     change_manager.cookies.clear()
     pairs = "; ".join(f"{name}={value}" for name, value in cookie_of(clients_session).items())
     response = change_manager.post(
-        f"{WARDENS_PATH}/works/{WORK}/rounds/1/{act}",
+        f"{WARDENS_PATH}/works/{WORK}/seen/0/{act}",
         content="confirm=yes",
         headers={**FROM_ITS_PAGES, **FORM, "Cookie": pairs},
     )

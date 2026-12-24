@@ -86,7 +86,7 @@ def test_a_request_past_its_limit_at_propose_has_a_close_and_no_retry(people):
     flow.now += PAST
     _client, warden = people(flow)
     assert warden.acts() == ["close"]
-    refused = warden.post(f"{warden.path}/rounds/1/retry")
+    refused = warden.post(f"{warden.path}/seen/{len(flow.record.kept)}/retry")
     assert refused.status_code == 409
     assert flow.of(Retried) == []
 

@@ -1,6 +1,6 @@
 """Rule 30, the acts' forms' part: what arrives is checked before anything is read or sent. The
 request's origin, then the session, then the body, which must be the form with its box ticked; and
-the round the Warden saw must be the one the work stands in."""
+the work's record must be as the Warden saw it."""
 
 import json
 import time
@@ -55,7 +55,7 @@ def person(act, change_manager, sessions, wardens_sessions, token):
 def action(act):
     if act == "cancel":
         return f"{work_path()}/cancel"
-    return f"{WARDENS_PATH}{work_path()}/rounds/1/{act}"
+    return f"{WARDENS_PATH}{work_path()}/seen/0/{act}"
 
 
 def test_rule_30_an_act_confirmed_is_sent_once_with_the_work_and_the_round_seen(
@@ -99,12 +99,12 @@ def test_rule_30_a_body_that_isnt_a_form_reads_and_sends_nothing(action, person,
     assert instance.sent == []
 
 
-@pytest.mark.parametrize("round", ["2", "0", "one", "01"])
+@pytest.mark.parametrize("seen", ["1", "-1", "one", "00"])
 @pytest.mark.parametrize("act", ["close", "retry", "lift"], indirect=True)
-def test_rule_30_a_round_the_work_doesnt_stand_in_is_a_409_that_sends_nothing(
-    act, person, instance, round
+def test_rule_30_a_record_that_isnt_as_the_warden_saw_it_is_a_409_that_sends_nothing(
+    act, person, instance, seen
 ):
-    response = person.post(f"{WARDENS_PATH}{work_path()}/rounds/{round}/{act}")
+    response = person.post(f"{WARDENS_PATH}{work_path()}/seen/{seen}/{act}")
     assert response.status_code == 409
     assert MOVED_ON in Page(response.text).text
     assert instance.answers_sent() == []

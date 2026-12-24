@@ -12,7 +12,7 @@ def test_the_clients_login_is_refused_on_each_of_the_wardens_acts(act, make, peo
     flow = make()
     before = list(flow.record.kept)
     _client, warden = people(flow, the_wardens_token=token)
-    assert warden.post(f"{warden.path}/rounds/1/{act}").status_code == 403
+    assert warden.post(f"{warden.path}/seen/{len(before)}/{act}").status_code == 403
     assert flow.record.kept == before
 
 

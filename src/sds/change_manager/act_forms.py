@@ -3,7 +3,8 @@
 Each act has a form of its own, shown only when the read says the person may do it now
 (`sds.change_manager.reading.Place.may_do`), with a box the person ticks to confirm it. The box is
 checked again when the form arrives (`is_confirmed`), since a browser needn't hold to `required`. A
-form names the work, and the Warden's its round too, in its address, and holds nothing else.
+form names the work, and the Warden's how many entries its record held too, in its address, and
+holds nothing else.
 """
 
 from dataclasses import dataclass

@@ -25,14 +25,15 @@ answer, or that there's none. A name with no work or no onboarding is a 404 page
 
 A work's page has a form to close it, to retry it, and to lift its hold, each with a box to confirm
 (`act_forms`), and each only while the read says the act has an effect. Each posts to `POST
-/warden/works/{work}/rounds/{round}/<close, retry, or lift>`, which takes the steps of the client's
+/warden/works/{work}/seen/{entries}/<close, retry, or lift>`, which takes the steps of the client's
 forms (`posted_form`), with the Warden's session alone; then the work is read again, and the act is
-sent only when the round is the one where the work stands, or it's a 409. Whether the Warden may do
-it is the instance's to judge. Stored is a 303 to the work's page. No page answers, approves,
-accepts, or sets a directive: only the client does (rule 7). A login the instance refuses ends the
-Warden's session and clears its cookie; another refusal is fixed text; a read that couldn't check is
-a 503 that lists no work, never an empty list, and so is a work that couldn't be read. The pages
-never show the token or the session's id, and log nothing: the caller logs the read.
+sent only when the work's record still holds as many entries as the page showed, or it's a 409: the
+record is only added to, so an old form never acts on what the Warden hasn't seen. Whether the
+Warden may do it is the instance's to judge. Stored is a 303 to the work's page. No page answers,
+approves, accepts, or sets a directive: only the client does (rule 7). A login the instance refuses
+ends the Warden's session and clears its cookie; another refusal is fixed text; a read that couldn't
+check is a 503 that lists no work, never an empty list, and so is a work that couldn't be read. The
+pages never show the token or the session's id, and log nothing: the caller logs the read.
 """
 
 from collections.abc import Awaitable, Callable
@@ -110,13 +111,13 @@ def wardens_page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIR
     ):
         routes.add_api_route(path, pages.signed_in(shown), methods=["GET"])
     for form in WARDENS_FORMS:
-        path = _act_path(f"{WARDENS_WORKS_PATH}/{{work:path}}", "{round}", form.act)
+        path = _act_path(f"{WARDENS_WORKS_PATH}/{{work:path}}", "{entries}", form.act)
         routes.add_api_route(path, pages.takes(form.act), methods=["POST"])
     return routes
 
 
-def _act_path(work_link: str, round: int | str, act: str) -> str:
-    return f"{work_link}/rounds/{round}/{act}"
+def _act_path(work_link: str, entries: int | str, act: str) -> str:
+    return f"{work_link}/seen/{entries}/{act}"
 
 
 class _WardensPages:
@@ -194,16 +195,16 @@ class _WardensPages:
             token, session_id, body = given
             if not is_confirmed(body):
                 return _said(400, act_text.NOT_CONFIRMED)
-            work, round = request.path_params["work"], request.path_params["round"]
-            return await run_in_threadpool(self._acted, token, session_id, act, work, round)
+            work, seen = request.path_params["work"], request.path_params["entries"]
+            return await run_in_threadpool(self._acted, token, session_id, act, work, seen)
 
         return route
 
     def _acted(
-        self, token: SecretValue, session_id: str | None, act: str, name: str, round: str
+        self, token: SecretValue, session_id: str | None, act: str, name: str, seen: str
     ) -> Response:
-        """The work read again, and the act sent only when `round`, the one the Warden saw, is the
-        one where the work stands."""
+        """The work read again, and the act sent only when its record still holds as many entries as
+        the Warden saw, `seen`."""
         link = link_under(WARDENS_WORKS_PATH, name)
         if link is None:
             return _said(404, text.WARDENS_NO_SUCH_WORK)
@@ -215,7 +216,7 @@ class _WardensPages:
         work = read.given
         if work is None or isinstance(work, UnreadWork):
             return _said(503, act_text.NOTHING_SENT)
-        if work.place is None or round != str(work.place.round):
+        if work.place is None or seen != str(len(work.entries)):
             return _said(409, text.MOVED_ON)
         given = self._caller.act(token, act, work)
         if given.taken is Taken.STORED:
@@ -297,7 +298,7 @@ def _acts(work: Work) -> str:
         return ""
     place = work.place
     forms = "".join(
-        form.shown(escaped(_act_path(link, place.round, form.act)))
+        form.shown(escaped(_act_path(link, len(work.entries), form.act)))
         for form in WARDENS_FORMS
         if form.act in place.may_do
     )
