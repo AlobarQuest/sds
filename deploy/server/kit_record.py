@@ -1,5 +1,7 @@
 """The client's record: its database, the two roles, and the migrations (rules 28, 29). The
 migrations run only where the record isn't whole yet: a standing record is a release's to change.
+Where it's whole, a run asks only what the running role may do in it, which changes nothing, so a
+right it isn't meant to have stops every run until it's taken away (rules 26, 28).
 Both passwords go on standard input, and the database is told to log no statement (rule 23).
 
 And two checks of the record's backups, which change nothing: whether the landlord's list names the
@@ -64,7 +66,33 @@ SELECT count(*) FROM pg_class
   WHERE oid = to_regclass('record.entries') AND has_table_privilege(:'running', oid, 'INSERT');
 """
 SETTINGS_FILE: Final = "/etc/sds/settings.toml"
-MIGRATE_ANSWERS: Final = {1: failed, 2: failed, 3: couldnt_check}
+OWNERS_ANSWERS: Final = {1: failed, 2: failed, 3: couldnt_check}
+# Prints, as a JSON object, each right the running role isn't meant to have, and whether the record
+# is one release ahead of this image, as on the way back: on the instance's own settings, by the
+# record's own check, with the owner's password on standard input. It exits 2 when it refuses to
+# start, and 3 when the rights can't be read.
+RIGHTS: Final = """
+import json, sys
+from sqlalchemy.exc import SQLAlchemyError
+from sds.instance.as_the_owner import COULDNT_CHECK, REFUSES_TO_START, the_owner
+from sds.instance.outside_settings import RECORD_DATABASE, RECORD_ROLE
+from sds.record.access import rights_beyond
+from sds.record.migrate import Standing, standing
+
+owner = the_owner("record's rights", "Say what the running role may do.", None, None)
+if owner is None:
+    sys.exit(REFUSES_TO_START)
+engine = owner.open(owner.settings.value_of(RECORD_DATABASE))
+try:
+    with engine.connect() as connection:
+        rights = rights_beyond(connection, owner.settings.value_of(RECORD_ROLE))
+        ahead = standing(connection) is Standing.ONE_AHEAD
+except SQLAlchemyError as error:
+    print(json.dumps(dict(error=type(error).__name__)))
+    sys.exit(COULDNT_CHECK)
+print(json.dumps(dict(rights=rights, one_ahead=ahead)))
+"""
+BEYOND: Final = "the running role holds rights on the record that it isn't meant to have"
 LISTED: Final = "record on the landlord's list"
 BACKUPS: Final = "record's backups"
 # Prints, as a JSON object, the answer to whether the landlord has somewhere to put the client's
@@ -193,28 +221,52 @@ def _ask(kit: Kit, database: str, sql: str) -> str:
 
 
 def migrations(kit: Kit) -> bool:
-    """The record's tables and grants, by the instance's own command, as the record's owner."""
+    """The record's tables and grants, by the instance's own command, as the record's owner. That
+    command ends with the check of the running role's rights, so a record that's whole already is
+    asked for that check alone."""
     path = clients_folder(kit) / "instance.settings.toml"
     changed = write_if_other(path, instances_settings(kit.settings, kit.landlord, kit.record))
     if _ask(kit, kit.settings.instance["record_database"], _named(kit) + MIGRATED).strip() == "1":
+        _check_the_rights(kit, path)
         return changed
-    password = kit.secrets["record_owner_password"].reveal()
-    ran = kit.server.run(_migrate(kit, path), password)
-    if ran.code != 0:
-        answer = MIGRATE_ANSWERS.get(ran.code, couldnt_check)
-        raise answer(f"sds-migrate-record exited {ran.code}")
+    _as_the_owner(kit, path, "sds-migrate-record", "/app/.venv/bin/sds-migrate-record")
     return True
 
 
-def _migrate(kit: Kit, settings: Path) -> list[str]:
+def _check_the_rights(kit: Kit, settings: Path) -> None:
+    said = object_from(_as_the_owner(kit, settings, "the rights check", PYTHON, "-c", RIGHTS)) or {}
+    rights, ahead = said.get("rights"), said.get("one_ahead")
+    if not isinstance(rights, list) or not isinstance(ahead, bool):
+        raise couldnt_check("the rights check didn't say what the running role may do")
+    if not all(isinstance(right, str) for right in rights):
+        raise couldnt_check("the rights check named a right that isn't text")
+    if not rights:
+        return
+    found = f"{BEYOND}: {', '.join(rights)}"
+    if not ahead:
+        raise failed(f"{found}. Take each away as the database's administrator, and run this again")
+    # The last release's code can't tell what the newer one gave the role, so a person does.
+    kit.also_left(
+        f"look at the record's rights, which this release can't judge, since the record is one"
+        f" release ahead of it: {found}"
+    )
+
+
+def _as_the_owner(kit: Kit, settings: Path, what: str, entrypoint: str, *arguments: str) -> str:
+    """What the instance's image prints, run on the client's instance network with the owner's
+    password on its standard input. `what` names it where it doesn't exit 0."""
     limits = kit.settings.limits[INSTANCE]
-    return [
+    command = [
         *("docker", "run", "--rm", "-i", "--network", kit.names.instance_network),
         *("--cpus", f"{limits.cpu_millicores / 1000:g}", "--memory", f"{limits.memory_mib}m"),
         *("--volume", f"{settings}:{SETTINGS_FILE}:ro"),
-        *("--entrypoint", "/app/.venv/bin/sds-migrate-record", kit.settings.images[INSTANCE]),
-        *("--settings", SETTINGS_FILE),
+        *("--entrypoint", entrypoint, kit.settings.images[INSTANCE]),
+        *(*arguments, "--settings", SETTINGS_FILE),
     ]
+    ran = kit.server.run(command, kit.secrets["record_owner_password"].reveal())
+    if ran.code != 0:
+        raise OWNERS_ANSWERS.get(ran.code, couldnt_check)(f"{what} exited {ran.code}")
+    return ran.output
 
 
 def listed_check(server: Server, settings: KitSettings, landlord: str) -> Result:

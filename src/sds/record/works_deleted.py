@@ -6,8 +6,8 @@ entries are in the table of entries about a work, all under one name for the cli
 `works_deleted_work`, as the record's own backups are (`sds.record.record_backups`), since some
 works name no member. It isn't a piece of a client's work. An entry's name is when it was deleted.
 
-SDS reads this kind, and nothing writes one yet. `sds.record.last_release` fails code that does
-before the last release reads it (rule 29).
+The Warden's command, `sds.record.delete_work`, adds it in the transaction that deletes the rows, so
+a deletion that was undone has none.
 """
 
 import json

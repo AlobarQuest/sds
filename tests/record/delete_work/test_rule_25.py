@@ -5,6 +5,7 @@ import io
 from collections import Counter
 
 from sds.record.delete_work import FAILED, PASSED, SHOWN
+from sds.record.works_deleted import works_deleted_work
 
 
 class Typed(io.StringIO):
@@ -61,4 +62,5 @@ def test_rule_25_rows_that_changed_after_they_were_shown_are_not_deleted(
     assert code == FAILED
     assert logged[-1]["event"] == "failed: the work's rows changed after they were shown"
     assert len(database.rows(work)) == len(rows) + 1
+    assert database.rows(works_deleted_work("client-a")) == []
     assert ("Moved", "added after it was shown") in database.rows(work, "kind, name")

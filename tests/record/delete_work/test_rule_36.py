@@ -7,9 +7,11 @@ import json
 import pytest
 
 from sds.record.delete_work import COULDNT_CHECK, FAILED, PASSED
+from sds.record.works_deleted import works_deleted_work
 from tests.orchestrator.held_updates.conftest import closed, held, lifted, requested
 from tests.record.delete_work.test_rule_25 import Typed
 
+DELETIONS = works_deleted_work("client-a")
 IS_HELD = "failed: the work is held, so nothing is deleted until you lift its hold"
 UNREAD = "couldn't check: whether the work is held can't be read, so nothing is deleted"
 
@@ -33,6 +35,7 @@ def test_rule_36_a_held_work_is_deleted_only_once_its_hold_is_lifted(
     code, logged = deleting(a_record, "work-a")
     assert (code, logged[-1]["event"]) == (FAILED, IS_HELD)
     assert a_record.rows("work-a") == rows
+    assert a_record.rows(DELETIONS) == []
     assert guard_refuses(a_record) is True
 
     added(a_record, lifted("work-a"))
@@ -46,6 +49,7 @@ def test_rule_36_a_hold_added_after_the_rows_were_shown_still_refuses(a_record, 
     code, logged = deleting(a_record, "work-a", typed=typed)
     assert (code, logged[-1]["event"]) == (FAILED, IS_HELD)
     assert len(a_record.rows("work-a")) == 2
+    assert a_record.rows(DELETIONS) == []
 
 
 @pytest.mark.parametrize("kind", ["Held", "Lifted"])
@@ -60,6 +64,7 @@ def test_rule_36_a_hold_that_cant_be_read_is_couldnt_check(
     assert (code, logged[-1]["event"]) == (COULDNT_CHECK, UNREAD)
     assert logged[-1]["error"] == "UnreadableEntryError"
     assert len(a_record.rows("work-a")) == 2
+    assert a_record.rows(DELETIONS) == []
     assert guard_refuses(a_record) is True
 
 
