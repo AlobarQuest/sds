@@ -115,6 +115,10 @@ restart's, also waits while a member's default branch catches up with a rollback
 that member's (`sds.orchestrator.beside_a_rollback`), a call already out included, so nothing of
 theirs is released meanwhile.
 
+At Make, before a rotation of one of SDS's own secrets first asks for anything, a step reads the
+record through `works`, and the rotation waits, under Make's limit, while another of the same secret
+goes first (`sds.orchestrator.beside_a_rotation`).
+
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
@@ -190,6 +194,7 @@ from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.beside_a_restart import why_a_rollback_waits, why_it_waits
 from sds.orchestrator.beside_a_rollback import why_it_waits_for_a_rollback
+from sds.orchestrator.beside_a_rotation import why_a_rotation_waits
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, Reply, reply_problem
 from sds.orchestrator.entries import (
@@ -308,7 +313,7 @@ NO_MAKE_PARTS = "Make needs the member's footprint Make part"
 ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member, or isn't one"
 NO_HELD_UPDATES = "checking the holds needs the member's held updates"
 NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
-NO_WORKS = "the record's list of works isn't joined, to see the member's other work"
+NO_WORKS = "the record's list of works isn't joined, to see the other works beside this one"
 
 
 # The facts on the line that refuses a change request, at each stage that does.
@@ -411,8 +416,8 @@ class Orchestrator:
     work whose round's candidate names a database to migrate, for the member's migration command
     (D-172). `works` lists every work the record holds; it's needed at Release, for work that names
     its member, to see whether it waits beside a restart or a rollback
-    (`sds.orchestrator.beside_a_restart`, `beside_a_rollback`), and before a rollback's deploy at
-    Watch and report.
+    (`sds.orchestrator.beside_a_restart`, `beside_a_rollback`), before a rollback's deploy at
+    Watch and report, and at Make for a rotation (`beside_a_rotation`).
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
@@ -507,6 +512,10 @@ class Orchestrator:
             return self._go_on(place, place.line, entries, now)
         if self._refuses_the_request(place, entries):
             return self._refuse_the_request(place, now)
+        if place.stage is Stage.MAKE:
+            waits = self._beside_a_rotation(place, entries)
+            if waits is not None:
+                return waits
         if place.stage is Stage.RELEASE:
             waits = self._beside_a_rollback(place, entries) or self._beside_a_restart(
                 place, entries, now
@@ -855,6 +864,15 @@ class Orchestrator:
         if self.works is None:
             return Step(StepKind.REFUSED, NO_WORKS)
         why = why_it_waits_for_a_rollback(place.work, entries, self.works)
+        return None if why is None else Step(StepKind.WAITING, why)
+
+    def _beside_a_rotation(self, place: Place, entries: Sequence[Entry]) -> Step | None:
+        """The wait at Make of a rotation beside another of its secret, or None."""
+        if rotation_of(place.work, entries) is None:
+            return None
+        if self.works is None:
+            return Step(StepKind.REFUSED, NO_WORKS)
+        why = why_a_rotation_waits(place.work, entries, self.works)
         return None if why is None else Step(StepKind.WAITING, why)
 
     @staticmethod

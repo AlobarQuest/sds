@@ -64,6 +64,10 @@ STEP_CONDITIONS: Final = {
 }
 
 
+# The stages where work may wait for other work.
+SAYS_WHY: Final = frozenset({Stage.MAKE, Stage.RELEASE})
+
+
 class Answer(Enum):
     ALERTED = "alerted"
     NOTHING_TO_RAISE = "nothing to raise"
@@ -364,12 +368,12 @@ def _held(work: str, place: Place, now: datetime, every: timedelta) -> Raised:
 def _past_limit(past: PastLimit, step: Step | None) -> Raised:
     """Said from when the limit counts from, the work's arrival or the Warden's last retry that
     counts, and from the limit, never from the time of the pass, so each pass sends the same
-    alert while the work waits for the same thing. At Release, it also says why the work waits, in
-    the step's own words, since what ends the wait may be the Warden's act on other work
-    (`sds.orchestrator.beside_a_rollback`)."""
+    alert while the work waits for the same thing. Where work waits for other work, at Make and at
+    Release, it also says why, in the step's own words, since what ends the wait may be the Warden's
+    act on the other (`sds.orchestrator.beside_a_rollback`, `beside_a_rotation`)."""
     stage = past.stage.value
     why = ""
-    if step is not None and step.kind is StepKind.WAITING and past.stage is Stage.RELEASE:
+    if step is not None and step.kind is StepKind.WAITING and past.stage in SAYS_WHY:
         why = f" Now, {step.reason}."
     return Raised(
         past.work,

@@ -3,7 +3,11 @@ it refuses."""
 
 import pytest
 
-from sds.identity_and_secrets.inventory import RECORD_PASSWORD
+from sds.identity_and_secrets.inventory import (
+    ALERT_HUB_TOKEN,
+    RECORD_PASSWORD,
+    WARDENS_SECRETS,
+)
 from sds.intake.answers import Refusal, Taken
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.actors import Actor, ActorKind
@@ -54,14 +58,29 @@ def test_a_new_exposure_after_the_mark_starts_a_new_notice(record, report, mark)
         {"secret": RECORD_PASSWORD},
         {"secret": ROTATES},
         {"member": "   "},
+        {"secret": ALERT_HUB_TOKEN, "member": "member-1"},
     ],
-    ids=["not the inventory's", "not the client's to rotate", "one SDS rotates", "a blank member"],
+    ids=[
+        "not the inventory's",
+        "the record's password",
+        "one SDS rotates",
+        "a blank member",
+        "a member for the Warden's secret",
+    ],
 )
 def test_a_fact_that_isnt_whole_is_refused_and_starts_nothing(record, report, changes):
     answer = report(**changes)
 
     assert (answer.taken, answer.refusal) == (Taken.REFUSED, Refusal.NOT_WHOLE)
     assert record.kept == []
+
+
+@pytest.mark.parametrize("secret", WARDENS_SECRETS)
+def test_a_secret_only_the_warden_can_rotate_starts_a_notice(record, report, secret):
+    assert report(secret=secret).taken is Taken.STORED
+
+    [notice] = notices(record)
+    assert (notice.secret, notice.member) == (secret, None)
 
 
 def test_a_fact_a_person_reports_is_refused(record, report):

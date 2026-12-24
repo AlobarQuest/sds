@@ -53,6 +53,8 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_RELEASE_HEARTBEAT_FILE`: where that check's own heartbeat address is placed, which
   may hold no file; `DEFAULT_RELEASE_HEARTBEAT_FILE` when unset. Each of these three has its default
   when it's empty too, so a landlord whose service doesn't name it yet still starts.
+- `SDS_LANDLORD_CREDENTIAL_AGE_DAYS`: the age, in whole days, from which a client's credential is
+  raised (`credential_times`); the rotation age, 90 days, when unset or empty, and never more.
 - `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS`: R2's S3 host for the account,
   `<account id>.r2.cloudflarestorage.com`, and the buckets file (`backup_settings`), set together
   or not at all. Unset, no database is backed up: the backup ask is couldn't check.
@@ -88,6 +90,7 @@ from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 from sds.identity_and_secrets.outbound import HOST
+from sds.identity_and_secrets.secret_ages import ROTATION_AGE
 from sds.landlord.approved_releases import RAW_HOST, ListAddress, list_address
 from sds.landlord.backup_settings import (
     DEFAULT_DUMP_BYTES,
@@ -189,6 +192,7 @@ class Settings:
     releases_address: ListAddress
     release_limit_seconds: int
     release_heartbeat_file: Path
+    credential_age_days: int
     r2_host: str | None = None
     backup_buckets: Path | None = None
     migration_cpu_millicores: int | None = None
@@ -354,6 +358,11 @@ WITH_DEFAULTS: Final[dict[str, tuple[str, Callable[[str], object], str]]] = {
         "SDS_LANDLORD_RELEASE_HEARTBEAT_FILE",
         _absolute,
         DEFAULT_RELEASE_HEARTBEAT_FILE,
+    ),
+    "credential_age_days": (
+        "SDS_LANDLORD_CREDENTIAL_AGE_DAYS",
+        _at_most(ROTATION_AGE.days),
+        str(ROTATION_AGE.days),
     ),
 }
 # Each group is set together or not at all: unset, no database is backed up, and no migration is

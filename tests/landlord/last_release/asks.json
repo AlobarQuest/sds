@@ -42,6 +42,12 @@
       "ask_id": "0b6f2c1e-made-up-ask"
     }
   ],
+  "/v1/role-password": [
+    {
+      "resource": "not-listed",
+      "verifier": "SCRAM-SHA-256$4096:bWFkZS11cC1zYWx0LTE2Yg==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA="
+    }
+  ],
   "/v1/migrate": [
     {
       "app": "not-listed",

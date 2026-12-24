@@ -9,7 +9,9 @@ import pytest
 from sds.identity_and_secrets.inventory import (
     ALERT_HUB_TOKEN,
     CHANGE_MANAGER_CREDENTIAL_KEPT,
+    KEPT,
     RECORD_PASSWORD,
+    ROTATED,
 )
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.rotation_listing import CredentialUnreadError
@@ -114,17 +116,18 @@ NEW = SecretValue("made-up-new-change-manager-credential")
 WORK = "made-up-rotation"
 
 
-def test_the_writer_writes_change_managers_credential_alone(settings, bitwarden):
+@pytest.mark.parametrize("rotated", ROTATED)
+def test_the_writer_writes_what_sds_rotates_alone(settings, bitwarden, rotated):
     client = client_of(settings)
     writer = writer_for(settings, bitwarden.token, sdk=bitwarden.factory)
 
-    assert write(writer, client, CHANGE_MANAGER_CREDENTIAL, NEW).answer is Write.WRITTEN
-    assert read(bitwarden.store(settings), client, CHANGE_MANAGER_CREDENTIAL).value == NEW
-    for other in (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL_KEPT):
+    assert write(writer, client, rotated, NEW).answer is Write.WRITTEN
+    assert read(bitwarden.store(settings), client, rotated).value == NEW
+    for other in (ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL_KEPT):
         assert write(writer, client, other, NEW).answer is Write.REFUSED
 
 
-@pytest.mark.parametrize("name", [CHANGE_MANAGER_CREDENTIAL, CHANGE_MANAGER_CREDENTIAL_KEPT])
+@pytest.mark.parametrize("name", [*ROTATED, *KEPT])
 def test_the_temporaries_make_read_and_delete_a_rotations_two(settings, bitwarden, name):
     client = client_of(settings)
     temporaries = temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory)
@@ -146,7 +149,7 @@ def test_the_temporaries_never_take_a_main_secret(settings, bitwarden):
         main = settings.value_of(setting)
         gone = delete_temporary(temporaries, client, WORK, CHANGE_MANAGER_CREDENTIAL, main)
         assert gone.answer is Delete.REFUSED
-    assert create_temporary(temporaries, client, WORK, RECORD_PASSWORD, NEW).answer is (
+    assert create_temporary(temporaries, client, WORK, ALERT_HUB_TOKEN, NEW).answer is (
         Create.REFUSED
     )
     assert read(bitwarden.store(settings), client, RECORD_PASSWORD).answer is Read.THE_VALUE

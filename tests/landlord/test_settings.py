@@ -88,6 +88,7 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         releases_address=ListAddress("AlobarQuest/sds", "main", "deploy/releases.toml"),
         release_limit_seconds=86400,
         release_heartbeat_file=Path("/run/sds/release-heartbeat-address"),
+        credential_age_days=90,
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PROXY": "other-proxy"}).proxy == "other-proxy"
 

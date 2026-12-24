@@ -213,6 +213,10 @@ migrated,** since the last release runs on it, and so does the landlord, since i
 Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
+   If Change Manager's list shows an open rotation of `record_password`, or more than one open rotation of any one
+   secret, don't go back until each has finished: clear the stop, let them end, and set the stop again. The last
+   release can't finish the first, and may not open the record while it's open. It doesn't know that one rotation of
+   a secret waits for another, and would run both at once.
 2. Remove both containers:
 
    ```sh
@@ -238,7 +242,23 @@ Never take a migration back.
 5. Check both digests, and that `/health/live` gives `<last>`. Then resume the pass, and clear the stop.
 
 If the landlord itself is what's wrong, ask the Warden before going back to its last image: nothing checks that
-the last release's landlord reads the state the new one wrote.
+the last release's landlord reads the state the new one wrote. Two things are known of it:
+
+- **Its list.** This release's kit gives the client's record a `role`, and the last landlord refuses a list that has
+  one, so every ask would be refused. So do all of the steps above first, with the new landlord still running: the
+  last release's kit, in step 4, writes the list without it. Then, before you remove the new landlord's container,
+  look:
+
+  ```sh
+  docker exec <landlord> grep -n role /var/lib/sds-landlord/clients.toml
+  ```
+
+  If it still gives a line, such as when more than one client is on the list and the kit leaves it alone, take each
+  `role` out with [the list's own command](server-run.md#changing-the-landlords-list), and look again. Never edit the
+  file in place. Without a `role`, a rotation of the record's password couldn't check, and changes nothing. The new
+  release's kit writes it again when you go forward; for another client, put it back with the command.
+- **When each client's credential was made.** The last landlord leaves that file as it is, and doesn't watch the
+  ages. A credential it makes has no known time, so the new landlord raises that one until there's another.
 
 To go forward again, start from the top. A record that's migrated already has no migration to apply.
 
@@ -279,6 +299,10 @@ Until then, the list and the asks are the release's before.
 in `asks.json` until the release is out.
 
 ## A server set up at an earlier release
+
+The landlord's list may have no `role` for the client's record. The kit writes it, from `record_role`, when it runs
+at [the landlord's step](#1-the-landlord). Until then a rotation of the record's password couldn't check its switch,
+and changes nothing.
 
 Two things its settings and its files may lack:
 

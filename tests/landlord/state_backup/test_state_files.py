@@ -53,6 +53,13 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     assert all(body == (copying.folder / path).read_bytes() for path, body in held.items())
 
 
+def test_when_each_credential_was_made_goes_in_beside_the_hashes(copying):
+    times = copying.folder / "credential-times.json"
+    times.write_text("{}")
+    held = copying.held()
+    assert held["credential-times.json"] == b"{}" and "hashes.json" in held
+
+
 def test_a_created_record_named_as_an_earlier_version_did_goes_in(copying):
     created = copying.folder / "state" / "created"
     (created / "client-a.a-database.json").rename(created / "a-database.json")

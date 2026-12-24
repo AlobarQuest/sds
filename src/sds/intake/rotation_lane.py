@@ -1,17 +1,19 @@
 """House rule 2's lane: each secret SDS makes for itself that's past its rotation age is reported,
 by the secret store module, through Intake's door for a secret to rotate (`rotation`).
 
-For each secret SDS rotates (`ROTATED`), it asks the Warden's stop at Intake (rule 35), then works
-out when the secret last changed from the record: the last rotation whose switch was done
-(`rotation_record.switched_at`). A rotation since then that didn't switch it leaves it due at once,
-whatever its age. With no rotation in the record, it reads when the secret last changed from the
-store (`secret_ages`), which counts its making. The store's date is never read once the record
-holds a rotation, since Verify writes the secret's own value back into it, which the store counts
-as a change. It reports the secret when it last changed at least the rotation age ago, or is due.
-The fact's name holds the secret and when it changed, or when the rotation that didn't switch it
-began, so the lane run again finds the work it started and starts no other (rule 21), and each
-rotation makes the next fact. A read that couldn't check, or a secret the store doesn't hold, is
-couldn't check for that secret, and starts nothing; the runner raises it as an alert (rule 21).
+For each secret SDS rotates (`ROTATED`), it works out when the secret last changed from the record:
+the last rotation whose switch was done (`rotation_record.switched_at`). A rotation since then that
+didn't switch it leaves it due at once, whatever its age. With no rotation in the record, it reads
+when the secret last changed from the store (`secret_ages`), which counts its making. The store's
+date is never read once the record holds a rotation, since Verify writes the secret's own value back
+into it, which the store counts as a change. It reports the secret when it last changed at least the
+rotation age ago, or is due, once the Warden's stop at Intake is clear (rule 35): until then the
+report says so, and starts nothing. A report says whether the secret is past its age, whatever
+became of its rotation, and the runner raises that to the Warden. The fact's name holds the secret
+and when it changed, or when the rotation that didn't switch it began, so the lane run again finds
+the work it started and starts no other (rule 21), and each rotation makes the next fact. A read
+that couldn't check, or a secret the store doesn't hold, is couldn't check for that secret, and
+starts nothing; the runner raises it as an alert (rule 21).
 
 A rotation that can't be read holds back its own secret, whose report names it, and no other. A work
 that can't be read and may be anyone's holds back none, and has a report of its own that names no
@@ -23,14 +25,16 @@ code declares their defaults here, and the wiring reads the values. A report ask
 `every` has passed since the last run gives nothing.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
-from sds.identity_and_secrets.rotation import ROTATED, check_rotated
+from sds.identity_and_secrets.inventory import ROTATED
 from sds.identity_and_secrets.rotation_record import switched_at
-from sds.identity_and_secrets.secret_ages import Changed, ReadsAges, changed_at
+from sds.identity_and_secrets.rotation_values import check_rotated
+from sds.identity_and_secrets.secret_ages import ROTATION_AGE, Changed, ReadsAges, changed_at
 from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.people import Client
@@ -42,8 +46,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
 
-# The defaults of house rule 2's two settings.
-ROTATION_AGE: Final = timedelta(days=90)
+# How often the lane runs, when no setting says.
 LANE_EVERY: Final = timedelta(hours=1)
 PAST_ITS_AGE: Final = "{secret} past its rotation age, last changed {at}"
 NOT_SWITCHED: Final = "{secret} due again: the rotation that began {began} didn't switch it"
@@ -63,10 +66,12 @@ class RecordOfWork(Record, WorkList, Protocol):
 @dataclass(frozen=True)
 class RotationReport:
     """What one secret's report came to: Intake's answer, or None when it isn't past its age. With
-    no `secret`, it's couldn't check, for works that can't be read and may be anyone's."""
+    no `secret`, it's couldn't check, for works that can't be read and may be anyone's. `past` is
+    whether the secret is known to be past its age."""
 
     secret: str | None
     answer: IntakeAnswer | None
+    past: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,7 +95,8 @@ class _Read:
 
 @dataclass(kw_only=True)
 class RotationLane:
-    """`by` is the secret store module, which reports each fact."""
+    """`by` is the secret store module, which reports each fact. `turn` is held from the read of the
+    works until each rotation is started, so no other process starts one between."""
 
     client: Client
     works: RecordOfWork
@@ -99,7 +105,9 @@ class RotationLane:
     by: Actor
     rotation_age: timedelta = ROTATION_AGE
     every: timedelta = LANE_EVERY
+    turn: Callable[[], AbstractContextManager[None]] = nullcontext
     _last: datetime | None = field(default=None, init=False)
+    _held: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         check_rotation_age(self.rotation_age)
@@ -108,11 +116,14 @@ class RotationLane:
             raise ValueError("a secret to rotate is reported by a module")
 
     def report(self, now: datetime) -> tuple[RotationReport, ...]:
+        """A run the stop held a rotation back in is made again as soon as the stop is clear."""
         if self._last is not None and now < self._last + self.every:
-            return ()
-        self._last = now
-        read = self._read()
-        reports = [self._report(secret, read, now) for secret in ROTATED]
+            if not self._held or read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
+                return ()
+        self._last, self._held = now, False
+        with self.turn():
+            read = self._read()
+            reports = [self._report(secret, read, now) for secret in ROTATED]
         of_anyone = [each for each in read.unread if each.is_anyones]
         if of_anyone:
             reports.append(RotationReport(None, couldnt_check(unread_reason(of_anyone))))
@@ -132,15 +143,14 @@ class RotationLane:
 
     def _report(self, secret: str, read: _Read, now: datetime) -> RotationReport:
         check_rotated(secret)
-        stop = read_stop(self.stop, Stage.INTAKE)
-        if stop.switch is not Switch.CLEAR:
-            return RotationReport(secret, couldnt_check(stop.reason))
         unread = [each for each in read.unread if self._rotates(secret, each.opening)]
         if unread:
             return RotationReport(secret, couldnt_check(unread_reason(unread)))
-        switched, unswitched = self._rotations(secret, read)
+        switched, unswitched, for_its_age = self._rotations(secret, read)
+        past = switched is not None and now - switched >= self.rotation_age
         if unswitched is not None:
-            said = NOT_SWITCHED.format(secret=secret, began=unswitched.isoformat())
+            said = NOT_SWITCHED.format(secret=secret, began=unswitched.at.isoformat())
+            past = past or for_its_age
         else:
             if switched is None:
                 changed = changed_at(self.ages, self.client, secret)
@@ -153,7 +163,11 @@ class RotationLane:
                 switched = changed.at
             if now - switched < self.rotation_age:
                 return RotationReport(secret, None)
-            said = PAST_ITS_AGE.format(secret=secret, at=switched.isoformat())
+            said, past = PAST_ITS_AGE.format(secret=secret, at=switched.isoformat()), True
+        stop = read_stop(self.stop, Stage.INTAKE)
+        if stop.switch is not Switch.CLEAR:
+            self._held = True
+            return RotationReport(secret, couldnt_check(stop.reason), past)
         fact = RotationFact(
             client=self.client.name,
             secret=secret,
@@ -162,7 +176,7 @@ class RotationLane:
             by=self.by,
             at=now,
         )
-        return RotationReport(secret, a_secret_to_rotate(read, fact))
+        return RotationReport(secret, a_secret_to_rotate(read, fact), past)
 
     def _rotates(self, secret: str, opening: Entry | None) -> bool:
         """Whether the work the entry opened rotates the client's secret."""
@@ -171,19 +185,23 @@ class RotationLane:
             secret,
         )
 
-    def _rotations(self, secret: str, read: _Read) -> tuple[datetime | None, datetime | None]:
-        """When the record's last rotation of the secret switched it, and when the latest rotation
-        of it since then began that hasn't switched it; None for either when there's none."""
+    def _rotations(
+        self, secret: str, read: _Read
+    ) -> tuple[datetime | None, SecretToRotate | None, bool]:
+        """When the record's last rotation of the secret switched it, and the first entry of the
+        latest rotation of it since then that hasn't switched it; None for either when there's
+        none. And whether any such rotation was for its age: one can wait beside an exposure's."""
         switched: datetime | None = None
-        began: list[datetime] = []
+        began: list[SecretToRotate] = []
         for work, entries in read.whole.items():
             rotation = rotation_of(work, entries)
             if rotation is None or not self._rotates(secret, rotation):
                 continue
             at = switched_at(work, entries)
             if at is None:
-                began.append(rotation.at)
+                began.append(rotation)
             elif switched is None or at > switched:
                 switched = at
-        since = [at for at in began if switched is None or at > switched]
-        return switched, max(since, default=None)
+        since = [each for each in began if switched is None or each.at > switched]
+        for_its_age = any(each.why is WhyRotate.PAST_ITS_AGE for each in since)
+        return switched, max(since, key=lambda each: each.at, default=None), for_its_age

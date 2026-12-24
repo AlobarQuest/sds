@@ -10,13 +10,17 @@ nothing (rule 21).
 
 What arrives is checked before the record sees it (rule 30): it's a `RotationFact`, by a module, at
 a time with a zone, its secret one SDS rotates (`ROTATED`), and its client and fact's name text the
-record can keep. A secret that already has a rotation open, one that isn't finished, closed, or
-cancelled, finds that work and starts no second one, so two rotations never switch one secret at
-once: stopped or stuck work is open, and the Warden is raised to it already. An exposure that finds
-another work's rotation open is couldn't check instead: that work may have switched to the value
-that's exposed, and its client isn't told of this exposure (rule 24), so the exposure is reported
-again once it ends. No answer repeats what the fact held.
-"""
+record can keep.
+
+A rotation is open until it's finished, closed, or cancelled: stopped or stuck work is open, and the
+Warden is raised to it already. A secret past its age that has any rotation open finds that work and
+starts none. An exposure (rule 24) finds only an open rotation that's for an exposure and hasn't
+asked for its switch: that one replaces the value that's exposed, and its client is told. Beside any
+other it starts a rotation of its own, since the open one may have switched to the value that's
+exposed. That one waits its turn, so two rotations never act on one secret at once
+(`sds.orchestrator.beside_a_rotation`). It rotates the secret again even when the open one hadn't
+switched: that's always safe. A rotation that can't be read keeps no exposure out. No answer repeats
+what the fact held."""
 
 import json
 from collections.abc import Sequence
@@ -24,7 +28,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sds.identity_and_secrets.rotation import ROTATED
+import structlog
+
+from sds.identity_and_secrets.inventory import ROTATED
+from sds.identity_and_secrets.rotation_record import switch_asked_at
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
@@ -42,6 +49,9 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
 from sds.orchestrator.place import rotation_of, where_it_stands
 from sds.orchestrator.stages import Stage
+from sds.record.errors import UnreadableEntryError
+
+LOG = structlog.get_logger(__name__)
 
 
 def names_a_rotation(work: str) -> bool:
@@ -87,8 +97,8 @@ def rotation_work(client: str, fact: str) -> str:
 
 
 def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
-    """Starts the rotation the fact calls for, or finds the work already rotating its secret: stored
-    with that work; or refused, or couldn't check, with why."""
+    """Starts the rotation the fact calls for, or finds the open one that answers it: stored with
+    that work; or refused, or couldn't check, with why."""
     if type(reported) is not RotationFact:
         return refused(Refusal.NOT_WHOLE, f"it's a {type(reported).__name__}")
     if wrong := _not_whole(reported):
@@ -99,18 +109,13 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
     if isinstance(first, IntakeAnswer):
         return first
     try:
-        open_work = _open_rotation(works, first)
+        answers_it = _the_open_one(works, first)
     except Exception as error:
         # Not swallowed: the answer is couldn't check, naming the error's type. Not its text,
         # which can repeat an entry.
         return couldnt_check(f"the record's works couldn't be read: {type(error).__name__}")
-    if open_work is not None and first.why is WhyRotate.EXPOSED and open_work.work != first.work:
-        return couldnt_check(
-            "another rotation of the secret is open, and may have switched to the value that is"
-            " exposed: the exposure is reported again once that work ends"
-        )
-    if open_work is not None:
-        return started(open_work.work)
+    if answers_it is not None:
+        return started(answers_it)
     try:
         works.add(first)
     except Exception as error:
@@ -159,17 +164,31 @@ def _first(reported: RotationFact) -> SecretToRotate | IntakeAnswer:
     return first if refusal is None else refusal
 
 
-def _open_rotation(works: RotationWorks, first: SecretToRotate) -> SecretToRotate | None:
-    """The first entry of the work that rotates the same secret and isn't finished, closed, or
-    cancelled: this fact's own work, already started, or another. None when there's none."""
+def _the_open_one(works: RotationWorks, first: SecretToRotate) -> str | None:
+    """The open rotation of the same secret that answers the fact: this fact's own work, already
+    started, or another. None when there's none."""
+    exposed = first.why is WhyRotate.EXPOSED
     for work in tuple(works.works()):
-        if not work.startswith(FACTS_WORK):
+        if not names_a_rotation(work):
             continue
-        entries = tuple(works.entries(work))
+        try:
+            entries = tuple(works.entries(work))
+        except UnreadableEntryError as error:
+            if not exposed:
+                raise
+            # Not swallowed: logged, and the exposure is recorded whatever this work is.
+            LOG.error("a rotation couldn't be read", work=work, error=type(error).__name__)
+            continue
         rotating = rotation_of(work, entries)
-        if rotating is None or rotating.secret != first.secret:
+        if rotating is None or rotating.secret != first.secret or not is_open(work, entries):
             continue
-        place = where_it_stands(work, entries)
-        if place is None or not (place.finished or place.ended is not None):
-            return rotating
+        replaces_it = rotating.why is WhyRotate.EXPOSED and switch_asked_at(entries) is None
+        if work == first.work or not exposed or replaces_it:
+            return work
     return None
+
+
+def is_open(work: str, entries: Sequence[Entry]) -> bool:
+    """Whether the rotation isn't finished, closed, or cancelled."""
+    place = where_it_stands(work, entries)
+    return place is None or not (place.finished or place.ended is not None)

@@ -1,5 +1,5 @@
-"""The commands the landlord runs in a Postgres database's own container, for a dump and a restore,
-and the fixed words it gives for how one failed.
+"""The commands the landlord runs in a Postgres database's own container, for a dump, a restore,
+and a role's password, and the fixed words it gives for how one failed.
 
 Each runs as the database's own user over its local socket, which Coolify's Postgres trusts (Infra
 Brain lesson 551), so no password is read, sent, or on a command line. Each is fixed text but a
@@ -23,6 +23,11 @@ PSQL: Final = (
     'printf %s "$2" | '
     "timeout {seconds} psql --no-psqlrc --quiet --no-align --tuples-only --set=ON_ERROR_STOP=1 "
     f'{AS_ITS_USER} --dbname="$1"'
+)
+# Reads its statements from its own standard input.
+FROM_INPUT: Final = (
+    "timeout {seconds} psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 "
+    f'--set=role="$2" {AS_ITS_USER} --dbname="$1"'
 )
 # Runs `{command}` and exits as it does, its output cut off after `{most}` bytes. `head` ends there,
 # so the command's next write fails and it ends too. The shell waits for both, so once its own
@@ -144,6 +149,14 @@ def count_command(database: str, seconds: int) -> tuple[str, ...]:
 def restore_command(database: str, seconds: int) -> tuple[str, ...]:
     """Restores the dump on standard input into `database`, whole or not at all."""
     return _in_shell(RESTORE, seconds, database)
+
+
+def role_password_command(role: str, seconds: int) -> tuple[str, ...]:
+    """Runs the statements on standard input as the server's own user, with `role` as psql's
+    variable of that name."""
+    if DATABASE_NAME.fullmatch(role) is None:
+        raise ValueError("a role's name is lowercase letters, digits, and underscores")
+    return _in_shell(FROM_INPUT, seconds, "postgres", role)
 
 
 def _in_shell(text: str, seconds: int, database: str, *more: str) -> tuple[str, ...]:

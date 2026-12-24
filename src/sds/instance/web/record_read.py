@@ -6,8 +6,9 @@ The token is checked with `sds.intake.keeping.who_asked` before the members or t
 so a refused token, or one that couldn't be checked, reads neither (rule 30). The checker is the
 path's own, and the person it names must be the kind the path expects: a person at the client on the
 client's read, and the Warden on the Warden's. The instance holds one client, so both reads give the
-same works: every work the record holds, as `sds.record.read_the_record` gives them, the same
-exposed credentials, as its `the_exposures` gives them, and the same onboardings, as
+same works: every work the record holds, as `sds.record.read_the_record` gives them, the instance's
+own, which rotate its secrets, as its `the_instances_own_works` gives them, the same exposed
+credentials, as its `the_exposures` gives them, and the same onboardings, as
 `sds.record.onboardings` gives them, in the form `sds.instance.web.record_reply`
 states. A read adds nothing to the record.
 
@@ -33,14 +34,18 @@ from sds.instance.web.record_reply import reply_of
 from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.keeping import ChecksALogin, who_asked
 from sds.members_and_directives.coverage import Unread
+from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.actors import ActorKind
 from sds.record.onboardings import Onboardings, ShownOnboarding
 from sds.record.read_the_record import (
     ShownExposure,
+    ShownInstancesWork,
     ShownWork,
     UnreadWork,
     read_the_record,
     the_exposures,
+    the_instances_own_works,
+    with_the_instances,
 )
 from sds.record.work_list import WorkList
 
@@ -80,6 +85,9 @@ def read_for(
     try:
         theirs = members_of(prefix, path, members)
         works = read_the_record(record, theirs)
+        # A read of members that aren't a `Portfolio` is unread, and gives nothing out below.
+        client = theirs.client.name if isinstance(theirs, Portfolio) else ""
+        own = the_instances_own_works(record, client)
         exposures = the_exposures(record, theirs)
         shown = onboardings.shown()
     except Exception as error:
@@ -89,9 +97,11 @@ def read_for(
         return reply(prefix, path, NOT_READ)
     if isinstance(works, Unread):
         return _unread(prefix, path, works)
+    if isinstance(own, Unread):
+        return _unread(prefix, path, own)
     if isinstance(exposures, Unread):
         return _unread(prefix, path, exposures)
-    return _reply_with(prefix, path, works, shown, exposures)
+    return _reply_with(prefix, path, with_the_instances(works, own), shown, exposures)
 
 
 def _unread(prefix: str, path: str, unread: Unread) -> JSONResponse:
@@ -102,7 +112,7 @@ def _unread(prefix: str, path: str, unread: Unread) -> JSONResponse:
 def _reply_with(
     prefix: str,
     path: str,
-    works: tuple[ShownWork | UnreadWork, ...],
+    works: tuple[ShownWork | ShownInstancesWork | UnreadWork, ...],
     onboardings: tuple[ShownOnboarding, ...],
     exposures: tuple[ShownExposure, ...],
 ) -> JSONResponse:

@@ -34,7 +34,6 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.machine_callers import MOST_FOR_ONE_ACTOR
 from sds.identity_and_secrets.placing_turn import PlacingTurn
-from sds.identity_and_secrets.rotation import check_kept, check_rotated, kept_of
 from sds.identity_and_secrets.rotation_record import (
     is_under_way,
     keep_done,
@@ -44,6 +43,7 @@ from sds.identity_and_secrets.rotation_record import (
     switch_may_be_running,
     temporary_made,
 )
+from sds.identity_and_secrets.rotation_values import check_kept, check_rotated, kept_of
 from sds.identity_and_secrets.store import (
     Read,
     SecretStore,
@@ -128,7 +128,8 @@ class ListingInTurn:
 def _under_way(works: ReadsWorks) -> tuple[str, Sequence[Entry]] | None:
     """The rotation of the credential that hasn't ended, with its entries. A closed one can still be
     on its way to its end when the next starts: the one that asked for its switch last is the one
-    whose values Change Manager may hold."""
+    whose values Change Manager may hold. With none that did, it's the one that made a value: any
+    other waits its turn (`sds.orchestrator.beside_a_rotation`)."""
     try:
         found = [
             (work, entries)
@@ -142,7 +143,11 @@ def _under_way(works: ReadsWorks) -> tuple[str, Sequence[Entry]] | None:
         # hold an entry's.
         why = f"the record couldn't be read for a rotation of it: {type(error).__name__}"
         raise CredentialUnreadError(CHANGE_MANAGER_CREDENTIAL, why) from None
-    return max(found, key=lambda each: switch_asked_at(each[1]) or _NEVER, default=None)
+
+    def turn(each: tuple[str, Sequence[Entry]]) -> tuple[datetime, bool]:
+        return switch_asked_at(each[1]) or _NEVER, new_value_made(*each) is not None
+
+    return max(found, key=turn, default=None)
 
 
 def _is_its_steps(rotation: tuple[str, Sequence[Entry]] | None) -> bool:

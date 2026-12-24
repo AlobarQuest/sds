@@ -157,6 +157,18 @@ def the_instances_own_works(
     return tuple(work for _, work in sorted(own, key=_order))
 
 
+def with_the_instances(
+    works: tuple[ShownWork | UnreadWork, ...], own: tuple[ShownInstancesWork, ...]
+) -> tuple[ShownWork | ShownInstancesWork | UnreadWork, ...]:
+    """What `read_the_record` and `the_instances_own_works` gave, as one list in the order each
+    gives its own."""
+    shown = [
+        (work.entries[0].at, work) for work in (*works, *own) if not isinstance(work, UnreadWork)
+    ]
+    unread = [work for work in works if isinstance(work, UnreadWork)]
+    return (*(work for _, work in sorted(shown, key=_order)), *unread)
+
+
 def the_exposures(record: WorkList, members: object) -> tuple[ShownExposure, ...] | Unread:
     """Every exposure's notice, in the order `read_the_record` gives works, or unread with the
     reason. `members` is the client's members, as for `read_the_record`. A notice that names another

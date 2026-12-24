@@ -27,6 +27,7 @@ sds-check-record-copy = "sds.instance.check_record_copy:main"
 sds-instance = "sds.instance.run:main"
 sds-migrate-record = "sds.instance.migrate_record:main"
 sds-onboard = "sds.instance.onboard_member:main"
+sds-report-exposure = "sds.instance.report_exposure:main"
 
 [dependency-groups]
 dev = [

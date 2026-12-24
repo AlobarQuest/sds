@@ -150,7 +150,7 @@ def test_rule_21_the_alarms_own_couldnt_check_is_alerted(quiet, arrived, passes,
 
 
 def test_rule_21_each_lane_that_raises_is_alerted_and_named(wired, record, passes, hub):
-    """Two lanes read the list of works, which raises here."""
+    """Three lanes read the list of works, which raises here."""
 
     def cant_be_listed():
         raise OSError("made-up")
@@ -161,8 +161,9 @@ def test_rule_21_each_lane_that_raises_is_alerted_and_named(wired, record, passe
 
     alerts = titled(hub, RunnerAlert.REPORTER_RAISED.title)
     said = " ".join(alert["message"] for alert in alerts)
-    assert len({alert["key"] for alert in alerts}) == len(alerts) == 2
-    assert "rotation" in said and "exposed" in said
+    assert len({alert["key"] for alert in alerts}) == len(alerts) == 3
+    for lane in ("rotation lane", "exposed credentials'", "exposed secrets' rotations'"):
+        assert lane in said
 
 
 def test_rule_21_the_stops_time_doesnt_close_what_a_step_cant_say(

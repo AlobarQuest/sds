@@ -20,6 +20,7 @@ same thing.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Final
 
@@ -49,6 +50,7 @@ from sds.identity_and_secrets.landlord_set import (
     is_a_variable_name,
     set_echo,
 )
+from sds.identity_and_secrets.secret_ages import ROTATION_AGE
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
 from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
@@ -72,7 +74,8 @@ class Landlord:
     launches, the caps on a read of logs, what was found of Coolify's version, the public names
     served on this server that SDS's own containers call, and what a backup needs, none when backups
     aren't set. The health checks, the heartbeat, and the copies of its own state are its health's
-    alone, and the check of the running release is for its schedule: no ask reads them."""
+    alone, with the age past which a client's credential is raised, and the check of the running
+    release is for its schedule: no ask reads them."""
 
     clients: ClientList
     hashes: Path
@@ -88,6 +91,7 @@ class Landlord:
     backups: Backups | None = None
     migrations: MigrationSettings | None = None
     state_copies: StateCopies | None = None
+    credential_age: timedelta = ROTATION_AGE
 
 
 @dataclass(frozen=True)

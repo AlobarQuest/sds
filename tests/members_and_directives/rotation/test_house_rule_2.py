@@ -3,7 +3,7 @@ reports each one past its rotation age, a setting with a declared default; the w
 under the house rule and rotated in place. A secret not past its age starts nothing, and an age
 that couldn't be read is couldn't check, never fine."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import pytest
@@ -23,11 +23,20 @@ from tests.members_and_directives.rotation.conftest import NOW, STORE_MODULE
 
 @dataclass
 class Ages:
+    """`SECRET`'s age is the answer given, and each other secret's is fresh."""
+
     client: Client
-    answer: ChangedAnswer
+    answer: object
 
     def changed_at(self, name):
-        return self.answer
+        return self.answer if name == SECRET else ChangedAnswer(name, Changed.AT, at=NOW)
+
+
+class SecretsLane(RotationLane):
+    """The lane, with what it reports of `SECRET`, and of the works it can't read."""
+
+    def report(self, now):
+        return tuple(each for each in super().report(now) if each.secret in (SECRET, None))
 
 
 class Stop:
@@ -40,7 +49,7 @@ class Stop:
 
 def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE, every=timedelta(seconds=1)):
     client = flow.world.vault.client
-    return RotationLane(
+    return SecretsLane(
         client=client,
         works=flow.record,
         ages=Ages(client, changed),
@@ -113,6 +122,18 @@ def test_house_rule_2_the_wardens_stop_stops_the_lane(flow):
     assert flow.record.works() == ()
 
 
+def test_house_rule_2_a_rotation_the_stop_held_starts_once_its_clear_not_at_the_next_run(flow):
+    stop = Stop(Switch.STOPPED)
+    held = replace(lane(flow, changed(91), every=timedelta(hours=1)), stop=stop)
+    held.report(NOW)
+    assert held.report(NOW + timedelta(minutes=1)) == ()
+
+    stop.switch = Switch.CLEAR
+    [started] = held.report(NOW + timedelta(minutes=2))
+    assert answered(started).taken is Taken.STORED
+    assert held.report(NOW + timedelta(minutes=3)) == ()
+
+
 def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
     [first] = lane(flow, changed(91)).report(NOW)
     [again] = lane(flow, changed(91)).report(NOW + timedelta(hours=1))
@@ -121,14 +142,24 @@ def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
     assert len(flow.record.works()) == 1
 
 
-def test_house_rule_2_an_exposure_during_an_open_rotation_for_its_age_is_reported_again(flow):
+def test_house_rule_2_an_exposure_beside_a_rotation_for_its_age_is_a_rotation_of_its_own(flow):
     [scheduled] = lane(flow, changed(91)).report(NOW)
 
     exposed = flow.report(WhyRotate.EXPOSED)
 
-    assert exposed.taken is Taken.COULDNT_CHECK
-    assert "reported again" in exposed.reason
-    assert flow.record.works() == (answered(scheduled).work,)
+    assert exposed.taken is Taken.STORED
+    assert flow.record.works() == (answered(scheduled).work, exposed.work)
+
+
+def test_house_rule_2_a_secret_past_its_age_stays_past_it_beside_an_exposures_rotation(flow):
+    lane(flow, changed(91)).report(NOW)
+    flow.report(WhyRotate.EXPOSED)
+
+    # Verify's write-back changed the store's value, so the store says it changed just now.
+    [again] = lane(flow, changed(0)).report(NOW + timedelta(hours=1))
+
+    assert again.past
+    assert len(flow.record.works()) == 2
 
 
 def test_house_rule_2_the_age_is_read_from_the_last_switch_in_the_record_not_the_store(flow):
@@ -163,3 +194,27 @@ def test_house_rule_2_the_lane_runs_at_most_once_in_its_schedule(flow):
     on_time = each_hour.report(NOW + timedelta(hours=1))
 
     assert (len(first), early, len(on_time)) == (1, (), 1)
+
+
+@pytest.mark.parametrize(("days_ago", "past"), [(91, True), (90, True), (89, False)])
+def test_house_rule_2_a_report_says_whether_the_secret_is_past_its_age(flow, days_ago, past):
+    [report] = lane(flow, changed(days_ago)).report(NOW)
+    assert report.past is past
+
+
+def test_house_rule_2_a_secret_past_its_age_is_said_to_be_until_it_switches(flow):
+    [started] = lane(flow, changed(91)).report(NOW)
+    [held] = lane(flow, changed(0), stop=Switch.STOPPED).report(NOW + timedelta(hours=1))
+    flow.work = answered(started).work
+    assert flow.run().kind is StepKind.FINISHED
+    [after] = lane(flow, changed(0)).report(NOW + timedelta(days=1))
+
+    assert (started.past, held.past, after.past) == (True, True, False)
+
+
+def test_house_rule_2_a_secret_whose_age_cant_be_read_is_never_said_to_be_young(flow):
+    unread = ChangedAnswer(SECRET, Changed.COULDNT_CHECK, reason="the made-up store failed")
+    [report] = lane(flow, unread).report(NOW)
+
+    assert answered(report).taken is Taken.COULDNT_CHECK
+    assert "the made-up store failed" in answered(report).reason

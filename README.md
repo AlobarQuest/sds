@@ -36,6 +36,9 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
   and drops them when it ends.
 - The server lets the roles that the tests make sign in without a password, as `trust` does. Use one
   that's only for tests, and that only this machine can reach.
+- The user is a superuser, as the one above is. A test of a password makes the group
+  `sds_test_password_roles`, and writes two rules to the server's `pg_hba.conf` that ask it for one.
+  Both stay there for the next run.
 - When the variable is missing, the tests check answers couldn't check, and runs no test.
 - `SDS_TESTS_SIDE_BY_SIDE` is optional: the number of parts, 1 to 16, that `make check` runs the
   tests in at the same time. Unset, it's 1. Each part is a pytest process of its own, so more parts

@@ -37,7 +37,8 @@ work hasn't ended raises it first. A report that couldn't check, or that Intake 
 alert, and so are an app that's down, one whose restarts are past their limit (house rule 4), and a
 member whose last good backup is older than a night (house rule 5). An app's alert is resolved once
 the app is back. Each telling of an exposed credential SDS can't rotate is an alert when the Warden
-is told too, and so is a client's own secret past its rotation age. Change Manager's credential that
+is told too, and so is a client's own secret past its rotation age. An exposed secret SDS rotates is
+an alert from the report until its rotation ends. Change Manager's credential that
 isn't put back, or whose check doesn't pass in time, is an alert that stays open until the check
 passes. So is a night the instance's own record wasn't backed up, until a backup is stored. Each
 alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its key
@@ -57,7 +58,7 @@ import structlog
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.decide.expiry import expired_and_not_ended
-from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL, WARDENS_SECRETS
 from sds.instance.acting import EndingError
 from sds.instance.alarm import Answer, Condition, WorkAnswer
 from sds.instance.alert_keys import (
@@ -66,6 +67,7 @@ from sds.instance.alert_keys import (
     client_age_key,
     credential_key,
     down_key,
+    exposed_rotation_key,
     exposure_key,
     not_stored_key,
     pass_key,
@@ -87,6 +89,7 @@ from sds.instance.wiring import Report, Wired
 from sds.intake.answers import Taken
 from sds.intake.backup_lane import BackupMissed, BackupReport
 from sds.intake.client_ages_lane import ClientAgeReport
+from sds.intake.exposed_rotations_lane import ExposedRotationReport
 from sds.intake.exposure_lane import ExposureReport
 from sds.intake.npm_updates import NpmReport
 from sds.intake.restart_lane import AppBack, AppDown, RestartReport
@@ -410,8 +413,8 @@ class Runner:
             return report.secret, self._rotation_reported(report)
         if isinstance(report, BackupReport | BackupMissed):
             return report.member, self._backup_reported(report)
-        if isinstance(report, ExposureReport):
-            return None, self._exposure_reported(report)
+        if isinstance(report, ExposureReport | ExposedRotationReport):
+            return self._exposed_reported(report)
         if isinstance(report, ClientAgeReport):
             return report.secret, self._client_age_reported(report)
         if isinstance(report, CredentialReport):
@@ -471,12 +474,22 @@ class Runner:
 
     def _rotation_reported(self, report: RotationReport) -> str | None:
         """House rule 2's report: none for a secret within its age, a stored fact is logged, and
-        couldn't check and a refusal are each an alert, keyed by the secret."""
+        couldn't check and a refusal are each an alert, keyed by the secret. A secret past its age
+        is one alert, whatever became of its rotation, which the message says."""
         answer = report.answer
         if answer is None:
             return None
-        if answer.taken is Taken.STORED:
+        stored = answer.taken is Taken.STORED
+        if stored:
             LOG.info("a secret to rotate was reported", work=answer.work)
+        if report.past and report.secret is not None:
+            came = "Its rotation is open" if stored else f"SDS isn't rotating it: {answer.reason}"
+            return self._alert(
+                client_age_key(self._wired.instance, report.secret),
+                RunnerAlert.SECRET_PAST_ITS_AGE,
+                f"SDS's own secret {report.secret} is past its rotation age. {came}",
+            )
+        if stored:
             return None
         about = report.secret or "the client's secrets"
         message = f"House rule 2's report for {about}: {answer.reason}"
@@ -501,6 +514,13 @@ class Runner:
         message = f"House rule 5's report for {who}: {answer.reason}"
         return self._not_stored(key, answer.taken, message)
 
+    def _exposed_reported(
+        self, report: ExposureReport | ExposedRotationReport
+    ) -> tuple[Hashable, str | None]:
+        if isinstance(report, ExposureReport):
+            return None, self._exposure_reported(report)
+        return report.secret, self._exposed_rotation_reported(report)
+
     def _exposure_reported(self, report: ExposureReport) -> str | None:
         """A telling is logged: the lane has already raised it to the Warden when the Warden is
         told. A notice that couldn't check is an alert, keyed by the notice."""
@@ -516,20 +536,39 @@ class Runner:
         )
         return None
 
+    def _exposed_rotation_reported(self, report: ExposedRotationReport) -> str | None:
+        """An exposed secret whose rotation is open is an alert until it ends, keyed by the work."""
+        if report.work is None:
+            return None
+        does = "SDS rotates it at once"
+        if report.waits:
+            does = f"SDS isn't rotating it now: {report.waits}"
+        message = f"SDS's own secret {report.secret} is exposed. {does}. The work is {report.work}."
+        key = exposed_rotation_key(self._wired.instance, report.work)
+        return self._alert(key, RunnerAlert.EXPOSED_AND_ROTATING, message)
+
     def _client_age_reported(self, report: ClientAgeReport) -> str | None:
-        """A client's own secret past its age is an alert, and so is one whose age couldn't check;
-        each keyed by the secret."""
+        """A secret SDS doesn't rotate that's past its age is an alert, and so is one whose age
+        couldn't check; each keyed by the secret."""
         if report.answer is CheckAnswer.PASSED:
             return None
         key = client_age_key(self._wired.instance, report.secret)
+        theirs = report.secret not in WARDENS_SECRETS
+        whose = "the client's" if theirs else "SDS's"
         if report.answer is CheckAnswer.FAILED and report.changed is not None:
+            alert, who = RunnerAlert.WARDENS_SECRET_PAST_ITS_AGE, "the Warden"
+            if theirs:
+                alert, who = (
+                    RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE,
+                    "the Warden or the client",
+                )
             message = (
-                f"The client's own secret {report.secret} last changed at"
-                f" {report.changed.isoformat()}, its rotation age or more ago. Only the Warden or"
-                " the client can rotate it."
+                f"{report.secret}, {whose} own secret, last changed at"
+                f" {report.changed.isoformat()}, its rotation age or more ago. Only {who} can"
+                " rotate it."
             )
-            return self._alert(key, RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE, message)
-        message = f"The age of the client's own secret {report.secret}: {report.reason}"
+            return self._alert(key, alert, message)
+        message = f"The age of {whose} own secret {report.secret}: {report.reason}"
         return self._not_stored(key, Taken.COULDNT_CHECK, message)
 
     def _credential_reported(self, report: CredentialReport) -> str | None:
@@ -604,7 +643,7 @@ def _looked_whole(report: Report) -> bool:
         return report.works
     if isinstance(report, RecordBackupReport):
         return report.night is not Night.UNREAD
-    return isinstance(report, RotationReport | ClientAgeReport)
+    return isinstance(report, RotationReport | ClientAgeReport | ExposedRotationReport)
 
 
 def _is_the_ending(error: Exception) -> bool:

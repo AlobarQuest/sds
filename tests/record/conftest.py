@@ -11,6 +11,7 @@ import threading
 import time
 from contextlib import contextmanager
 
+import psycopg
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -77,6 +78,80 @@ class Server:
         for role in (self.owner, self.running):
             self.run(f"DROP ROLE IF EXISTS {role}")
         self.engine.dispose()
+
+
+# The roles the test server asks for a password, by the group they're in. The server lets everyone
+# else in without one, so a test that has to see a password refused puts its role in here.
+PASSWORD_ROLES = "sds_test_password_roles"
+# One run at a time writes the server's file of who signs in how; the number is made up.
+SIGN_IN_LOCK = 7_044_704
+SIGN_IN_FILE = "pg_read_file(current_setting('hba_file'))"
+# Its first rule that fits a role is the one used, so the group's go first. The rules are read
+# before the file is written, since a copy empties it as it starts.
+GROUP_FIRST = f"""
+CREATE TEMPORARY TABLE rules AS SELECT n, line FROM (
+  VALUES (-1, 'local all +{PASSWORD_ROLES} scram-sha-256'),
+         (0, 'host all +{PASSWORD_ROLES} all scram-sha-256')
+  UNION ALL SELECT n, line FROM regexp_split_to_table({SIGN_IN_FILE}, E'\\n')
+    WITH ORDINALITY AS old (line, n) WHERE line <> '' AND left(line, 1) <> '#'
+) given (n, line)
+"""
+WRITTEN = """
+COPY (SELECT line FROM rules ORDER BY n) TO '{path}'
+  (FORMAT csv, QUOTE E'\\x01', DELIMITER E'\\x02')
+"""
+
+
+def passwords_are_asked_of(server, role):
+    """Has the server ask `role` for its password, once this has returned."""
+    with server.engine.connect() as connection:
+
+        def one(statement):
+            return connection.exec_driver_sql(statement).scalar()
+
+        one(f"SELECT pg_advisory_lock({SIGN_IN_LOCK})")
+        try:
+            if one(f"SELECT to_regrole('{PASSWORD_ROLES}')") is None:
+                connection.exec_driver_sql(f"CREATE ROLE {PASSWORD_ROLES} NOLOGIN")
+            if PASSWORD_ROLES not in str(one(f"SELECT {SIGN_IN_FILE}")):
+                path = one("SHOW hba_file")
+                connection.exec_driver_sql(GROUP_FIRST)
+                connection.exec_driver_sql(WRITTEN.format(path=path))
+                connection.exec_driver_sql("DROP TABLE rules")
+                one("SELECT pg_reload_conf()")
+        finally:
+            one(f"SELECT pg_advisory_unlock({SIGN_IN_LOCK})")
+        connection.exec_driver_sql(f"GRANT {PASSWORD_ROLES} TO {role}")
+    _wait_until_asked(server.url.set(username=role, password=None))
+
+
+def _wait_until_asked(url):
+    """The server takes its new rules a moment after it's told to."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    while _signs_in(url):
+        assert time.monotonic() < deadline, "the server still asks for no password"
+        time.sleep(0.05)
+
+
+def _signs_in(url):
+    address = url.set(drivername="postgresql").render_as_string(hide_password=False)
+    try:
+        psycopg.connect(address, connect_timeout=WAIT_SECONDS).close()
+    except psycopg.OperationalError:
+        return False
+    return True
+
+
+def set_password(server, role, password):
+    """`password` is one, or its verifier, whose colons aren't a statement's parameters."""
+    with server.engine.connect() as connection:
+        connection.exec_driver_sql(f"ALTER ROLE {role} PASSWORD '{password}'")
+
+
+def opens(database, password):
+    """Whether the running part's role signs in to `database` with `password`."""
+    url = database.server.url.set(database=database.name, username=database.server.running)
+    return _signs_in(url.set(password=password))
 
 
 class Database:

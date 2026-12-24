@@ -118,7 +118,11 @@ def test_the_table_gives_no_setting_the_code_doesnt_declare():
 
 
 def test_the_landlords_optional_settings_in_the_example_are_its_defaults(changed_settings):
-    names = ("SDS_LANDLORD_RELEASES_ADDRESS", "SDS_LANDLORD_RELEASE_LIMIT_SECONDS")
+    names = (
+        "SDS_LANDLORD_RELEASES_ADDRESS",
+        "SDS_LANDLORD_RELEASE_LIMIT_SECONDS",
+        "SDS_LANDLORD_CREDENTIAL_AGE_DAYS",
+    )
     path = changed_settings(*((f"# {name} = ", f"{name} = ") for name in names))
     given = landlords_environment(read_settings(path))
     assert all(given[name] and landlords_environment(SETTINGS)[name] == "" for name in names)

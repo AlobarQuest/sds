@@ -7,12 +7,13 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.repositories.<name>]`: the repository the name stands for, `repository`, as
   `owner/name`, and the GitHub App's `installation` id that reaches it.
 - `[clients.<client>.apps]`: each name as a key, and the Coolify application's uuid it stands for.
-- `[clients.<client>.record]`: the client's own record, which its instance may ask to have backed up
-  and nothing else: the landlord's `name` for it, its Coolify database's `uuid`, and its
-  `database`'s name inside PostgreSQL. It's apart from the client's databases, so nothing that takes
-  one of those reaches it, and its name and uuid are no other resource's on the list; `standing`
-  may give its container's limits under the same name. A client with none listed has no record to
-  back up.
+- `[clients.<client>.record]`: the client's own record, which its instance may ask to have backed
+  up, and its role's password changed, and nothing else: the landlord's `name` for it, its Coolify
+  database's `uuid`, its `database`'s name inside PostgreSQL, and the `role` its instance runs as
+  there, which an older list leaves out. It's apart from the client's databases, so nothing that
+  takes one of those reaches it, and its name and uuid are no other resource's on the list;
+  `standing` may give its container's limits under the same name. A client with none listed has no
+  record to back up.
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
   `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
   creates nothing.
@@ -79,12 +80,13 @@ class Repository:
 
 @dataclass(frozen=True)
 class Record:
-    """A client's record: the landlord's name for it, its Coolify database's uuid, and its
-    database's name there."""
+    """A client's record: the landlord's name for it, its Coolify database's uuid, its
+    database's name there, and the role the instance runs as in it, if the list gives one."""
 
     name: str
     uuid: str
     database: str
+    role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,7 +173,10 @@ _RECORD: Final = {
     "name": _LABEL,
     "uuid": _matching(RESOURCE_NAME, "a Coolify database's uuid"),
     "database": _matching(DATABASE_NAME, "a database's name"),
+    "role": _matching(DATABASE_NAME, "a role's name"),
 }
+# A list written before a record had a role leaves it out.
+_MAY_BE_LEFT_OUT: Final = frozenset({"role"})
 _WHOLE: Final = _Shape(lambda v: type(v) is int and v >= 1, "a positive whole number")
 _IMAGE: Final = _Shape(is_a_pinned_image, "an image pinned by its digest")
 _HOSTS: Final = _Shape(
@@ -238,13 +243,14 @@ def _named(given: object, at: str, problems: list[str]) -> dict[str, Any]:
 def _fields(
     given: object, at: str, shapes: Mapping[str, _Shape], problems: list[str]
 ) -> dict[str, Any] | None:
-    """The table's values, one for each of `shapes` and nothing else; None, each problem said,
-    when it isn't so."""
+    """The table's values, one for each of `shapes`, but for one that may be left out, and nothing
+    else; None, each problem said, when it isn't so."""
     table = _table(given, at, problems)
     if not isinstance(given, dict):
         return None
     found = [f"{at}.{key}: nothing declares it" for key in table if key not in shapes]
-    found += [f"{at}.{key}: it's missing" for key in shapes if key not in table]
+    needed = [key for key in shapes if key not in _MAY_BE_LEFT_OUT]
+    found += [f"{at}.{key}: it's missing" for key in needed if key not in table]
     found += [
         f"{at}.{key}: it isn't {shape.said}"
         for key, shape in shapes.items()

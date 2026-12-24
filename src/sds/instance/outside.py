@@ -3,43 +3,48 @@ D-168).
 
 The record is the instance's PostgreSQL database, at the host, port, database, and role its settings
 name; the role's password is read from the store as each connection is opened, and kept in no
-address or setting. The runner's loop never waits out that read: a connection it needs is opened off
-the loop (`sds.instance.off_the_loop.ConnectionsOffTheLoop`). The client's members, and each one's
-parts, are read from that record by `MembersOnTheRecord`, the one reader of onboarding's entry and
-the client's entries: the members, what's known of each, their version limits, their footprints'
-Release parts, Make parts, and databases, their repositories, and which name npm. Whether Release
-ever deployed a member's app is read from the record of work. A read that can't
-reach the record is couldn't check, never none. The npm members' locked versions are read through
-`NpmOnTheRecord`, which the wiring builds on the secret store station. Alerts go to alert-hub at the
-host its setting names, with the token read from the store at each send. The Warden's stop is the
-file at the path given, read at every ask. The landlord caller asks the landlord at the host its
-setting names, with the credential placed at the path given, read at each ask; its restart, backup,
-and migrate callers ask the same landlord with the same credential, the backup caller waiting as
-long as the landlord's backup may take, and the migrate caller as long as its build and run of a
-member's migrations may. The person's station is `not_yet`'s. Building them reaches nothing: the
-first connection, the first read, and the first send are each made when they're needed. The model
-station's adapter is the one the settings pick, reading the model's credential from the client's
-other project at each send. When each secret SDS rotates last changed is read from SDS's own
-project, for house rule 2's lane, and a rotation reads, writes, and keeps its temporaries there
-through the store, the writer, and the temporaries, on the same token.
-"""
+address or setting. One that's refused while a rotation of it hasn't ended gives way to those the
+rotation set aside (`sds.record.connects`). The runner's loop never waits out that read: a
+connection it needs is opened off the loop (`sds.instance.off_the_loop.ConnectionsOffTheLoop`).
+The client's members, and each one's parts, are read from that record by `MembersOnTheRecord`, the
+one reader of onboarding's entry and the client's entries: the members, what's known of each, their
+version limits, their footprints' Release parts, Make parts, and databases, their repositories, and
+which name npm. Whether Release ever deployed a member's app is read from the record of work. A read
+that can't reach the record is couldn't check, never none. The npm members' locked versions are read
+through `NpmOnTheRecord`, which the wiring builds on the secret store station. Alerts go to
+alert-hub at the host its setting names, with the token read from the store at each send. The
+Warden's stop is the file at the path given, read at every ask. The landlord caller asks the
+landlord at the host its setting names, with the credential placed at the path given, read at each
+ask; its restart, backup, and migrate callers ask the same landlord with the same credential, the
+backup caller waiting as long as the landlord's backup may take, and the migrate caller as long as
+its build and run of a member's migrations may. The person's station is `not_yet`'s. Building them
+reaches nothing: the first connection, the first read, and the first send are each made when they're
+needed. The model station's adapter is the one the settings pick, reading the model's credential
+from the client's other project at each send. When each secret SDS rotates last changed is read from
+SDS's own project, for house rule 2's lane, and a rotation reads, writes, and keeps its temporaries
+there through the store, the writer, and the temporaries, on the same token."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+import psycopg
+import structlog
 from sqlalchemy import URL, Engine, event
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.landlord_backup import BACKUP_TIMEOUT, BackupCaller
 from sds.identity_and_secrets.landlord_migrate import MIGRATE_TIMEOUT, MigrateCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
+from sds.identity_and_secrets.landlord_role_password import RolePasswordCaller
 from sds.identity_and_secrets.model_secret import ModelSecret
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import SecretStore
+from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     ages_for,
@@ -47,6 +52,7 @@ from sds.instance.instance_secrets import (
     client_of,
     client_store_for,
     password_into,
+    set_aside_for_the_record,
     store_for,
     temporaries_for,
     writer_for,
@@ -83,6 +89,7 @@ from sds.modules.model_station.claude_subscription import ClaudeSubscription
 from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
+from sds.record.connects import connected, signs_in
 from sds.record.engine import open_engine
 from sds.record.onboardings import Onboardings
 from sds.record.postgres_record import (
@@ -91,7 +98,10 @@ from sds.record.postgres_record import (
     PostgresRecord,
     PostgresWorkList,
 )
+from sds.record.rotation_turn import rotation_turn
 from sds.release.deployed import deployed_before
+
+LOG = structlog.get_logger(__name__)
 
 
 class PostgresRecordOfWork:
@@ -127,11 +137,24 @@ def outside_parts(
     """`engine` is the record's, when another call here opened it already."""
     store = store_for(settings, token_file, sdk)
     client = client_of(settings)
+    temporaries = temporaries_for(settings, token_file, sdk)
+
+    def set_aside() -> Iterator[SecretValue]:
+        found = set_aside_for_the_record(temporaries)
+        if found is None:
+            LOG.warning("the values set aside for the record's password couldn't be read")
+        yield from found or ()
+        # The secret again, last: a rotation may have written its new value there since it was read.
+        again: dict[str, Any] = {}
+        password_into(store, client, again)
+        yield SecretValue(again["password"])
+
     if engine is None:
         engine = record_engine(
             settings,
             settings.value_of(RECORD_ROLE),
             lambda parameters: password_into(store, client, parameters),
+            set_aside=set_aside,
         )
     timeout = settings.value_of(READ_TIMEOUT)
     member_record = PostgresMemberRecord(engine)
@@ -196,7 +219,18 @@ def outside_parts(
         client_ages=client_ages_for(settings, token_file, sdk),
         store=store,
         writer=writer_for(settings, token_file, sdk),
-        temporaries=temporaries_for(settings, token_file, sdk),
+        temporaries=temporaries,
+        role_passwords=RolePasswordCaller(
+            Asker(
+                settings.value_of(LANDLORD_HOST),
+                PlacedFile(landlord_credential_file),
+                outbound,
+                timeout=ROLE_PASSWORD_TIMEOUT,
+            )
+        ),
+        signs_in=signs_in_to_the_record(settings),
+        set_aside=partial(set_aside_for_the_record, temporaries),
+        rotation_turn=partial(rotation_turn, engine),
         model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
 
@@ -208,12 +242,14 @@ def record_engine(
     *,
     statement_limit: int | None = None,
     database: str | None = None,
+    set_aside: Callable[[], Iterable[SecretValue]] = tuple,
 ) -> Engine:
     """The record's database at the host, port, and database `settings` name, opened as `role`, or
     the `database` given on that server, which only the check on a copy of the record gives,
     with each statement stopped at `statement_limit` seconds, or at the settings' when it's none.
     `put_password` puts the role's password into a connection's parameters as it's opened, so the
-    password is in no address, and that connection's alone hold it. Building it reaches nothing."""
+    password is in no address, and that connection's alone hold it; `set_aside` gives those to try
+    when it's refused, which only the instance's own role has. Building it reaches nothing."""
     address = URL.create(
         "postgresql",
         username=role,
@@ -234,11 +270,39 @@ def record_engine(
         def open_one() -> Any:
             with_it = dict(parameters)
             put_password(with_it)
-            return dialect.connect(*arguments, **with_it)
+            password = with_it.pop("password", None)
+            if password is None:
+                return dialect.connect(*arguments, **with_it)
+
+            def connect(value: SecretValue) -> Any:
+                return dialect.connect(*arguments, **with_it, password=value.reveal())
+
+            return connected(connect, SecretValue(password), set_aside)
 
         return connections.opened(open_one)
 
     return engine
+
+
+# The landlord gives a role its password in half a minute at most, after Docker's own asks.
+ROLE_PASSWORD_TIMEOUT = 60.0
+
+
+def signs_in_to_the_record(settings: Settings) -> Callable[[SecretValue], Answer]:
+    """Whether the instance's own role signs in to its record with a value, on a connection of its
+    own that's closed at once."""
+
+    def connect(value: SecretValue) -> psycopg.Connection:
+        return psycopg.connect(
+            host=settings.value_of(RECORD_HOST),
+            port=settings.value_of(RECORD_PORT),
+            dbname=settings.value_of(RECORD_DATABASE),
+            user=settings.value_of(RECORD_ROLE),
+            password=value.reveal(),
+            connect_timeout=settings.value_of(RECORD_CONNECT_TIME_LIMIT),
+        )
+
+    return partial(signs_in, connect)
 
 
 # The seconds one send to a model may take: a reply that writes whole files takes minutes.

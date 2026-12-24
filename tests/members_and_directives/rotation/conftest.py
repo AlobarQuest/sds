@@ -57,7 +57,7 @@ class RotationFlow(Flow):
         self.now = NOW
         self.make_parts = None
         station = SecretStoreStation(
-            STORE_MODULE, NoLandlord(), clock=lambda: NOW, rotation=world.rotation
+            STORE_MODULE, NoLandlord(), clock=lambda: NOW, rotation=world.rotations
         )
         self.modules = {MODULE: station}
         stages = {

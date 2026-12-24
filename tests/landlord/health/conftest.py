@@ -8,6 +8,8 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.landlord.credential_times import times_beside
+from sds.landlord.credentials import read_hashes
 from sds.landlord.heartbeat import Heartbeat
 from tests.landlord.conftest import FakeSender, check_all_but_the_firewall, outbound
 
@@ -32,8 +34,12 @@ def address():
 
 @pytest.fixture
 def checked(landlord):
-    """A landlord whose every check but the firewall's has passed."""
+    """A landlord whose every check but the firewall's has passed, and whose clients' credentials
+    were made just now."""
     check_all_but_the_firewall(landlord.served)
+    hashes, now = landlord.paths["hashes"], landlord.launches.now()
+    made = dict.fromkeys(read_hashes(hashes).values(), now.isoformat())
+    times_beside(hashes).write_text(json.dumps(made))
     return landlord
 
 

@@ -8,16 +8,16 @@ request on each connection; nothing is ever redirected.
   `list` (`client_list`), `coolify`, its version's (`coolify_version`), and `docker_replies`,
   `coolify_replies`, `reaper`, and `disk` (`health_checks`); `state_backup`, the last good copy of
   its own state (`state_copy`), or `no backup`, which changes no status; `age_s`, the probe's age in
-  seconds, null before the first; and `heartbeat`, whether its address is placed (`heartbeat`),
-  which changes no status. It asks no vendor. While the list in place is bad, asks are still
-  answered from the last good one. A `503`'s reason is in the log line alone.
+  seconds, null before the first; `heartbeat`, whether its address is placed (`heartbeat`); and
+  `credential_ages`, whether every client's credential is within its age (`credential_times`).
+  Neither of the last two changes the status. It asks no vendor. While the list in place is bad,
+  asks are still answered from the last good one. A reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
-  `backups`, `migrations`): the
-  credential is checked first (`credentials`), and one it doesn't know is `401`; a hashes file
-  that can't be read is `503`. So is every ask until Coolify's version is read and is a tested one
-  (`coolify_version`).
+  `backups`, `migrations`, `role_password`): the credential is checked first (`credentials`), and
+  one it doesn't know is `401`; a hashes file that can't be read is `503`. So is every ask until
+  Coolify's version is read and is a tested one (`coolify_version`).
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
   is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.
@@ -42,16 +42,19 @@ from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
 from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
 from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
+from sds.identity_and_secrets.landlord_role_password import ROLE_PASSWORD_PATH
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer
 from sds.landlord.asks import ASKS, Landlord, answer_ask
 from sds.landlord.backups import answer_backup_ask
 from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
+from sds.landlord.credential_times import CREDENTIAL_AGES
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
 from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
-from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP, readiness_of
+from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP, ages_of, readiness_of
+from sds.landlord.role_password import answer_role_password_ask
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
 __all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
@@ -68,7 +71,15 @@ VERSION: Final = "/version"
 READS: Final = frozenset({HEALTH, READY, VERSION})
 DIGITS: Final = frozenset("0123456789")
 ASK_PATHS: Final = frozenset(
-    {*ASKS, *LAUNCH_ASKS, *CREATE_ASKS, *HOSTING_ASKS, BACKUP_PATH, MIGRATE_PATH}
+    {
+        *ASKS,
+        *LAUNCH_ASKS,
+        *CREATE_ASKS,
+        *HOSTING_ASKS,
+        BACKUP_PATH,
+        MIGRATE_PATH,
+        ROLE_PASSWORD_PATH,
+    }
 )
 
 
@@ -186,7 +197,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _ready(landlord: Landlord) -> Answer:
     found = readiness_of(landlord)
-    whole = found.whole
+    whole, ages = found.whole, ages_of(landlord)
     ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
@@ -195,8 +206,10 @@ def _ready(landlord: Landlord) -> Answer:
         **{name: each.answer.value for name, each in found.checks.items()},
         "age_s": None if found.age_s is None else round(found.age_s),
         "heartbeat": landlord.heartbeat.set_up().value,
+        CREDENTIAL_AGES: ages.answer.value,
     }
-    return Answer(200 if ready else COULDNT_CHECK, body, reason=whole.reason)
+    reason = "; ".join(each.reason for each in (whole, ages) if each.reason)
+    return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
 
 
 def _answered(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -219,6 +232,8 @@ def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:
         return answer_backup_ask
     if path == MIGRATE_PATH:
         return answer_migrate_ask
+    if path == ROLE_PASSWORD_PATH:
+        return answer_role_password_ask
     return answer_ask
 
 

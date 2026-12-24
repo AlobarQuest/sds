@@ -1,9 +1,9 @@
 """The read route's reply: what `sds.record.read_the_record` gives, as one JSON object.
 
 `works` lists each work the client may see, in the read's order: its name, its member (`client` and
-`name`), its entries, where it stands, and its proposal versions. `unread` lists each work that
-couldn't be read, by its name and why: the `Unreadable` member's name. Its error goes only in the
-read route's log line.
+`name`, null for the instance's own work, such as a rotation of its secret), its entries, where it
+stands, and its proposal versions. `unread` lists each work that couldn't be read, by its name and
+why: the `Unreadable` member's name. Its error goes only in the read route's log line.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
 - Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or closed,
@@ -76,7 +76,13 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.onboardings import ShownOnboarding
-from sds.record.read_the_record import ShownExposure, ShownVersion, ShownWork, UnreadWork
+from sds.record.read_the_record import (
+    ShownExposure,
+    ShownInstancesWork,
+    ShownVersion,
+    ShownWork,
+    UnreadWork,
+)
 from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
@@ -84,13 +90,13 @@ from sds.watch_and_report.catching_up import catching_up
 
 
 def reply_of(
-    works: tuple[ShownWork | UnreadWork, ...],
+    works: tuple[ShownWork | ShownInstancesWork | UnreadWork, ...],
     onboardings: tuple[ShownOnboarding, ...],
     exposures: tuple[ShownExposure, ...],
 ) -> dict[str, Any]:
     """Raises what `row_of` raises for an entry that can't be put in a row."""
     return {
-        WORKS: [_work(work) for work in works if type(work) is ShownWork],
+        WORKS: [_work(work) for work in works if not isinstance(work, UnreadWork)],
         UNREAD: [
             {WORK: work.work, WHY: work.why.name} for work in works if type(work) is UnreadWork
         ],
@@ -123,10 +129,14 @@ def _onboarding(onboarding: ShownOnboarding) -> dict[str, object]:
     }
 
 
-def _work(work: ShownWork) -> dict[str, Any]:
+def _work(work: ShownWork | ShownInstancesWork) -> dict[str, Any]:
+    if isinstance(work, ShownWork):
+        member = {CLIENT: work.member.client, NAME: work.member.name}
+    else:
+        member = {CLIENT: work.client, NAME: None}
     return {
         WORK: work.work,
-        MEMBER: {CLIENT: work.member.client, NAME: work.member.name},
+        MEMBER: member,
         ENTRIES: [_entry(entry) for entry in work.entries],
         PLACE: _place(work.place, work.entries),
         VERSIONS: [_version(version) for version in work.versions],

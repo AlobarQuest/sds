@@ -3,8 +3,8 @@
 
 The candidate must be the approved rotation: no commit, and a statement that's the one secret the
 approved version may touch; anything else fails. Then the stage asks the secret store module to
-check that SDS can change the secret, that the store holds both values, and that the instance takes
-the new value beside the old (`rotation_steps`). Done is SDS's own check, the acceptance for this
+check that SDS can change the secret, that the store holds both values, and that the new
+value can be made live (`rotation_steps`). Done is SDS's own check, the acceptance for this
 work (rule 10); failed fails the round, naming why, and the work goes round again under rule 37's
 budget. Couldn't check is asked again, and never passed.
 """
@@ -15,6 +15,7 @@ from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
 from sds.identity_and_secrets.rotation_call import Step
 from sds.identity_and_secrets.rotation_record import temporary_made
 from sds.identity_and_secrets.rotation_steps import asked
+from sds.identity_and_secrets.rotation_words import words_of
 from sds.make.rotation import made_for_a_rotation
 from sds.orchestrator import this_round
 from sds.orchestrator.entries import Outcome, SecretToRotate
@@ -32,7 +33,7 @@ def verify_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
             Outcome.NOTHING_NEEDED,
             f"Make made nothing in round {given.round}, so nothing was checked",
         )
-    secret = rotation.secret
+    secret, said = rotation.secret, words_of(rotation.secret)
     approved = proposed_here(given.entries, Stage.PROPOSE, 1)
     expected = made_for_a_rotation(secret)
     if (
@@ -50,8 +51,7 @@ def verify_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     if reply.answer.outcome is StepOutcome.DONE:
         return Returned(
             Outcome.DONE,
-            f"SDS can change {secret}, the store holds both values, and the instance takes the new"
-            " one beside the old",
+            said.can_switch.format(secret=secret),
         )
     assert reply.answer.why is not None
-    return Returned(Outcome.FAILED, f"the switch can't go ahead: {reply.answer.why.value}")
+    return Returned(Outcome.FAILED, f"the switch can't go ahead: {said.why(reply.answer.why)}")

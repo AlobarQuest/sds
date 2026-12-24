@@ -22,7 +22,7 @@ from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_version import READ_EVERY_S, CoolifysVersion
-from sds.landlord.docker import Docker
+from sds.landlord.docker_input import DockerWithInput
 from sds.landlord.docker_ping import ping
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Reaped, free_disk
@@ -34,7 +34,7 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
 from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
 from sds.landlord.r2 import R2
-from sds.landlord.readiness import readiness_of
+from sds.landlord.readiness import health_of
 from sds.landlord.reaper import reap_every
 from sds.landlord.release_note import RELEASE_NOTE
 from sds.landlord.running_parts import running_parts
@@ -59,7 +59,7 @@ def main(environment: Mapping[str, str]) -> int:
     except SettingError as error:
         log("start refused", settings=list(error.settings))
         return 2
-    landlord = landlord_from(settings, https_sender(), Docker(str(settings.docker_socket)))
+    landlord = landlord_from(settings, https_sender(), DockerWithInput(str(settings.docker_socket)))
     stop = threading.Event()
     for schedule in schedules(settings, landlord, stop):
         threading.Thread(target=schedule, daemon=True).start()
@@ -87,7 +87,7 @@ def schedules(
     asks, beats = settings.check_seconds, settings.heartbeat_seconds
 
     def beat() -> None:
-        landlord.heartbeat.beat(readiness_of(landlord).whole)
+        landlord.heartbeat.beat(health_of(landlord))
 
     copies = landlord.state_copies
     failed = "a copy of the landlord's state failed"
@@ -171,6 +171,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         state_copies=None
         if backups is None
         else StateCopies(_state_files(settings, backups), backups, launches),
+        credential_age=timedelta(days=settings.credential_age_days),
     )
 
 

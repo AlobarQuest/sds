@@ -53,3 +53,20 @@ def test_works_that_cant_be_read_are_an_alert_that_names_no_secret(wired, clock,
 
     assert alert["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
     assert "the client's secrets: the record can't be read of w" in alert["message"]
+
+
+def test_a_secret_past_its_age_is_one_alert_that_says_what_became_of_its_rotation(
+    wired, clock, hub
+):
+    rotating, held = sent_for(
+        wired,
+        clock,
+        hub,
+        RotationReport(SECRET, started("work-1"), past=True),
+        RotationReport("another_secret", couldnt_check("the stop is set"), past=True),
+    )
+
+    assert rotating["title"] == held["title"] == RunnerAlert.SECRET_PAST_ITS_AGE.title
+    assert rotating["key"] != held["key"]
+    assert SECRET in rotating["message"] and "Its rotation is open" in rotating["message"]
+    assert "isn't rotating it: the stop is set" in held["message"]

@@ -14,7 +14,8 @@ from urllib.parse import quote, urlencode
 
 from sds.checks.json_object import list_from, object_from
 from sds.instance.places import PLACED
-from sds.landlord.docker import MIB, NANO_PER_MILLICORE, Docker
+from sds.landlord.docker import MIB, NANO_PER_MILLICORE
+from sds.landlord.docker_input import DockerWithInput
 from sds.landlord.vendors import PathKind, VendorFailed
 
 # How long a command may take: a pull of an image is the longest.
@@ -68,7 +69,7 @@ class Details:
     stopped: bool = False
 
 
-class Server(Docker):
+class Server(DockerWithInput):
     def run(self, command: Sequence[str], given: str | None = None) -> Ran:
         """Runs `command` on the server, with `given` on its standard input."""
         try:

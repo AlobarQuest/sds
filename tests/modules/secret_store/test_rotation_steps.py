@@ -13,7 +13,7 @@ from tests.modules.secret_store.conftest import ACTOR, NOW, secret_store_call
 
 @pytest.fixture
 def rotating(caller, world):
-    return SecretStoreStation(ACTOR, caller, clock=lambda: NOW, rotation=world.rotation)
+    return SecretStoreStation(ACTOR, caller, clock=lambda: NOW, rotation=world.rotations)
 
 
 def test_make_acts_on_the_secret_and_replies_with_the_temporary(rotating, world):

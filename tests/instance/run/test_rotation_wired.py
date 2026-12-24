@@ -39,14 +39,16 @@ PASSES = 12
 
 
 class DueAges:
-    """Change Manager's credential changed 91 days before `at`: past house rule 2's age."""
+    """`secret` changed 91 days before `at`, past house rule 2's age, and each other one never is
+    past it."""
 
-    def __init__(self, client, at):
+    def __init__(self, client, at, secret=CHANGE_MANAGER_CREDENTIAL):
         self.client = client
-        self.at = at - timedelta(days=91)
+        self.at, self.secret = at - timedelta(days=91), secret
 
     def changed_at(self, name):
-        return ChangedAnswer(name, Changed.AT, at=self.at)
+        at = self.at if name == self.secret else self.at + timedelta(days=3650)
+        return ChangedAnswer(name, Changed.AT, at=at)
 
 
 @dataclass

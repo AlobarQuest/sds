@@ -82,6 +82,7 @@ class FakeDocker:
         self.pulled: list[str] = []
         self.created: list[tuple[str, NewContainer]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
+        self.given: list[bytes] = []
         self.put: list[bytes] = []
         self.kept_owners: list[bool] = []
         self.archived = 0
@@ -299,3 +300,11 @@ class FakeDocker:
         into.write(output)
         written = errors[0] if errors else b""
         return Executed(code, written[-ERRORS_CAP:], len(written) > ERRORS_CAP)
+
+    def execute_from(self, name, command, given, timeout):
+        """Runs the command as `execute_into` does, and keeps what it's given on its input."""
+        self._fail("execute_from")
+        self.executed.append((name, tuple(command)))
+        self.given.append(b"".join(given.pieces()))
+        code, output, *_ = self.programs[command[0]](None, list(command[1:]))
+        return Executed(code, output[-ERRORS_CAP:], len(output) > ERRORS_CAP)

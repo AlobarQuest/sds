@@ -29,21 +29,26 @@ always safe: a stored backup gives its first reply, and one that wasn't stored i
 name = "<client>-record"
 uuid = "<the uuid of the record's database in Coolify>"
 database = "sds_record"
+role = "sds_running"
 ```
 
 - `name` is the landlord's name for the record, a lowercase DNS label like its other names. It's what the
   ask gives, and what the backups' keys start with.
 - `database` is the database's name inside PostgreSQL. The landlord reads it from the list, never from an
   ask.
+- `role` is the database role the instance runs as there. The instance may ask for its password to be changed
+  ([how an exposed secret is replaced](exposed-secret.md)), and the landlord takes the role from the list,
+  never from the ask. A list without it still loads, and that ask couldn't be checked until it's there.
 - Neither the name nor the uuid may be anything else's: another resource on the list, another client's
   record, or something the landlord created. The list's `standing` table may use the same name, since it
   gives only the container's limits. A client with no such table has no record to back up, and an
   ask for one is refused like any name not on its list.
-- Being a record opens the backup ask alone. Every other ask that takes a name refuses it.
+- Being a record opens the backup ask and the change of its role's password alone. Every other ask that takes
+  a name refuses it.
 
 **How a record gets on the list.** [The server kit](server-run.md) puts it there, in its step
 `landlord's list`, as soon as it has made the record's database or found it: `<client>-record`, the uuid
-Coolify gives that database, and `record_database` from the settings file. The kit writes the list in that
+Coolify gives that database, and `record_database` and `record_role` from the settings file. The kit writes the list in that
 step alone, so it never writes one without the record. A list from an earlier kit gets it at the next
 run, and a record changed by hand is put back to these values. For a client the kit doesn't serve, a
 person adds the table with
@@ -122,7 +127,7 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
   tried again, and one missed while the landlord was down is made when it starts. It waits its turn with
   the clients' backups, one at a time.
 - **What goes in** (`src/sds/landlord/state_files.py`): the client list and its last good copy, the
-  credentials' hashes, the buckets file, the journals of launches, created resources, restarts,
+  credentials' hashes and when each credential was made, the buckets file, the journals of launches, created resources, restarts,
   backups, and migrations, and [the running release's note](releases.md#the-time-limit). Nothing else does. The log line `left out of the state's copy` names each
   other file or folder it found. No secret goes in: not a dump, not a placed file, and not a file that a
   `credential` line names, wherever it is.

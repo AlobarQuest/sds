@@ -12,10 +12,12 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.inventory import RECORD_PASSWORD
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.identity_and_secrets.rotation import CHANGE_MANAGER_CREDENTIAL, Rotation
 from sds.identity_and_secrets.rotation_call import StepAnswer
+from sds.identity_and_secrets.rotations import Rotations
 from sds.identity_and_secrets.store import (
     Create,
     CreateAnswer,
@@ -163,6 +165,11 @@ class World:
     change_manager: ChangeManager
     instance: Instance
     rotation: Rotation
+
+    @property
+    def rotations(self) -> Rotations:
+        """What the station asks. No test of this world asks for the record's password's."""
+        return Rotations({SECRET: self.rotation, RECORD_PASSWORD: self.rotation})
 
 
 @pytest.fixture

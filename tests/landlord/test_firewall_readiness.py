@@ -38,6 +38,8 @@ OTHERS = {
     **dict.fromkeys(("list", "coolify", "docker_replies", "coolify_replies"), "passed"),
     **dict.fromkeys(("reaper", "disk"), "passed"),
     "heartbeat": "not set up",
+    # No time is known for the made-up credentials, which changes no status.
+    "credential_ages": "couldn't check",
     "state_backup": "no backup",
 }
 

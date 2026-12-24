@@ -79,39 +79,33 @@ def test_rule_35_a_lane_that_only_alerts_runs_under_a_stop_and_nothing_else_does
     assert (record.kept, registry.sent, landlord.sent) == ([], [], [])
 
 
-def test_rule_35_a_lane_that_only_alerts_adds_nothing_to_the_record_under_a_stop(
+def test_rule_35_under_a_stop_the_lanes_that_only_alert_add_only_who_was_told(
     settings, outside, clock, stop, record, member_record, passes
 ):
-    """Everything the lanes that only alert could tell of is due: an exposure and old secrets."""
+    """Everything those lanes could tell of is due: an exposure and old secrets."""
     exposed(record, clock)
     kept, of_members = list(record.kept), list(member_record.kept)
     stop.switch = Switch.STOPPED
-    wired = wire(
-        settings, replace(outside, client_ages=OldAges(clock)), clock=clock, credential=CREDENTIAL
-    )
+    old = replace(outside, client_ages=OldAges(clock), ages=OldAges(clock))
+    wired = wire(settings, old, clock=clock, credential=CREDENTIAL)
 
     passes(wired).run()
 
     assert any(lane.only_alerts for lane in wired.reporters)
-    assert (record.kept, member_record.kept) == (kept, of_members)
+    assert [each for each in record.kept if each not in tellings(record)] == kept
+    assert member_record.kept == of_members
 
 
 @pytest.mark.parametrize("text", ["stop\n", None], ids=["set", "can't be read"])
-def test_rule_35_an_exposure_waits_out_a_stop_and_is_told_once_its_lifted(
+def test_rule_35_an_exposure_is_told_while_the_stop_is_set_since_telling_acts_on_nothing(
     on_a_file, tmp_path, clock, record, passes, hub, text
 ):
     path = tmp_path / "stop"
     if text is not None:
         path.write_text(text)
     exposed(record, clock)
-    kept = list(record.kept)
-    loop = passes(on_a_file(path))
 
-    loop.run(2)
-    assert record.kept == kept
-    assert titled(hub, RunnerAlert.EXPOSED_CREDENTIAL.title) == []
+    passes(on_a_file(path)).run(2)
 
-    path.write_text("clear\n")
-    loop.run()
     assert [each.number for each in tellings(record)] == [1]
     assert len(titled(hub, RunnerAlert.EXPOSED_CREDENTIAL.title)) == 1

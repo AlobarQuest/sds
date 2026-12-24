@@ -40,6 +40,7 @@ temporary secret's ID there, never in settings. Once a create, a write, or a del
 failure is couldn't check, never refused, because it may have landed.
 """
 
+import re
 from collections.abc import Callable, Mapping, Set
 from types import MappingProxyType
 from typing import Final
@@ -217,13 +218,40 @@ class BitwardenTemporarySecrets:
             return DeleteAnswer(name, Delete.COULDNT_CHECK, reason=account.reason(unusable))
         return DeleteAnswer(name, Delete.DELETED)
 
+    def set_aside(self, name: str) -> tuple[SecretValue, ...] | None:
+        """Each value held in a temporary secret for `name`, whatever its work, or None when
+        Bitwarden couldn't check: a part that can't reach the record, which keeps the work's name
+        and the temporary's ID, finds one by its key alone (`temporary_key`)."""
+        if name not in self._writable:
+            raise ValueError(NOT_WRITABLE)
+        account = self._account
+        keyed = re.compile(rf"sds-temporary-{name}-[0-9a-f]{{64}}")
+        try:
+            return tuple(
+                SecretValue(
+                    value_in(
+                        account.get(secret_id),
+                        secret_id,
+                        account.organization_id,
+                        account.project_id,
+                    )
+                )
+                for secret_id in self._listed(lambda key: keyed.fullmatch(key) is not None)
+            )
+        except (Unusable, NotThere):
+            # Not swallowed: None is couldn't check, which its caller never takes for none.
+            return None
+
     def _found(self, key: str) -> list[str]:
         """The IDs of the secrets with `key` whose projects are exactly SDS's own project."""
+        return self._listed(lambda each: each == key)
+
+    def _listed(self, wanted: Callable[[str], bool]) -> list[str]:
         account = self._account
         return [
             each.secret_id
             for each in identifiers_in(account.identifiers(), account.organization_id)
-            if each.key == key and each.project_ids == (UUID(account.project_id),)
+            if wanted(each.key) and each.project_ids == (UUID(account.project_id),)
         ]
 
     def _refused_before_asking(self, name: str, secret_id: str) -> str:

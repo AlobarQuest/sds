@@ -285,7 +285,20 @@ class DumpingDocker(Protocol):
         ...
 
 
-class Docker(DumpingDocker, Protocol):
+class RestoringDocker(DumpingDocker, Protocol):
+    """What a restore, and a change of a role's password, need of Docker (`docker_input`)."""
+
+    def execute_from(
+        self, name: str, command: Sequence[str], given: FileBody, timeout: float
+    ) -> Executed:
+        """Runs `command`, an argument list with no shell, in the container, with `given` as its
+        whole standard input, sent a piece at a time; its exit code, and the end of its two
+        streams, at most the adapter's own cap. A run past `timeout` seconds raises
+        `VendorFailed`."""
+        ...
+
+
+class Docker(RestoringDocker, Protocol):
     """Docker's Engine API, as the launch asks need it. Each method raises `VendorFailed` when
     Docker fails or answers outside what it states; a name that isn't there is stated per method."""
 
@@ -395,19 +408,6 @@ class Docker(DumpingDocker, Protocol):
         self, name: str, command: Sequence[str], folder: str, timeout: float, cap: int
     ) -> Executed:
         """Runs `command`, an argument list with no shell, in `folder` in the container."""
-        ...
-
-
-class RestoringDocker(DumpingDocker, Protocol):
-    """What a restore needs of Docker (`docker_input`)."""
-
-    def execute_from(
-        self, name: str, command: Sequence[str], given: FileBody, timeout: float
-    ) -> Executed:
-        """Runs `command`, an argument list with no shell, in the container, with `given` as its
-        whole standard input, sent a piece at a time; its exit code, and the end of its two
-        streams, at most the adapter's own cap. A run past `timeout` seconds raises
-        `VendorFailed`."""
         ...
 
 

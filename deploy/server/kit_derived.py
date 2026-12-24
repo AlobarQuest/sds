@@ -186,8 +186,13 @@ def change_managers_settings(settings: KitSettings) -> str:
 def records_entry(settings: KitSettings, uuid: str) -> dict[str, str]:
     """The client's record as the landlord's list names it, `uuid` its database's in Coolify."""
     # One that's missing is refused as the instance's setting, and as this list's.
-    database = settings.instance.get("record_database", "")
-    return {"name": Names(settings.name).record, "uuid": uuid, "database": database}
+    given = settings.instance
+    return {
+        "name": Names(settings.name).record,
+        "uuid": uuid,
+        "database": given.get("record_database", ""),
+        "role": given.get("record_role", ""),
+    }
 
 
 def landlords_list(

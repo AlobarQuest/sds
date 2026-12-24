@@ -53,8 +53,8 @@ again with the same ask id runs nothing more (rule 21). With no migrate caller j
 is refused with `ValueError`.
 
 Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
-the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds
-the client's store at Bitwarden and the landlord's place ask. A step that acts names the secret it
+the wiring joins the rotations of the secrets SDS makes for itself (`rotations.Rotations`), which
+hold the client's store at Bitwarden and the landlord's asks. A step that acts names the secret it
 rotates as what it may act on; the delete names the temporary secret as what it may act on and
 delete (rule 25); the confirm names neither. A reply names them only when the step was done. With
 no rotation joined, a rotation's ask is refused with `ValueError`, as any ask it takes no shape of.
@@ -100,10 +100,10 @@ from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
-from sds.identity_and_secrets.rotation import Rotation
 from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, kept_asked, new_asked
 from sds.identity_and_secrets.rotation_call import asked as rotation_asked
 from sds.identity_and_secrets.rotation_call import reply as rotation_reply
+from sds.identity_and_secrets.rotations import Rotations
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.github.branch_writer import Change
 from sds.orchestrator.actors import Actor, ActorKind
@@ -190,7 +190,7 @@ class SecretStoreStation:
         landlord: LandlordAsks,
         *,
         clock: Callable[[], datetime],
-        rotation: Rotation | None = None,
+        rotation: Rotations | None = None,
         restarts: RestartsApps | None = None,
         backups: BacksUpDatabases | None = None,
         migrations: RunsMigrations | None = None,
@@ -358,7 +358,7 @@ class SecretStoreStation:
         }.get(step, ((secret,), ()))
         if (call.may_act_on, call.may_delete) != acts_on:
             raise ValueError(NOT_THE_ROTATIONS)
-        rotation = self._rotation
+        rotation = self._rotation.of(secret)
         if step is Step.MAKE:
             answer = rotation.make(work, secret)
         elif step is Step.CONFIRM:

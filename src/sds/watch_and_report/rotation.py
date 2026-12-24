@@ -1,18 +1,19 @@
-"""Watch and report, for a rotation of one of SDS's own secrets: Change Manager stayed healthy,
-then the temporary secret is deleted (the Warden, 2026-12-03, "A rotation changes the credential in
-place").
+"""Watch and report, for a rotation of one of SDS's own secrets: what uses the secret stayed
+healthy, then the temporary secret is deleted (the Warden, 2026-12-03, "A rotation changes the
+credential in place").
 
 When Release's line in this round is done and the work hasn't ended, the stage first asks the secret
-store module to read Change Manager's health again; the conveyor holds that call until the set time
-from the work's arrival here has passed. Healthy, it asks the module to delete the temporary secret,
-naming it as what the call may delete before it does (rule 25), and then the old value's copy that
-Release kept, named the same way. Not healthy gives the work out as
-stuck on that reply, with the temporary secret kept. Work that ended, or whose switch didn't happen
-in this round, has no health read: its temporary secret, when Make made one, is deleted, unless the
-last switch didn't say whether the old value is back (`NOT_PUT_BACK`, or no answer): then Change
-Manager may hold the new value, the temporary secret is its only other copy, and the line says it's
-kept, for the Warden. A refused delete gives the work out as stuck. With no temporary secret,
-nothing was needed. Couldn't check is asked again, and never passed.
+store module whether what uses the secret is still healthy: Change Manager's health, or whether the
+record still opens. The conveyor holds that call until the set time from the work's arrival here has
+passed. Healthy, it asks the module to delete the temporary secret, naming it as what the call may
+delete before it does (rule 25), and then the old value's copy that Release kept, named the same
+way. Not healthy gives the work out as stuck on that reply, with the temporary secret kept. Work
+that ended, or whose switch didn't happen in this round, has no health read: its temporary secret,
+when Make made one, is deleted, unless the last switch didn't say whether the old value is back
+(`NOT_PUT_BACK`, or no answer): then the new value may be the live one, the temporary secret is its
+only other copy, and the line says it's kept, for the Warden. A refused delete gives the work out as
+stuck. With no temporary secret, nothing was needed. Couldn't check is asked again, and never
+passed.
 """
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
@@ -23,13 +24,14 @@ from sds.identity_and_secrets.rotation_record import (
     temporary_made,
 )
 from sds.identity_and_secrets.rotation_steps import asked
+from sds.identity_and_secrets.rotation_words import words_of
 from sds.orchestrator.entries import Outcome, SecretToRotate, StageLine
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 
 
 def watch_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
-    secret = rotation.secret
+    secret, words = rotation.secret, words_of(rotation.secret)
     temporary = temporary_made(given.work, given.entries)
     if temporary is None:
         return Returned(Outcome.NOTHING_NEEDED, "Make made no temporary secret, so none is deleted")
@@ -39,7 +41,7 @@ def watch_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
         return Returned(
             Outcome.DONE,
             f"temporary secret {temporary} is kept, not deleted: the last switch didn't say whether"
-            " the old value is back, so it may be the only other copy of what Change Manager holds",
+            f" the old value is back, so it may be the only other copy of {words.may_be_live}",
         )
     if switched:
         confirmed = asked(given, Step.CONFIRM, secret, temporary)
@@ -48,11 +50,11 @@ def watch_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
         if confirmed.answer.outcome is not StepOutcome.DONE:
             return Returned(
                 Outcome.STUCK,
-                "Change Manager isn't healthy after the switch, so the work is stuck at Watch and"
-                f" report, and temporary secret {temporary} is kept",
+                f"{words.not_healthy}, so the work is stuck at Watch and report, and"
+                f" temporary secret {temporary} is kept",
                 stuck_on=confirmed.call_name,
             )
-        said.append("Change Manager stayed healthy after the switch")
+        said.append(words.stayed)
     deleted = asked(given, Step.DELETE, secret, temporary)
     if isinstance(deleted, Returned):
         return deleted

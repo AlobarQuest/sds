@@ -11,6 +11,7 @@ from typing import Final
 
 import structlog
 
+from sds.identity_and_secrets.inventory import WARDENS_SECRETS
 from sds.instance.alarm import SendsAlerts
 from sds.instance.alert_keys import exposure_key, path_key
 from sds.intake.answers import Taken
@@ -39,8 +40,11 @@ class RunnerAlert(Enum):
     BACKUP_MISSED = "A member's last good backup is older than a night"
     RECORD_BACKUP_MISSED = "The last good backup of an instance's own record is older than a night"
     EXPOSED_CREDENTIAL = "A credential SDS can't rotate is exposed"
+    EXPOSED_AND_ROTATING = "A secret SDS rotates is exposed"
     CREDENTIAL_NOT_KNOWN_TO_WORK = "Change Manager's credential isn't known to work"
     CLIENTS_SECRET_PAST_ITS_AGE = "A client's own secret is past its rotation age"
+    SECRET_PAST_ITS_AGE = "A secret SDS makes for itself is past its rotation age"
+    WARDENS_SECRET_PAST_ITS_AGE = "A secret only the Warden can rotate is past its rotation age"
 
     @property
     def title(self) -> str:
@@ -48,7 +52,7 @@ class RunnerAlert(Enum):
 
     @property
     def severity(self) -> str:
-        return WARNING if self in _ABOUT_A_REPORT.values() else CRITICAL
+        return WARNING if self in _WARNINGS else CRITICAL
 
 
 # A report that wasn't stored, by how Intake took it.
@@ -56,6 +60,9 @@ _ABOUT_A_REPORT: Final = {
     Taken.COULDNT_CHECK: RunnerAlert.REPORT_COULDNT_CHECK,
     Taken.REFUSED: RunnerAlert.REPORT_REFUSED,
 }
+
+# SDS rotates a secret past its age that it makes itself.
+_WARNINGS: Final = frozenset({*_ABOUT_A_REPORT.values(), RunnerAlert.SECRET_PAST_ITS_AGE})
 
 
 def report_alert(taken: Taken) -> RunnerAlert:
@@ -98,9 +105,12 @@ def path_check(instance: str) -> Alert:
 def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -> bool:
     """Raise a telling of an exposed credential to the Warden, keyed by its notice, naming the
     secret by the store's name, and say whether it was sent."""
-    who = "the client" if report.member is None else f"the client's member {report.member}"
+    whose = "of the client" if report.member is None else f"of the client's member {report.member}"
+    cant = "SDS can't rotate it"
+    if report.secret in WARDENS_SECRETS:
+        whose, cant = "of the client's instance of SDS", "only the Warden can rotate it"
     message = (
-        f"The credential {report.secret}, of {who}, is exposed, and SDS can't rotate it."
+        f"The credential {report.secret}, {whose}, is exposed, and {cant}."
         f" Raised {report.number} times until the client marks it rotated in Change Manager."
     )
     key = exposure_key(instance, report.work)

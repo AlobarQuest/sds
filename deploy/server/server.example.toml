@@ -131,6 +131,9 @@ SDS_LANDLORD_HEARTBEAT_SECONDS = "60"
 # an alert (`docs/operations/releases.md`).
 # SDS_LANDLORD_RELEASES_ADDRESS = "https://raw.githubusercontent.com/AlobarQuest/sds/main/deploy/releases.toml"
 # SDS_LANDLORD_RELEASE_LIMIT_SECONDS = "86400"
+# Optional too: the days, 90 at most, after which a client's landlord credential raises an alert
+# (`docs/operations/exposed-secret.md`).
+# SDS_LANDLORD_CREDENTIAL_AGE_DAYS = "90"
 
 # The instance's settings that the kit doesn't work out itself.
 [instance]

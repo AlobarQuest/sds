@@ -106,7 +106,7 @@ RECORD_BACKUP: Final = Lane(
 STARTS: Final = Lane("a launch's start", most=1, waits=False)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
 # One slot for each reporter the wiring runs off the loop, so one that hangs holds back no other.
-REPORTS: Final = Lane("a report", most=6, waits=True)
+REPORTS: Final = Lane("a report", most=7, waits=True)
 ALERTS: Final = Lane("an alert's send", most=2, waits=True, queues=True)
 CONNECTIONS: Final = Lane("a connection to the record", most=1, waits=True)
 
