@@ -1,5 +1,5 @@
-"""Rule 29: the last release reads none of these entries as this one does, so no act adds one yet,
-and no page offers one. Each is still refused in the words it was."""
+"""Rule 29: the last release reads none of these entries as this one does, so an act sent for work
+that stands so is refused, in the words it was, and no page offers one."""
 
 import pytest
 

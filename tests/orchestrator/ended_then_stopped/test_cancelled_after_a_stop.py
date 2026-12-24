@@ -10,7 +10,7 @@ from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.ended_after_make.conftest import deleted
-from tests.orchestrator.ended_then_stopped.conftest import cancel, place_of, stop
+from tests.orchestrator.ended_then_stopped.conftest import cancel, place_of, retry, stop
 from tests.orchestrator.lift.conftest import held_work
 from tests.orchestrator.stuck_at_watch.conftest import add_refusal, retried_entry, stuck_entry
 from tests.orchestrator.watch_and_report.conftest import Outcome, Watching
@@ -73,12 +73,22 @@ def vars_of(flow):
     return {"work": flow.work, "round": 1, "by": flow.instance, "at": flow.now}
 
 
-def test_held_work_stopped_and_cancelled_can_still_be_retried_when_its_rollback_is_stuck():
-    """The default branch still has to follow the app (`Place.rolling_back`), so the retry counts
-    after the cancel lifted the stop."""
-    flow = held_work().flow
+def stop_then_cancel(flow):
     stop(flow)
     cancel(flow)
+
+
+def cancel_then_stop_and_retry(flow):
+    cancel(flow)
+    stop(flow)
+    retry(flow)
+
+
+@pytest.mark.parametrize("lifted_by", [stop_then_cancel, cancel_then_stop_and_retry])
+def test_a_retry_of_held_work_whose_rollback_is_stuck_counts_once_its_stop_is_lifted(lifted_by):
+    """The default branch still has to follow the app (`Place.rolling_back`)."""
+    flow = held_work().flow
+    lifted_by(flow)
     assert place_of(flow).rolling_back
     add_refusal(flow)
     flow.record.add(stuck_entry(flow))
@@ -87,3 +97,13 @@ def test_held_work_stopped_and_cancelled_can_still_be_retried_when_its_rollback_
     flow.record.add(retried_entry(flow))
     place = place_of(flow)
     assert (place.stuck, place.limit_counts_from) == (None, flow.now)
+
+
+def test_a_retry_of_stuck_work_while_a_stop_stands_has_no_effect():
+    flow = held_work().flow
+    cancel(flow)
+    add_refusal(flow)
+    flow.record.add(stuck_entry(flow))
+    stop(flow)
+    flow.record.add(retried_entry(flow))
+    assert place_of(flow).stuck is not None

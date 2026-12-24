@@ -100,8 +100,8 @@ class Place:
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
     stands, that no `Retried` there names: at a stage in `entries.STUCK_AT`, Make (D-165), Release
     (D-127), or Watch and report (D-158). Once the Warden retries, the work isn't stuck, until a
-    later `Stuck` in the round. Any other `Retried` after a stop has no effect, unless the client's
-    cancel came between them, and none keeps the Warden's close from counting.
+    later `Stuck` in the round. Any other `Retried` while a stop stands has no effect, and none
+    keeps the Warden's close from counting.
 
     `held` is the entry that says the change is held, rolled back or with nothing rolled back, at
     the stage and round where the work stands: at Watch and report, in this round (rule 36, D-154).
@@ -113,10 +113,10 @@ class Place:
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146, D-165). A
     retry counts when a `Stuck`, a `Replied`, or, at Propose, a `DraftTried` here of its name comes
     before it in the record (a reply at Watch and report is the failed health read's, D-157 A), and
-    it comes before `closed`, and before any stop or after a cancel and before any stop since; a
-    retry that lifts a stop here counts too, when it
-    comes before `closed_again` (D-153). A retry that doesn't count restarts nothing, and SDS's own
-    tries never do. `where_it_stands` always sets it; None is for a place built some other way.
+    it comes before `closed` and while no stop stands; a retry that lifts a stop here counts too,
+    when it comes before `closed_again` (D-153). A retry that doesn't count restarts nothing, and
+    SDS's own tries never do. `where_it_stands` always sets it; None is for a place built some other
+    way.
 
     `launches_left` are the work's `LaunchLeft` entries, one for each round whose launch Make left
     for the landlord's time limit, in round order, wherever the work stands now (D-165): the one
@@ -237,7 +237,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
             isinstance(entry, Stopped) and (entry.stage, entry.round) == (stage, round)
             for entry in entries
         ),
-        stuck=_stuck(entries, ended, stage, round),
+        stuck=_stuck(entries, ended, lifts, stage, round),
         held=_here(entries, Held, stage, round),
         lifted=_here(entries, Lifted, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
@@ -464,26 +464,24 @@ def _what_it_names(retried: Retried) -> tuple[Stage, int, str]:
     return retried.stage, retried.round, retried.name
 
 
-def _first_stop(entries: Sequence[Entry]) -> int | None:
-    """Where the first stop is among the entries, whatever its stage and round. None when
-    there's no stop."""
-    return next(
-        (number for number, entry in enumerate(entries) if isinstance(entry, Stopped)), None
-    )
-
-
 def _while_not_stopped(
-    entries: Sequence[Entry], ended: Cancelled | Closed | None
-) -> Sequence[Entry]:
-    """The entries before any stop, and, when a cancel lifted one, those after the cancel and before
-    any stop since: held work the client cancelled still rolls back (`Place.rolling_back`), so the
-    Warden still retries it. After a
-    close, only a retry that lifts a stop counts."""
-    first = _first_stop(entries)
-    if first is None or not isinstance(ended, Cancelled) or _position(entries, ended) < first:
-        return entries[:first]
-    after = entries[_position(entries, ended) :]
-    return (*entries[:first], *after[: _first_stop(after)])
+    entries: Sequence[Entry], ended: Cancelled | Closed | None, lifts: Sequence[Retried]
+) -> tuple[Entry, ...]:
+    """The entries added while no stop stood: each stop stands until the cancel or the close that
+    counts, or the retry that lifts it."""
+    lifting = {id(retry) for retry in lifts}
+    standing: set[tuple[Stage, int, str]] = set()
+    counted: list[Entry] = []
+    for entry in entries:
+        if isinstance(entry, Stopped):
+            standing.add((entry.stage, entry.round, entry.name))
+        elif entry is ended:
+            standing.clear()
+        elif isinstance(entry, Retried) and id(entry) in lifting:
+            standing.discard(_what_it_names(entry))
+        if not standing:
+            counted.append(entry)
+    return tuple(counted)
 
 
 def _cancel_counts(before: Sequence[Entry]) -> bool:
@@ -520,11 +518,15 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
 
 
 def _stuck(
-    entries: Sequence[Entry], ended: Cancelled | Closed | None, stage: Stage, round: int
+    entries: Sequence[Entry],
+    ended: Cancelled | Closed | None,
+    lifts: Sequence[Retried],
+    stage: Stage,
+    round: int,
 ) -> Stuck | None:
     """The last `Stuck` here, at any stage in `STUCK_AT`, whose call name no `Retried` here that
-    came while the work wasn't stopped names."""
-    counted = _while_not_stopped(entries, ended)
+    came while no stop stood names."""
+    counted = _while_not_stopped(entries, ended, lifts)
     retried = {entry.call_name for entry in retried_here(counted, stage, round)}
     return next(
         (
@@ -545,11 +547,10 @@ def _limit_counts_from(
     lifts: Sequence[Retried],
 ) -> datetime:
     """The later of the arrival and the last retry here that counts. Positions in the record, not
-    times, say what comes before what: a retry counts while the work isn't stopped and before the
-    close, or when it lifts a stop, which comes after the end (D-153)."""
-    counted = _while_not_stopped(entries, ended)
-    if isinstance(ended, Closed):
-        counted = counted[: _position(entries, ended)]
+    times, say what comes before what: a retry counts while no stop stands and before the close, or
+    when it lifts a stop, which comes after the end (D-153)."""
+    before = _before(entries, ended if isinstance(ended, Closed) else None)
+    counted = _while_not_stopped(before, ended, lifts)
     # At Watch and report a retry of a stuck entry (D-158) and one that lifts a stop (D-153) can
     # both be here, so the last of them is found by its position in the record.
     retries = [
