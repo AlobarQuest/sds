@@ -26,7 +26,7 @@ Nothing refused before is reachable at any step. If the script stops partway, th
 
 ## Checks
 
-- `make check`: RESULT
+- `make check`: `all checks: passed`, exit 0; 23,893 tests collected, 23,893 passed, 0 recorded failures. A first run failed on its own test database, which allowed too few connections for tests in three parts, and on one test's time limit; a second was stopped for the same reason. The passing run had more connections, and the same code. Only this line changed after it, and the words check was run again.
 - New tests, seen to fail on the earlier order first: the link-local rule is the last put in; each rule refused in turn stops the script there, leaves no link-local rule, and a later run finishes; an upgrade replayed change by change; an upgrade stopped at each new rule. The test that a second run changes nothing stands. No test is removed or weakened.
 - `/code-review` (low): no findings. The risk check: `normal`.
 - Not run: a real server, Docker, or systemd. The new order was tested with a fake `iptables`; the first report's run with a real one was on the earlier order, with the same rules.
@@ -65,3 +65,5 @@ Nothing refused before is reachable at any step. If the script stops partway, th
 - Infra Brain 3: no image is named.
 - `STANDARDS.md`: existing patterns are followed; comments say why; the DNS check is a file of its own; tests check behavior and were seen to fail; no check is loosened.
 - The repository's CLAUDE.md: code and tests sit in their areas; checks return the three answers and are compared with `is`; no suppression comment, word exception, recorded failure, or configuration change; the documents say what the code does.
+
+Outcome: done
