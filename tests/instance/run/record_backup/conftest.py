@@ -67,10 +67,21 @@ def own_lane(alone):
 
 @pytest.fixture
 def a_pass(alone, clock):
-    return Runner(alone, clock).one_pass
+    """One pass of one runner, and what its loop does with the alerts after it."""
+    runner = Runner(alone, clock)
+
+    def run():
+        runner.one_pass()
+        alone.sender.end_of_pass()
+
+    return run
 
 
 @pytest.fixture
 def titles(hub):
-    """How many times an alert was sent."""
-    return lambda alert: [sent["title"] for sent in hub.sent].count(alert.title)
+    """How many times an alert was sent, firing unless `status` says resolved."""
+
+    def times(alert, status="firing"):
+        return [(sent["title"], sent["status"]) for sent in hub.sent].count((alert.title, status))
+
+    return times

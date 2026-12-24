@@ -479,7 +479,7 @@ def wire(
             ),
             off_the_loop(
                 "the exposed secrets' rotations' lane",
-                ExposedRotationsLane(outside.record, outside.stop),
+                SaysWhereItLooked(ExposedRotationsLane(outside.record, outside.stop)),
                 only_alerts=True,
             ),
             off_the_loop(

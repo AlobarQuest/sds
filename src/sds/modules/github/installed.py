@@ -35,7 +35,8 @@ class Installed:
     """`direct` holds the version of each direct dependency installed under its own name, and
     `locked` every dependency, those included. The others are install names: `aliased` the direct
     dependencies that install another by an alias, `linked` each linked dependency, and `unread`
-    each with no version text. `unnamed` counts the entries whose name isn't npm's."""
+    each with no version text, an alias also by the name of what it installs. `unnamed` counts the
+    entries whose name isn't npm's."""
 
     direct: Mapping[str, str]
     locked: frozenset[LockedDependency]
@@ -73,7 +74,7 @@ def installed_in(entries: Mapping[str, object], names: Iterable[str]) -> Install
         if given.get("link") is True:
             linked.add(installed_as)
         elif not isinstance(version, str) or not version.strip():
-            unread.add(installed_as)
+            unread |= {installed_as, name}
         else:
             locked.add(LockedDependency(name, version))
             if path in direct_paths and name == installed_as:

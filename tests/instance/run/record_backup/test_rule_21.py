@@ -74,6 +74,7 @@ def test_rule_21_a_missed_night_is_raised_once_and_closed_by_a_backup(
     assert alert["severity"] == "critical"
 
     a_pass()
+    assert titles(MISSED, "resolved") == 1
     backups.unsure = ALWAYS
     clock.later(3 * 24 * AN_HOUR)
     a_pass()
