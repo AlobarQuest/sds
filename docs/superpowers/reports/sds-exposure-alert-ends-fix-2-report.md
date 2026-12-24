@@ -41,11 +41,12 @@ This covers the whole PR: how alerts end, and fix rounds 1 and 2. It replaces th
 ## Checks
 - New tests at the alert's end: `known_vulnerabilities/test_update_off.py` (another member's alerts resolve in the same pass) and `not_looked_at/`. The tests of each gap failed before its fix.
 - Changed to the new behavior: `test_with_update_off_no_dependency_is_read_or_reported` asserted that a member with Update off was looked at. No other test is changed or weakened by this round.
-- `make check`: PENDING
-- `/code-review` (low): PENDING. The risk check: PENDING.
+- `make check`, on this code merged with `main`: `all checks: failed: tests`. 25,048 tests collected, 25,047 passed; every other check passed. The one that failed, `test_the_clean_tree_is_passed`, runs the whole check again inside itself, and reached its 600-second limit on this shared machine. Run alone on the same tree, it passed in 330 seconds. The run before, on the tree before the merge, had the same one failure. So no single local run passed whole; CI's is the whole answer. Only this report changed after.
+- `/code-review` (low): no findings. The risk check: `normal`.
 - Not run: a real alert-hub.
 
 ## Concerns
+- `test_the_clean_tree_is_passed` has little room under its limit when other work shares the machine.
 - With Update off, a couldn't check of the member's npm reads also stays open, one on whether Update is on included, until a look with Update on, or a person closes it.
 - A member that retires its databases or its app after a missed night, or while its app is down, keeps that alert until a person closes it.
 - After a restart the book knows nothing, so a condition that ended before the first look stays open for a person, but for an app's and an exposure's.
