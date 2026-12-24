@@ -12,7 +12,8 @@ Outcome: done
 
 ## Checks
 
-- `make check`: RESULT
+- `make check`: `all checks: passed`, 24,718 tests collected, 24,718 passed. It ran as CI runs it, in 4 parts and the other checks, then combined. `many_works/` keeps its limits.
+- Before that, one whole run ran out of this machine's memory, and Pyright in it found two calls in tests, since corrected. Then part 3 didn't pass twice while other work shared the machine: once the proof that runs the suite in a copy hit its 600 s limit, and once the part hit its own 900 s. On a quiet machine the same code passed in 349 s. The other three parts and the other checks passed the first time, and their results are the ones combined.
 - Failing first: 6 of the new deletion tests, 9 of the kit's, and the tests of two review fixes failed before their code. The kit's script also runs against a real PostgreSQL. PostgreSQL is 18 here; CI uses 16.
 - The last-release check passes with the entry written. Its existing test still fails a kind that the last release can't read, made in `record/work_deletion.py`.
 - `/code-review` found 3 things, all fixed: a database that ends the transaction as the entry is added is couldn't check, the kit's reason says why a check couldn't answer, and a docstring. The risk check says `normal`, so no vendor review ran.
@@ -47,3 +48,5 @@ Outcome: done
 - Code Brain 3: JSON lines on stdout. 4: each `except` says why and gives the error on. 5: errors are named by type, never by text.
 - Infra Brain 2, 591, 593: no secret or token in the change. 6: nothing migrates at image build.
 - `STANDARDS.md`: followed, with no new suppression comment.
+
+Outcome: done
