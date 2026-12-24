@@ -6,7 +6,6 @@ from dataclasses import replace
 
 from sds.members_and_directives.onboard import NOT_TAKEN_OVER, Step
 from sds.orchestrator.entries import Answer
-from sds.record.last_release import READ_AHEAD, entry_ahead
 from sds.record.member_parts import Onboarded
 from sds.record.onboarding_in_force import in_force
 from tests.members_and_directives.onboarding.conftest import (
@@ -16,8 +15,9 @@ from tests.members_and_directives.onboarding.conftest import (
     WITH_ANOTHER_DATABASE,
     answer,
 )
+from tests.record.onboarding.take_over.conftest import WHOLE, proposed_of
 
-TAKE_OVER = entry_ahead(*READ_AHEAD[0]).take_over
+TAKE_OVER = proposed_of(WHOLE).take_over
 
 
 def proposes_a_takeover(run, record, text=NO_CREATES):

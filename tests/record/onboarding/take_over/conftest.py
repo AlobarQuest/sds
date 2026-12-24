@@ -7,7 +7,7 @@ import pytest
 
 from sds.orchestrator.entries import Answer
 from sds.record.last_release import entry_ahead
-from sds.record.onboarding_entries import OnboardingAnswered
+from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.samples import CLIENT, NOON, take_overs_proposed
 
 WHOLE, UNCHECKED = take_overs_proposed()
@@ -19,8 +19,10 @@ def body():
     return json.loads(json.dumps(WHOLE))
 
 
-def proposed_of(body):
-    return entry_ahead("OnboardingProposed", body)
+def proposed_of(body) -> OnboardingProposed:
+    entry = entry_ahead(OnboardingProposed.__name__, body)
+    assert type(entry) is OnboardingProposed
+    return entry
 
 
 def approval(proposed):

@@ -165,7 +165,7 @@ class TakeOver:
     def __post_init__(self) -> None:
         _check(type(self.app) is TakenApp, "the app")
         _check(type(self.source) in (TakenSource, Unchecked), "the app's source")
-        if type(self.domains) is not Unchecked:
+        if not isinstance(self.domains, Unchecked):
             _check_items(self.domains, str, "the app's domains")
             for each in self.domains:
                 _check_text(each, LONGEST_DOMAIN, "a domain")
@@ -214,15 +214,20 @@ def _content(value: object) -> object:
             raise TypeError(f"a takeover holds no {type(value).__name__}")
 
 
+def _wrong(what: str) -> ValueError:
+    """The refusal, which names what's wrong and never its value."""
+    return ValueError(f"a takeover doesn't give {what} as it should")
+
+
 def _check(is_right: bool, what: str) -> None:
-    """Raises `ValueError`, which names what's wrong and never its value."""
     if not is_right:
-        raise ValueError(f"a takeover doesn't give {what} as it should")
+        raise _wrong(what)
 
 
 def _check_text(value: object, longest: int, what: str) -> None:
-    is_plain = type(value) is str and PLAIN.fullmatch(value) is not None
-    _check(is_plain and value.strip() != "" and len(value) <= longest, what)
+    if type(value) is not str or PLAIN.fullmatch(value) is None:
+        raise _wrong(what)
+    _check(value.strip() != "" and len(value) <= longest, what)
 
 
 def _check_text_or_unchecked(value: object, what: str) -> None:
@@ -231,8 +236,9 @@ def _check_text_or_unchecked(value: object, what: str) -> None:
 
 
 def _check_items(value: object, kind: type, what: str) -> None:
-    is_whole = type(value) is tuple and all(type(each) is kind for each in value)
-    _check(is_whole and len(value) <= MOST_ITEMS, what)
+    if type(value) is not tuple or not all(type(each) is kind for each in value):
+        raise _wrong(what)
+    _check(len(value) <= MOST_ITEMS, what)
 
 
 def _check_setting_names(value: object) -> None:

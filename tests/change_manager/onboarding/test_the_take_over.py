@@ -13,16 +13,12 @@ from sds.change_manager.caller import Onboarding
 from sds.change_manager.onboarding_pages import onboarding_shown
 from sds.members_and_directives.onboarding_proposal import encoding_of
 from sds.orchestrator.entries import Answer
-from sds.record.last_release import READ_AHEAD, entry_ahead
-from sds.record.onboarding_entries import OnboardingProposed
+from sds.record.samples import take_overs_proposed
 from tests.change_manager.onboarding.conftest import MEMBER, PAGE, answers, posted
 from tests.change_manager.test_pages import Page
+from tests.record.onboarding.take_over.conftest import proposed_of
 
-WHOLE, UNCHECKED = (
-    replace(entry_ahead(kind, body), member=MEMBER)
-    for kind, body in READ_AHEAD
-    if kind == OnboardingProposed.__name__
-)
+WHOLE, UNCHECKED = (replace(proposed_of(body), member=MEMBER) for body in take_overs_proposed())
 MARKUP = '<script>alert("x")</script>'
 
 
@@ -80,7 +76,7 @@ def test_each_part_that_couldnt_be_checked_is_on_the_page_with_why(shown):
 def test_a_host_that_couldnt_be_checked_is_never_shown_as_none(shown):
     content = json.loads(encoding_of(WHOLE.content()))
     content["take_over"]["other_database_hosts"] = []
-    text = shown(replace(entry_ahead(OnboardingProposed.__name__, content), member=MEMBER))
+    text = shown(replace(proposed_of(content), member=MEMBER))
     assert "which SDS wouldn't take Which database these settings point to, if any," in text
 
 
@@ -90,7 +86,7 @@ def test_a_backup_that_failed_its_test_restore_says_so(shown):
         "answer": "failed",
         "reason": "shop.orders has 1 rows, not 2",
     }
-    failed = replace(entry_ahead(OnboardingProposed.__name__, content), member=MEMBER)
+    failed = replace(proposed_of(content), member=MEMBER)
     text = shown(failed)
     assert "Its backup failed a test restore: shop.orders has 1 rows, not 2." in text
 
