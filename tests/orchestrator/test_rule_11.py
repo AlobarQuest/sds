@@ -11,6 +11,7 @@ from sds.orchestrator.entries import Called, Entry, Moved, Outcome, Replied, Sta
 from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure
 from sds.orchestrator.stages import Stage
 from sds.record.record_backups import RecordBackedUp
+from sds.record.works_deleted import WorkDeleted
 
 
 def test_rule_11_there_are_five_kinds_of_actor():
@@ -125,8 +126,8 @@ def test_rule_11_the_orchestrator_acts_as_an_instance(flow, instance):
 
 def test_rule_11_every_kind_of_entry_says_which_actors_it_accepts():
     kinds = Entry.__subclasses__()
-    assert {Exposed, MarkedRotated, RecordBackedUp, ToldOfExposure} <= set(kinds)
-    assert len(kinds) == 33
+    assert {Exposed, MarkedRotated, RecordBackedUp, ToldOfExposure, WorkDeleted} <= set(kinds)
+    assert len(kinds) == 34
     assert all(kind.by_whom and kind.by_whom <= set(ActorKind) for kind in kinds)
 
 

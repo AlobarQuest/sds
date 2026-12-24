@@ -13,6 +13,7 @@ from sds.record.postgres_record import PostgresWorkList
 from sds.record.record_backups import record_backups_work
 from sds.record.samples import every_kind
 from sds.record.work_list import MOST_NAMED, UnreadWork, read_work, unread_reason
+from sds.record.works_deleted import works_deleted_work
 
 MEMBER = MemberName("client-1", "member-1")
 
@@ -71,9 +72,13 @@ def test_an_opening_that_cant_be_read_or_isnt_there_is_anyones(works, unreadable
 
 @pytest.mark.parametrize(
     "work",
-    [record_backups_work("client-1"), exposure_work("client-1", "a fact")],
+    [
+        record_backups_work("client-1"),
+        works_deleted_work("client-1"),
+        exposure_work("client-1", "a fact"),
+    ],
 )
-def test_the_records_backups_and_an_exposures_notice_are_no_members(works, unreadable, work):
+def test_the_records_own_and_an_exposures_notice_are_no_members(works, unreadable, work):
     unreadable(work)
 
     read = read_work(works, work)

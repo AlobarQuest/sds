@@ -6,8 +6,8 @@ One entry that can't be read makes its whole work unreadable, never the record. 
 such a work as an `UnreadWork`, whose member comes from its opening entry, read alone, so a reader
 can hold back that member and go on for the others. Work whose opening can't be read either, or
 doesn't say, may be anyone's (`is_anyones`). A secret's rotation names no member, so it's no
-member's, and nor is an exposure's notice or the record's own backups. Any other error, such as
-a database that doesn't answer, says nothing about one work, so it's raised on.
+member's, and nor is an exposure's notice or what the record holds of itself. Any other error, such
+as a database that doesn't answer, says nothing about one work, so it's raised on.
 
 What a scan of every work needs of each is a `Gist`: a value worked out from the work's entries
 alone, never from the time, a setting, or another work. So it stays the same until an entry is added
@@ -25,7 +25,7 @@ from sds.orchestrator.exposures import is_an_exposure
 from sds.orchestrator.place import first_entry
 from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
-from sds.record.record_backups import is_the_records_backups
+from sds.record.records_own import is_the_records_own
 
 LOG = structlog.get_logger(__name__)
 
@@ -60,8 +60,8 @@ class UnreadWork:
     @property
     def is_anyones(self) -> bool:
         """Whether it can't be said whose the work is, so it may be any member's, or a rotation. An
-        exposure's notice and the record's own backups are neither, and their names say so."""
-        if is_an_exposure(self.work) or is_the_records_backups(self.work):
+        exposure's notice and what the record holds of itself are neither: their names say so."""
+        if is_an_exposure(self.work) or is_the_records_own(self.work):
             return False
         return self.member is None and not isinstance(self.opening, SecretToRotate)
 

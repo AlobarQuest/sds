@@ -16,8 +16,8 @@ release writes it again, with
 - a field of an entry's body that this code writes and the list doesn't have. What's written is
   read off the samples, each of which is written as the record writes it, and a test holds that
   they fill every part of every kind;
-- a kind the list doesn't have, made anywhere in `src/sds/` outside the record. The record itself
-  names every kind it reads, so it's left out;
+- a kind the list doesn't have, made anywhere in `src/sds/` but in `READERS`, the two files of the
+  record that make each kind it reads: from its row, and as its sample;
 - a last migration that isn't the last release's, or the next one. The instance starts on a record
   one migration ahead, and no more (`sds.record.migrate.Standing`).
 
@@ -52,6 +52,7 @@ from sds.record.samples import about_member, every_kind, with_every_part
 CHECK: Final = "the last release reads what this code writes"
 LIST: Final = Path(__file__).with_name("last_release.toml")
 CODE: Final = Path(__file__).parents[1]
+READERS: Final = ("record/bodies.py", "record/samples.py")
 MEMBER: Final = MemberName("client", "member")
 READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = ()
 
@@ -141,12 +142,12 @@ def _check(last: LastRelease, writes: Fields, migration: str, code: Path) -> Fou
 
 
 def _made_in(code: Path, kinds: set[str]) -> list[tuple[Path, str]]:
-    """Where the code outside the record makes an entry of one of `kinds`, by its class or by a
+    """Where the code, outside `READERS`, makes an entry of one of `kinds`, by its class or by a
     method of it."""
-    own = code / "record"
+    readers = {code / path for path in READERS}
     found = set()
     for path in sorted(code.rglob("*.py")) if kinds else ():
-        if path.is_relative_to(own):
+        if path in readers:
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Call):

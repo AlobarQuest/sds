@@ -45,20 +45,23 @@ def test_rule_29_a_field_the_last_release_doesnt_read_is_failed(tmp_path):
     assert "Held.commit.color is written" in result.reason
 
 
+@pytest.mark.parametrize("path", ["release.py", "record/work_deletion.py"])
 @pytest.mark.parametrize("made", ["Lent(work='w')", "Lent.of(1)", "entries.Lent.of(1)"])
 def test_rule_29_a_kind_the_last_release_doesnt_read_is_failed_once_the_code_makes_one(
-    tmp_path, made
+    tmp_path, made, path
 ):
-    """Reading it first is how it ships, so the record's own files may name it."""
+    """Reading it first is how it ships, so the record's two readers may make it, and no other file
+    of the record."""
     writes = {"Held": {"commit"}, "Lent": {"to"}}
     (tmp_path / "record").mkdir()
     (tmp_path / "record" / "samples.py").write_text(made)
-    (tmp_path / "release.py").write_text("isinstance(1, Lent)")
+    (tmp_path / "record" / "bodies.py").write_text(made)
+    (tmp_path / path).write_text("isinstance(1, Lent)")
     assert checked(writes, tmp_path).answer is Answer.PASSED
-    (tmp_path / "release.py").write_text(f"def add(record):\n    record.add({made})\n")
+    (tmp_path / path).write_text(f"def add(record):\n    record.add({made})\n")
     result = checked(writes, tmp_path)
     assert result.answer is Answer.FAILED
-    assert "release.py writes Lent" in result.reason
+    assert f"{path} writes Lent" in result.reason
 
 
 @pytest.mark.parametrize(

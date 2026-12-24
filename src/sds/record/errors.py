@@ -1,5 +1,7 @@
 """What the record refuses, by name. No message repeats what an entry holds."""
 
+from sds.orchestrator.entries import Entry
+
 
 class RecordError(Exception):
     """What every refusal here is."""
@@ -18,7 +20,13 @@ class CantBeKeptError(RecordError):
 
 
 class UnreadableEntryError(RecordError):
-    """A row that can't be read back as a whole entry."""
+    """A row that can't be read back as a whole entry.
+
+    `readable` is the work's other entries, in order, when the work was read whole: they may still
+    say whose it is. No message repeats them.
+    """
+
+    readable: tuple[Entry, ...] = ()
 
 
 class RefusedReplyError(RecordError):

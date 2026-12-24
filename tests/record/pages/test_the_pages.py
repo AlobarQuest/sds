@@ -5,16 +5,14 @@ from datetime import timedelta
 
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
-from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.entries import WhyRotate
-from sds.record.read_the_record import read_a_page
+from sds.record import read_the_record
+from sds.record.read_the_record import NOT_NAMED, Unreadable, UnreadWork
 from sds.record.work_pages import WORKS_ON_A_PAGE
 from tests.decide.conftest import requested
 from tests.orchestrator.conftest import START, InMemoryRecord
 from tests.record.pages.conftest import finished, finished_works, put_in
 from tests.record.reading.conftest import (
-    EVERYONE,
-    PORTFOLIO,
     a_page,
     asked_for,
     requested_by_another,
@@ -83,27 +81,60 @@ def test_the_instances_own_work_is_in_its_place_by_age_among_the_members(pages, 
     assert names(a_page(pages)) == ["newer", rotation, "older"]
 
 
-def test_another_clients_work_makes_the_page_that_meets_it_unread(pages, fresh, make_flow):
+HIDDEN = UnreadWork(work=NOT_NAMED, why=Unreadable.NOT_SHOWN, error=None)
+
+
+def test_another_clients_work_is_one_line_on_its_page_and_the_others_still_show(
+    pages, fresh, make_flow
+):
     requested_by_another(make_flow("another-clients", START - timedelta(days=400)))
     finished_works(fresh, WORKS_ON_A_PAGE)
 
-    first = a_page(pages)
-    second = read_a_page(pages, PORTFOLIO, 2, EVERYONE)
+    first, second = a_page(pages, 1), a_page(pages, 2)
 
-    assert "another-clients" not in repr(first)
-    assert isinstance(second, Unread)
-    assert "1 work about another client" in second.reason
-    assert "another-clients" not in second.reason
+    assert (len(first.works), first.unread) == (WORKS_ON_A_PAGE, ())
+    assert (second.works, second.unread) == ((), (HIDDEN,))
+    for its in ("another-clients", "client-2", "open invoices"):
+        assert its not in repr((first, second))
 
 
-def test_another_clients_work_that_waits_makes_every_page_unread(pages, fresh):
+def test_another_clients_work_that_waits_is_one_line_on_every_page(pages, fresh):
     flow = reading_flow()
     flow.work, flow.start = "another-clients", START - timedelta(days=400)
     first, *rest = asked_for(flow).record.entries(flow.work)
     put_in(fresh, [replace(first, client="client-2"), *rest])
     finished_works(fresh, WORKS_ON_A_PAGE)
 
-    for number in (1, 2):
-        read = read_a_page(pages, PORTFOLIO, number, EVERYONE)
-        assert isinstance(read, Unread)
-        assert "another-clients" not in read.reason
+    for number, works in ((1, WORKS_ON_A_PAGE), (2, 0)):
+        page = a_page(pages, number)
+        assert (len(page.works), page.waiting, page.unread) == (works, (), (HIDDEN,))
+        assert "another-clients" not in repr(page)
+
+
+def test_a_work_that_raises_as_its_shown_is_unread_and_the_others_still_show(
+    pages, make_flow, monkeypatch
+):
+    for work in ("work-a", "work-b", "work-c"):
+        asked_for(make_flow(work))
+    listed, shown = read_the_record.waits_for, read_the_record.refusal_to_answer_version
+
+    def cant_be_listed(work, people, limits):
+        if work.work == "work-a":
+            raise ValueError("zz-made-up")
+        return listed(work, people, limits)
+
+    def cant_be_shown(place, entries, version):
+        if version.work == "work-b":
+            raise LookupError("zz-made-up")
+        return shown(place, entries, version)
+
+    monkeypatch.setattr(read_the_record, "waits_for", cant_be_listed)
+    monkeypatch.setattr(read_the_record, "refusal_to_answer_version", cant_be_shown)
+
+    page = a_page(pages)
+    assert names(page) == ["work-c"]
+    assert [work.work for work in page.waiting] == ["work-c"]
+    assert page.unread == (
+        UnreadWork(work="work-a", why=Unreadable.ENTRIES, error="ValueError"),
+        UnreadWork(work="work-b", why=Unreadable.ENTRIES, error="LookupError"),
+    )

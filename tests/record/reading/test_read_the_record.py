@@ -1,19 +1,24 @@
 """The "read the record" path: a page of one client's works, and each work whole, with its proposal
 versions and whether the client may answer each now."""
 
+import json
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import text
+from structlog.testing import capture_logs
 
 from sds.decide.answering import CantAnswer
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Cancelled, Moved, Proposed, Stopped
+from sds.orchestrator.exposures import exposure_work
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
 from sds.record.read_the_record import (
+    NOT_NAMED,
     ShownWork,
     Unreadable,
     UnreadWork,
@@ -21,6 +26,8 @@ from sds.record.read_the_record import (
 )
 from sds.record.record_backups import RecordBackedUp, record_backups_work
 from sds.record.samples import VERSION, VERSION_2, every_kind
+from sds.record.secret_samples import SECRET_SAMPLES
+from sds.record.works_deleted import WorkDeleted, works_deleted_work
 from tests.decide.conftest import proposed, requested
 from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
@@ -166,20 +173,90 @@ def test_a_work_not_yet_in_the_flow_is_given_with_no_place(read, make_flow):
     assert work.versions == ()
 
 
-def test_a_work_about_another_clients_member_makes_the_whole_read_couldnt_check(read, make_flow):
+HIDDEN = UnreadWork(work=NOT_NAMED, why=Unreadable.NOT_SHOWN, error=None)
+
+
+def test_works_about_another_clients_member_are_a_line_each_with_nothing_of_theirs(
+    read_page, make_flow
+):
     asked_for(make_flow("work-mine"))
     requested_by_another(make_flow("work-theirs"))
     requested_by_another(make_flow("work-theirs-too"), client="client-1", member="member-9")
-    answer = read()
+    with capture_logs() as logs:
+        page = read_page()
+    assert [work.work for work in page.works] == ["work-mine"]
+    assert page.unread == (HIDDEN, HIDDEN)
+    for theirs in ("work-theirs", "client-2", "member-9", "open invoices"):
+        assert theirs not in repr(page)
+    assert sorted(log["work"] for log in logs) == ["work-theirs", "work-theirs-too"]
+
+
+@pytest.mark.parametrize("client", ["client-1", "client-2"])
+def test_a_foreign_work_that_cant_be_read_whole_isnt_named(read_page, insert, fresh, client):
+    """Its request says whose it is, and another of its entries holds a secret's shape."""
+    body = {"client": client, "member": "member-1", "text": "open invoices"}
+    with fresh.engine("owner").begin() as connection:
+        insert(
+            connection,
+            "work-b",
+            kind="Requested",
+            name="work-b",
+            by_kind="a person at the client",
+            body=json.dumps(body | {"text": f"use {SECRET_SAMPLES[0][1]}"}),
+        )
+    [unread] = read_page().unread
+    named = UnreadWork(work="work-b", why=Unreadable.ENTRIES, error="SecretInEntryError")
+    assert unread == (named if client == "client-1" else HIDDEN)
+
+
+@pytest.mark.parametrize("client", ["client-1", "client-2"])
+def test_a_foreign_work_with_a_row_that_cant_be_read_isnt_named(
+    read_page, insert, fresh, make_flow, client
+):
+    """Its request can be read, and says whose it is."""
+    requested_by_another(make_flow("work-b"), client=client)
+    with fresh.engine("owner").begin() as connection:
+        insert(connection, "work-b", kind="NotAKind")
+    [unread] = read_page().unread
+    named = UnreadWork(work="work-b", why=Unreadable.ENTRIES, error="UnreadableEntryError")
+    assert unread == (named if client == "client-1" else HIDDEN)
+
+
+@pytest.mark.parametrize("client", ["client-1", "client-2"])
+def test_another_clients_notice_that_cant_be_read_isnt_named(read_page, insert, fresh, client):
+    """Its name alone says whose it is."""
+    notice = exposure_work(client, "a fact")
+    with fresh.engine("owner").begin() as connection:
+        insert(connection, notice, kind="NotAKind")
+    [unread] = read_page().unread
+    named = UnreadWork(work=notice, why=Unreadable.ENTRIES, error="UnreadableEntryError")
+    assert unread == (named if client == "client-1" else HIDDEN)
+
+
+def test_another_clients_notice_isnt_named_when_the_record_doesnt_answer(
+    read_page, insert, fresh, pages, monkeypatch
+):
+    with fresh.engine("owner").begin() as connection:
+        insert(connection, exposure_work("client-2", "a fact"), kind="NotAKind")
+
+    def no_answer(work):
+        raise TimeoutError(work)
+
+    monkeypatch.setattr(pages, "entries", no_answer)
+    assert read_page().unread == (HIDDEN,)
+
+
+def test_another_clients_work_read_alone_is_unread_with_nothing_of_theirs(pages, make_flow):
+    requested_by_another(make_flow("work-theirs"))
+    answer = read_one_work(pages, PORTFOLIO, "work-theirs")
     assert type(answer) is Unread
-    assert "2 works" in answer.reason
-    for theirs in ("work-theirs", "client-2", "member-9", "open invoices", "work-mine"):
+    for theirs in ("work-theirs", "client-2", "open invoices"):
         assert theirs not in repr(answer)
 
 
-def test_a_member_of_the_same_name_under_another_client_isnt_the_clients(read, make_flow):
+def test_a_member_of_the_same_name_under_another_client_isnt_the_clients(read_page, make_flow):
     requested_by_another(make_flow("work-theirs"), client="client-2", member="member-1")
-    assert type(read()) is Unread
+    assert read_page().unread == (HIDDEN,)
 
 
 def test_members_that_cant_be_read_make_the_read_couldnt_check(read, make_flow):
@@ -246,13 +323,17 @@ def test_a_version_of_a_round_with_no_version_of_its_number_at_decide_cant_be_an
     assert refusals(only(read())) == [None, CantAnswer.NOT_AT_DECIDE]
 
 
-def test_the_records_own_backups_are_given_out_by_no_read(
-    read, read_page, pages, record, make_flow
+RECORDS_OWN = [(RecordBackedUp, record_backups_work), (WorkDeleted, works_deleted_work)]
+
+
+@pytest.mark.parametrize(("kind", "name"), RECORDS_OWN)
+def test_what_the_record_holds_of_itself_is_given_out_by_no_read(
+    read, read_page, pages, record, make_flow, kind, name
 ):
     asked_for(make_flow("work-a"))
-    [backup] = [entry for entry in every_kind("any") if type(entry) is RecordBackedUp]
-    work = record_backups_work("client-1")
-    record.add(replace(backup, work=work))
+    [its] = [entry for entry in every_kind("any") if type(entry) is kind]
+    work = name("client-1")
+    record.add(replace(its, work=work))
     assert work in pages.page(1, EVERYONE).names
 
     assert only(read()).work == "work-a"

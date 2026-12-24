@@ -32,11 +32,14 @@ def test_rule_28_reading_a_clients_works_adds_and_changes_no_row(read, fresh, in
     assert every_row(fresh) == before
 
 
-def test_rule_28_a_read_that_couldnt_check_adds_and_changes_no_row(read, fresh, make_flow):
+def test_rule_28_a_read_that_couldnt_check_adds_and_changes_no_row(
+    read, read_page, fresh, make_flow
+):
     asked_for(make_flow("work-a"))
     requested_by_another(make_flow("work-theirs"))
     before = every_row(fresh)
-    assert type(read()) is Unread
+    assert type(read(Unread("made up"))) is Unread
+    assert len(read_page().unread) == 1
     assert every_row(fresh) == before
 
 

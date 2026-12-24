@@ -16,6 +16,7 @@ from sds.modules.bitwarden.settings import (
     SDS_PROJECT,
     TIME_LIMIT,
     check_the_projects_differ,
+    check_the_servers,
 )
 
 SAME_PROJECTS = "bitwarden_client_project: it's the same as bitwarden_sds_project"
@@ -91,3 +92,23 @@ def test_a_missing_project_setting_raises(read_bitwarden_settings, missing):
     with pytest.raises(LookupError) as raised:
         check_the_projects_differ(settings)
     assert missing.name in str(raised.value)
+
+
+@pytest.mark.parametrize("setting", [API_SERVER, IDENTITY_SERVER])
+@pytest.mark.parametrize("host", ["api_1.made-up.example", "made-up..example", "made-up.example."])
+def test_a_server_an_account_cant_use_refuses_naming_its_setting_and_no_value(
+    read_bitwarden_settings, setting, host
+):
+    settings = read_bitwarden_settings(**{setting.name: f"https://{host}"})
+    with pytest.raises(SettingsRefusedError) as refusal:
+        check_the_servers(settings)
+    assert refusal.value.problems == (f"{setting.name}: it isn't https:// with a host name",)
+
+
+def test_both_servers_are_named_at_once_and_good_ones_pass(read_bitwarden_settings):
+    bad = "https://-made-up.example"
+    settings = read_bitwarden_settings(bitwarden_api_server=bad, bitwarden_identity_server=bad)
+    with pytest.raises(SettingsRefusedError) as refusal:
+        check_the_servers(settings)
+    assert len(refusal.value.problems) == 2
+    assert check_the_servers(read_bitwarden_settings()) is None

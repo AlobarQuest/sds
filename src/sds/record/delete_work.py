@@ -12,8 +12,9 @@ first entry's kind and name, and its rows' count by kind (rule 25). It asks the 
 work's id back, on standard input, and deletes nothing unless the line typed is exactly that id.
 Then `sds.record.work_deletion` deletes those rows as the owner, with the guard off for that
 transaction alone. Passed, exit 0, is deleted with the guard refusing a change again; failed, exit
-1, is nothing deleted, or a guard that doesn't refuse after; couldn't check, exit 3, is a record it
-can't connect to. Every log line is one JSON object on stdout, and names an error by its type alone.
+1, is nothing deleted, as for a held work until its hold is lifted, or a guard that doesn't refuse
+after; couldn't check, exit 3, is a record it can't connect to, or a hold it can't read. Every log
+line is one JSON object on stdout, and names an error by its type alone.
 """
 
 import argparse

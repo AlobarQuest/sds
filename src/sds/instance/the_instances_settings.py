@@ -15,17 +15,17 @@ and how long the record may take. Change Manager's own settings aren't in it; Ch
 them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
-every setting reads does it run the thirteen cross-setting checks, all of them, and raise one
-refusal holding every problem from each: the logins' problems first, then the projects', then the
-install's time limit not below the launch's, then Watch and report's wait not below its time limit,
-then the running-commit read's tries not below Release's or Watch and report's time limit, then the
-member's checks read's tries not below Verify's time limit, then the deploy's later tries with the
-running-commit read's not below Release's time limit, then the pauses of Make's later asks of a step
-still running not below Make's time limit or the launch's, then the reminder at Decide not below
-Decide's time limit, then the hosts of alert-hub, the landlord, and Change Manager, then Change
-Manager's container, then a model way that picks more than one, then the secret IDs checked against
-the secret inventory (`sds.instance.secret_id_settings`). No problem holds a value. Nothing here
-imports Change Manager, and Change Manager imports nothing here.
+every setting reads does it run the fourteen cross-setting checks, all of them, and raise one
+refusal holding every problem from each: the logins' problems first, then the projects', then
+Bitwarden's servers', then the install's time limit not below the launch's, then Watch and report's
+wait not below its time limit, then the running-commit read's tries not below Release's or Watch and
+report's time limit, then the member's checks read's tries not below Verify's time limit, then the
+deploy's later tries with the running-commit read's not below Release's time limit, then the pauses
+of Make's later asks of a step still running not below Make's time limit or the launch's, then the
+reminder at Decide not below Decide's time limit, then the hosts of alert-hub, the landlord, and
+Change Manager, then Change Manager's container, then a model way that picks more than one, then the
+secret IDs checked against the secret inventory (`sds.instance.secret_id_settings`). No problem
+holds a value. Nothing here imports Change Manager, and Change Manager imports nothing here.
 """
 
 from pathlib import Path
@@ -52,7 +52,11 @@ from sds.intake.restart_settings import RESTART_SETTINGS
 from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
 from sds.make.step_ask_pause import STEP_ASK_PAUSE, check_the_step_ask_pause_fits
-from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
+from sds.modules.bitwarden.settings import (
+    BITWARDEN_SETTINGS,
+    check_the_projects_differ,
+    check_the_servers,
+)
 from sds.orchestrator.limit_settings import (
     DECIDE_REMINDER_AFTER,
     TIME_LIMIT_SETTINGS,
@@ -100,6 +104,7 @@ THE_INSTANCES_SETTINGS: Final = (
 _CROSS_SETTING_CHECKS: Final = (
     check_the_logins_differ,
     check_the_projects_differ,
+    check_the_servers,
     check_the_install_is_below_the_launch,
     check_the_wait_is_below_watch_and_reports_limit,
     check_the_read_pause_fits,

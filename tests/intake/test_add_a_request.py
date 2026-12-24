@@ -64,10 +64,11 @@ def test_a_request_sent_again_after_its_work_moved_adds_nothing(portfolio, flow,
 def test_a_refused_or_unchecked_login_starts_no_work(
     portfolio, flow, checker, login_service, asked, keys_sender
 ):
+    published, keys_sender.reply = keys_sender.reply, Reply(500, b"{}")
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.COULDNT_CHECK
+    keys_sender.reply = published
     expired = asked(token=login_service.token(login_service.claims(exp=1)))
     assert add_a_request(flow.record, checker, portfolio, expired).taken is Taken.REFUSED
-    keys_sender.reply = Reply(500, b"{}")
-    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.COULDNT_CHECK
     assert flow.record.entries(flow.work) == ()
 
 

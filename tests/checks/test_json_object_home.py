@@ -23,7 +23,7 @@ SITES = (
     "modules/alert_hub/replies.py",
     "modules/github/replies.py",
     "modules/github/writer.py",
-    "identity_and_secrets/login_tokens.py",
+    "identity_and_secrets/published_keys.py",
     "modules/bitwarden/replies.py",
     "instance/web/arriving.py",
 )
