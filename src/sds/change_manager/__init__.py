@@ -21,15 +21,18 @@ answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or n
 or don't accept, and a reason or none, with its `Origin`; and a member's name in the path, and an
 answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174); and the mark's form,
 an exposed credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's sign-in
-and page (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
-pending sign-ins and sessions, and the Warden's session cookie.
+and pages (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
+pending sign-ins and sessions, and the Warden's session cookie. An act on a work takes the work's
+name in the path, the round too for the Warden's, and a form with one box, ticked (`act_forms`),
+with its `Origin`: the client's cancel, and the Warden's close, retry, and lift.
 
 Gives out:
 Each work by its member, or, for the client's instance's own work, which names no member, such as a
 rotation, as the client's instance (`page_text.THE_CLIENTS_INSTANCE`). One answer for one proposal
 version, approve or refuse, with a reason if the client gives one, written to the record through the
 instance's path for adding an answer; and a client's acceptance of work they asked for, or that they
-don't accept it, with a reason if they give one. Its caller gives a page of the client's works, one
+don't accept it, with a reason if they give one; the client's cancel of a work; and the Warden's
+close or retry of a work, or lift of its hold. Its caller gives a page of the client's works, one
 work as the record holds it, or one onboarding, each version's fingerprint computed from its
 content, and for each call one of three answers: stored (or what was read), refused naming the
 refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
@@ -56,8 +59,9 @@ page it was given on when it's stored, or a page in fixed text (`page_text`): re
 changed or the work moved on, the form refused, or it wasn't recorded. A login the instance refuses
 ends the session and clears its cookie. Signed in as the Warden, the Warden's pages give the
 client's works the same way, with whom each waits for, one work with its record, and one onboarding
-proposed with the client's answer, read through the instance's Warden's reads, with no form but
-sign-out.
+proposed with the client's answer, read through the instance's Warden's reads. A work's page has the
+form of each act its reader may do to it now, and no other; the Warden's has none that answers,
+approves, or accepts.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.

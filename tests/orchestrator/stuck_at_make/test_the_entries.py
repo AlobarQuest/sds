@@ -51,9 +51,10 @@ def test_work_is_stuck_only_at_make_release_or_watch_and_report(flow, stage):
         stuck_entry(flow, stage=stage)
 
 
-@pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.PROPOSE, Stage.DECIDE])
-def test_the_warden_retries_only_at_make_verify_release_or_watch_and_report(flow, stage):
+@pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.DECIDE])
+def test_the_warden_retries_at_neither_intake_nor_decide(flow, stage):
     with pytest.raises(
-        ValueError, match="^the Warden retries only at Make, Verify, Release, or Watch and report$"
+        ValueError,
+        match="^the Warden retries only at Propose, Make, Verify, Release, or Watch and report$",
     ):
         retried_entry(flow, stage=stage)

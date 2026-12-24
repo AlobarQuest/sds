@@ -60,9 +60,9 @@ exposed value may still work, so look at it at once, as below.
 
 The alert names the work. The Warden's view in Change Manager lists it first, under `Work waiting for a person`, on
 every page of its list, and its record there says why. Mend the cause first. A
-retry goes on with the same rotation, and a close ends it, so that one that waits for it starts. Both are asks on the
-instance with the Warden's login, `POST /retries` and `POST /closes` (`src/sds/instance/web/wardens_paths.py`). **No
-page or command sends either yet.** Until one does, change the secret by hand if the exposed value still works.
+retry goes on with the same rotation, and a close ends it, so that one that waits for it starts. The work's page in the
+Warden's view has a form for each, with a box to confirm it. If neither helps, change the secret by hand while the
+exposed value still works.
 
 A password that's changed closes no connection that's already open. If someone may be connected to the record with
 the old one, restart the record's database once the rotation has finished.

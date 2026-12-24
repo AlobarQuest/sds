@@ -42,6 +42,7 @@ from starlette.datastructures import QueryParams
 from sds.checks.secret_shapes import kinds_in
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.arriving import NO_TOKEN, reply
+from sds.instance.web.may_do import MayDo
 from sds.instance.web.record_reply import onboarding_reply, page_reply, work_reply
 from sds.instance.web.wire import MEMBER, PAGE, WORK, ReadPaths, page_number
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
@@ -55,6 +56,7 @@ from sds.intake.keeping import (
 )
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.waiting import LimitsAt
 from sds.record.onboardings import Onboardings
 from sds.record.read_the_record import UnreadWork, read_a_page, read_one_work
 from sds.record.work_pages import WaitsFor, WorkPages
@@ -71,13 +73,16 @@ LOG = structlog.get_logger(__name__)
 @dataclass(frozen=True, kw_only=True)
 class Reader:
     """Whose reads they are: their log lines' prefix, their paths, their login checker and the kind
-    of person it must name, and the people whose waiting works they're shown."""
+    of person it must name, the people whose waiting works they're shown, the time limits that
+    say which works are late, or None to show none as late, and what they may do to a work."""
 
     prefix: str
     paths: ReadPaths
     checker: ChecksALogin
     expects: ActorKind
     waits_for: frozenset[WaitsFor]
+    limits: Callable[[], LimitsAt | None]
+    may_do: MayDo
 
 
 def members_of(prefix: str, path: str, members: Callable[[], object]) -> object:
@@ -166,7 +171,13 @@ class Reads:
         if number is None:
             LOG.warning(f"{self.reader.prefix} page refused", path=path)
             raise HTTPException(NOT_A_PAGE)
-        page = read_a_page(self.record, self._members(path), number, self.reader.waits_for)
+        page = read_a_page(
+            self.record,
+            self._members(path),
+            number,
+            self.reader.waits_for,
+            self.reader.limits(),
+        )
         if isinstance(page, Unread):
             return self._not_read(path, page)
         shown = self.onboardings.shown()
@@ -193,7 +204,7 @@ class Reads:
             return NO_SUCH_WORK
         unread = (work,) if isinstance(work, UnreadWork) else ()
         counts = {"works": 1 - len(unread), "unread": len(unread)}
-        return _Given(body=work_reply(work), counts=counts, unread=unread)
+        return _Given(body=work_reply(work, self.reader.may_do), counts=counts, unread=unread)
 
     def _onboarding(self, _path: str, query: QueryParams) -> _Given | IntakeAnswer:
         member = _name_in(query, MEMBER)

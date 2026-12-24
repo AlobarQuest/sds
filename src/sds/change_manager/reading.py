@@ -11,7 +11,8 @@ names a person.
 
 One work's reply (`one_work_of`) holds exactly one of the work, whole, that it couldn't be read, or
 an exposed credential. The work's place says whether the person may accept its round, and each
-version whether they may answer it, each beside its refusal's name or none. Each entry is checked to
+version whether they may answer it, each beside its refusal's name or none; the place also lists the
+acts they may do to the work, each one of `wire.ACTS`, and none twice. Each entry is checked to
 be a JSON object and no further: its columns are the record's, which this area doesn't read. Each
 version's content must have exactly a proposal version's parts, and its fingerprint must be the one
 the caller computes from that content, `FINGERPRINT_PREFIX` and the SHA-256 of
@@ -41,6 +42,7 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
 from sds.instance.web.wire import (
+    ACTS,
     ANSWER,
     BY,
     CANCELLED,
@@ -56,6 +58,7 @@ from sds.instance.web.wire import (
     MARKED_BY,
     MAY_ACCEPT,
     MAY_ANSWER,
+    MAY_DO,
     MEMBER,
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
@@ -132,6 +135,7 @@ PLACE_FORM: Final[Form] = {
     RUNS_WHILE_THE_BRANCH_CATCHES_UP: (str, NoneType),
     MAY_ACCEPT: (bool,),
     REFUSAL: (str, NoneType),
+    MAY_DO: (list,),
 }
 VERSION_FORM: Final[Form] = {
     NUMBER: (int,),
@@ -186,10 +190,10 @@ class Version:
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
-    """Where a work stands, and whether the person may accept or not accept its round now. When
-    they can't, `refusal` names why, as the instance gives it.
-    `runs_while_the_branch_catches_up` is the commit the app runs after a rollback its default
-    branch doesn't hold yet, or None."""
+    """Where a work stands, and whether the person may accept or not accept its round now. When they
+    can't, `refusal` names why, as the instance gives it. `may_do` names the acts they may do to the
+    work now, of `wire.ACTS`. `runs_while_the_branch_catches_up` is the commit the app runs after a
+    rollback its default branch doesn't hold yet, or None."""
 
     stage: str
     round: int
@@ -202,6 +206,7 @@ class Place:
     runs_while_the_branch_catches_up: str | None
     may_accept: bool
     refusal: str | None
+    may_do: tuple[str, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -405,7 +410,13 @@ def _work(given: object) -> Work:
 def _place(work: str, given: object) -> Place:
     fields = _fields(given, PLACE_FORM, "a work's place")
     _may_agrees(fields, MAY_ACCEPT, f"work {work}'s place")
-    return Place(**fields)
+    may_do = fields[MAY_DO]
+    if any(type(act) is not str or act not in ACTS for act in may_do):
+        raise NotItsForm(f"work {work}'s place: its {MAY_DO} names what isn't an act")
+    if len(set(may_do)) != len(may_do):
+        raise NotItsForm(f"work {work}'s place: its {MAY_DO} names an act twice")
+    place: dict[str, Any] = {**fields, MAY_DO: tuple(may_do)}
+    return Place(**place)
 
 
 def _entry(given: object) -> Mapping[str, object]:

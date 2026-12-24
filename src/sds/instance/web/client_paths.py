@@ -1,9 +1,9 @@
 """The client's paths, which Change Manager calls: read the record, add an answer or an acceptance,
-and add a request (HQ decisions D-105, D-129, and D-132).
+add a request, and cancel a work (HQ decisions D-105, D-109, D-129, and D-132).
 
 Change Manager's credential opens them all (D-131), as it opens the Warden's reads
-(`sds.instance.web.wardens_read`) and the Warden's act (`sds.instance.web.wardens_paths`). The steps
-they share are `sds.instance.web.arriving`'s.
+(`sds.instance.web.wardens_read`) and the Warden's acts (`sds.instance.web.wardens_paths`). The
+steps they share are `sds.instance.web.arriving`'s.
 
 - `GET /record`, `GET /record/work`, and `GET /record/onboarding` give the client a page of their
   works, one work, and one onboarding, as `sds.instance.web.record_read` states. They read no body.
@@ -23,6 +23,10 @@ they share are `sds.instance.web.arriving`'s.
   with none, and is refused after the token's check.
 - `POST /requests` takes `name`, `text`, and `member`, and gives them to `sds.intake.add_a_request`,
   with the client's members.
+- `POST /cancels` takes `work`, the work's name, and gives it to
+  `sds.orchestrator.cancel_my_work`, which says which work the client may cancel, whatever a page
+  showed: never one a house rule approved (rule 8), nor one that came in because something happened
+  and isn't approved (D-114), nor one whose Release started.
 
 Each call is checked as `sds.instance.web.arriving` states (rule 30): Change Manager's credential
 first, then the bearer token, then the body. The reads take only the first two, and then their own
@@ -44,7 +48,7 @@ answer, and the refusal.
 A read's answers and log lines are `record_read`'s, with this path's prefix.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Final, Protocol
@@ -65,6 +69,7 @@ from sds.instance.web.arriving import (
     reply,
 )
 from sds.instance.web.exposure_answer import MarkArrival, add_a_mark
+from sds.instance.web.may_do import the_client_may
 from sds.instance.web.onboarding_answer import OnboardingAnswerArrival, add_an_onboarding_answer
 from sds.instance.web.record_read import Reader, Reads, members_of
 from sds.instance.web.wire import (
@@ -72,6 +77,8 @@ from sds.instance.web.wire import (
     ANSWER,
     ANSWER_FIELDS,
     ANSWERS,
+    CANCEL_FIELDS,
+    CANCELS,
     CLIENTS_READS,
     EXPOSURE,
     EXPOSURE_FIELDS,
@@ -93,6 +100,7 @@ from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.cancel_my_work import CancelArrival, cancel_my_work
 from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
 from sds.record.onboardings import Onboardings
@@ -166,15 +174,38 @@ def client_paths(
         theirs = members_of(PREFIX, REQUESTS, members)
         return reply(PREFIX, REQUESTS, add_a_request(record, checker, theirs, request))
 
+    _add_the_cancel(routes, call_of, checker, record, clock)
     reader = Reader(
         prefix=PREFIX,
         paths=CLIENTS_READS,
         checker=checker,
         expects=ActorKind.PERSON_AT_THE_CLIENT,
         waits_for=frozenset({WaitsFor.THE_CLIENT}),
+        limits=lambda: None,
+        may_do=the_client_may,
     )
     Reads(reader, record, members, onboardings).add_to(routes, opened(credential, PREFIX))
     return routes
+
+
+def _add_the_cancel(
+    routes: APIRouter,
+    call_of: Callable[..., Awaitable[OpenedCall]],
+    checker: ChecksALogin,
+    record: Record,
+    clock: Callable[[], datetime],
+) -> None:
+    """The client's cancel of a work of theirs, given to `cancel_my_work`."""
+
+    @routes.post(CANCELS)
+    def cancel(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+        taken = ready(call, clock)
+        if isinstance(taken, IntakeAnswer):
+            return reply(PREFIX, CANCELS, taken)
+        token, at = taken
+        named = given(only(call.fields, CANCEL_FIELDS), WORK)
+        arrival = CancelArrival(work=named, token=token, at=at)
+        return reply(PREFIX, CANCELS, cancel_my_work(record, checker, arrival))
 
 
 def _acceptance(

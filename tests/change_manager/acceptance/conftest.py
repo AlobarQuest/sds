@@ -25,6 +25,7 @@ AT_THE_GATE = {
     wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
     wire.MAY_ACCEPT: True,
     wire.REFUSAL: None,
+    wire.MAY_DO: [],
 }
 
 

@@ -97,6 +97,7 @@ def test_where_it_stands_is_its_stage_round_and_whether_its_done(read_one, make_
         "runs_while_the_branch_catches_up": None,
         "may_accept": False,
         "refusal": "NOT_WAITING",
+        "may_do": ["cancel"],
     }
 
 
@@ -338,8 +339,8 @@ def test_an_unread_works_error_goes_in_the_log_only(read, readable, make_flow, c
     asked_for(make_flow("work-b"))
 
     class RaisesForOne:
-        def page(self, number, people):
-            return readable.page(number, people)
+        def page(self, number, people, arrived_before):
+            return readable.page(number, people, arrived_before)
 
         def entries(self, work):
             if work == "work-b":

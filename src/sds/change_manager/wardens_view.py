@@ -1,5 +1,6 @@
 """The Warden's view in Change Manager: the Warden's sign-in, kept apart from the client's, and the
-Warden's pages, for viewing only (HQ decisions D-128, D-129, and D-131; rules 23, 26, and 30).
+Warden's pages, for viewing and for the Warden's own acts on a work (HQ decisions D-128, D-129, and
+D-131; rules 7, 21, 23, 26, and 30).
 
 The Warden signs in at the login service Change Manager's settings name, as the Warden's view, by
 the client's PKCE sign-in (`sign_in_routes.WARDENS_WAY`, `sign_in_parts.wardens_sign_in_parts`).
@@ -22,25 +23,34 @@ where it stands, each proposal version's fingerprint and parts, and what happene
 alone: its fingerprint, footprint, what's missing, each feature's readiness, and the client's
 answer, or that there's none. A name with no work or no onboarding is a 404 page.
 
-No page has a form but sign-out, nor anything that answers, approves, accepts, closes, retries, or
-lifts: in Phase 2 the Warden's view is for viewing. A login the instance refuses ends the Warden's
-session and clears its cookie; another refusal is fixed text; a read that couldn't check is a 503
-that lists no work, never an empty list, and so is a work that couldn't be read. The pages never
-show the token or the session's id, and log nothing: the caller logs the read.
+A work's page has a form to close it, to retry it, and to lift its hold, each with a box to confirm
+(`act_forms`), and each only while the read says the act has an effect. Each posts to `POST
+/warden/works/{work}/rounds/{round}/<close, retry, or lift>`, which takes the steps of the client's
+forms (`posted_form`), with the Warden's session alone; then the work is read again, and the act is
+sent only when the round is the one where the work stands, or it's a 409. Whether the Warden may do
+it is the instance's to judge. Stored is a 303 to the work's page. No page answers, approves,
+accepts, or sets a directive: only the client does (rule 7). A login the instance refuses ends the
+Warden's session and clears its cookie; another refusal is fixed text; a read that couldn't check is
+a 503 that lists no work, never an empty list, and so is a work that couldn't be read. The pages
+never show the token or the session's id, and log nothing: the caller logs the read.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
+from sds.change_manager import act_text
 from sds.change_manager import page_text as text
+from sds.change_manager.act_forms import WARDENS_FORMS, is_confirmed
 from sds.change_manager.caller import Caller, Exposure, ReadAnswer, Work
 from sds.change_manager.onboarding_pages import wardens_onboarding
 from sds.change_manager.page_routes import NONE_BY_THE_NAME, page_asked
 from sds.change_manager.pages import (
+    PAGE_HEADERS,
     entries_shown,
     escaped,
     link_under,
@@ -55,6 +65,7 @@ from sds.change_manager.pages import (
     works_list,
 )
 from sds.change_manager.pending_sign_ins import PendingSignIns
+from sds.change_manager.posted_form import form_body
 from sds.change_manager.reading import ListedOnboarding, ListedWork, Page, UnreadWork
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in_parts import (
@@ -87,9 +98,10 @@ class WardensSignIn:
     sessions: Sessions
 
 
-def wardens_page_routes(caller: Caller, sessions: Sessions) -> APIRouter:
-    """The Warden's pages, reading through `caller` for the Warden `sessions` holds."""
-    pages = _WardensPages(caller, sessions)
+def wardens_page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
+    """The Warden's pages, reading and acting through `caller` for the Warden `sessions` holds. An
+    act is taken only from `origin`, Change Manager's own."""
+    pages = _WardensPages(caller, sessions, origin)
     routes = APIRouter()
     for path, shown in (
         (WARDENS_PATH, pages.all_work),
@@ -97,13 +109,21 @@ def wardens_page_routes(caller: Caller, sessions: Sessions) -> APIRouter:
         (f"{WARDENS_ONBOARDING_PATH}/{{member:path}}", pages.one_onboarding),
     ):
         routes.add_api_route(path, pages.signed_in(shown), methods=["GET"])
+    for form in WARDENS_FORMS:
+        path = _act_path(f"{WARDENS_WORKS_PATH}/{{work:path}}", "{round}", form.act)
+        routes.add_api_route(path, pages.takes(form.act), methods=["POST"])
     return routes
 
 
+def _act_path(work_link: str, round: int | str, act: str) -> str:
+    return f"{work_link}/rounds/{round}/{act}"
+
+
 class _WardensPages:
-    def __init__(self, caller: Caller, sessions: Sessions) -> None:
+    def __init__(self, caller: Caller, sessions: Sessions, origin: str) -> None:
         self._caller = caller
         self._sessions = sessions
+        self._origin = origin
 
     def signed_in(
         self, shown: Callable[[Request, SecretValue], Response | ReadAnswer[Any]]
@@ -158,12 +178,63 @@ class _WardensPages:
             200, text.WARDENS_TITLE, wardens_onboarding(read.given) + _back(), signed_in=True
         )
 
+    def takes(self, act: str) -> Callable[[Request], Awaitable[Response]]:
+        """The route that takes the form of `act`."""
+
+        async def route(request: Request) -> Response:
+            given = await form_body(
+                request,
+                origin=self._origin,
+                sessions=self._sessions,
+                cookie=WARDENS_SESSION_COOKIE,
+                says=_message,
+            )
+            if isinstance(given, Response):
+                return given
+            token, session_id, body = given
+            if not is_confirmed(body):
+                return _said(400, act_text.NOT_CONFIRMED)
+            work, round = request.path_params["work"], request.path_params["round"]
+            return await run_in_threadpool(self._acted, token, session_id, act, work, round)
+
+        return route
+
+    def _acted(
+        self, token: SecretValue, session_id: str | None, act: str, name: str, round: str
+    ) -> Response:
+        """The work read again, and the act sent only when `round`, the one the Warden saw, is the
+        one where the work stands."""
+        link = link_under(WARDENS_WORKS_PATH, name)
+        if link is None:
+            return _said(404, text.WARDENS_NO_SUCH_WORK)
+        read = self._caller.read_work(WARDENS_READS, token, name)
+        if read.refusal in NONE_BY_THE_NAME or isinstance(read.given, Exposure):
+            return _said(404, text.WARDENS_NO_SUCH_WORK)
+        if read.taken is Taken.REFUSED:
+            return self._not_read(read, session_id)
+        work = read.given
+        if work is None or isinstance(work, UnreadWork):
+            return _said(503, act_text.NOTHING_SENT)
+        if work.place is None or round != str(work.place.round):
+            return _said(409, text.MOVED_ON)
+        given = self._caller.act(token, act, work)
+        if given.taken is Taken.STORED:
+            return RedirectResponse(link, 303, headers=PAGE_HEADERS)
+        if given.refusal is None:
+            return _said(503, act_text.COULDNT_CHECK)
+        if given.refusal is Refusal.LOGIN_REFUSED:
+            return self._login_ended(session_id)
+        return _said(409, act_text.CANT_ACT.get(given.refusal, text.REFUSED_OTHERWISE))
+
+    def _login_ended(self, session_id: str | None) -> Response:
+        self._sessions.end(session_id)
+        response = _signed_out(403, text.WARDENS_LOGIN_ENDED)
+        clear_cookie(response, WARDENS_SESSION_COOKIE)
+        return response
+
     def _not_read(self, read: ReadAnswer[Any], session_id: str | None) -> Response:
         if read.refusal is Refusal.LOGIN_REFUSED:
-            self._sessions.end(session_id)
-            response = _signed_out(403, text.WARDENS_LOGIN_ENDED)
-            clear_cookie(response, WARDENS_SESSION_COOKIE)
-            return response
+            return self._login_ended(session_id)
         if read.taken is Taken.REFUSED:
             return _said(409, text.WARDENS_REFUSED)
         return _said(503, text.WARDENS_COULDNT_READ)
@@ -178,6 +249,10 @@ def _signed_out(status: int, said: str) -> Response:
 def _said(status: int, said: str) -> Response:
     """A page that says `said`, fixed text, with a link to the list."""
     return page(status, text.WARDENS_TITLE, f"<p>{escaped(said)}</p>{_back()}", signed_in=True)
+
+
+def _message(status: int, said: str, *, signed_in: bool) -> Response:
+    return _said(status, said) if signed_in else _signed_out(status, said)
 
 
 def _back() -> str:
@@ -215,15 +290,29 @@ def _member(member: str | None) -> str:
     return text.WARDENS_THE_INSTANCE if member is None else member
 
 
+def _acts(work: Work) -> str:
+    """The form of each act the read says the Warden may do now, when the work has a link."""
+    link = link_under(WARDENS_WORKS_PATH, work.work)
+    if link is None or work.place is None:
+        return ""
+    place = work.place
+    forms = "".join(
+        form.shown(escaped(_act_path(link, place.round, form.act)))
+        for form in WARDENS_FORMS
+        if form.act in place.may_do
+    )
+    return f"<h2>{act_text.WARDENS_ACTS}</h2>{forms}" if forms else ""
+
+
 def _one_work(work: Work) -> Response:
-    """One work and its record, with no form."""
+    """One work and its record, with the forms of the acts the Warden may do."""
     versions = "".join(
         f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version)}</section>"
         for version in work.versions
     )
     body = (
         f"<p>{escaped(work.client)}: {escaped(_member(work.member))}</p>"
-        f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}"
+        f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}{_acts(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
         f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work)}{_back()}"
     )

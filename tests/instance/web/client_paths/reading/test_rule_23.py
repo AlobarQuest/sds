@@ -29,7 +29,7 @@ def cases(read, headers, secrets_held, token):
     raising = RaisesWithTheSecrets(*secrets_held)
 
     class ListsWithTheSecrets(RaisesWithTheSecrets):
-        def page(self, number, people):
+        def page(self, number, people, arrived_before):
             raise ConnectionError(self.message)
 
     return {

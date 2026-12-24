@@ -9,10 +9,10 @@ from dataclasses import replace
 import pytest
 
 from sds.orchestrator.calls import ModuleCall, Reply
-from sds.orchestrator.entries import Retried, Stopped, Stuck, names_a_stop_at
+from sds.orchestrator.entries import DraftTried, Retried, Stopped, Stuck, names_a_stop_at
 from sds.orchestrator.stages import Stage
 from sds.record.retried_check import NAMES_NOTHING_TO_RETRY, refusal_of_retried
-from sds.record.samples import INSTANCE, MODULE, NOON, WARDEN, called, replied
+from sds.record.samples import INSTANCE, MODEL, MODULE, NOON, WARDEN, called, replied
 
 WORK = "work-1"
 CALL = "write-the-candidate"
@@ -60,6 +60,34 @@ def test_a_retry_naming_only_a_call_is_refused():
 def test_a_retry_of_another_works_reply_is_refused():
     kept = tuple(replace(entry, work="work-2") for entry in the_call_and_reply())
     assert refusal_of_retried(kept, retried()) is not None
+
+
+def draft_tried(number=3, round=1):
+    return DraftTried(
+        work=WORK,
+        stage=Stage.PROPOSE,
+        round=round,
+        by=MODEL,
+        at=NOON,
+        number=number,
+        cost=1,
+        reason=None,
+    )
+
+
+def retried_at_propose(name="3"):
+    return Retried(work=WORK, stage=Stage.PROPOSE, round=1, by=WARDEN, at=NOON, call_name=name)
+
+
+def test_a_retry_at_propose_names_a_kept_try_of_the_draft_there_alone():
+    assert refusal_of_retried((draft_tried(),), retried_at_propose()) is None
+    for kept in (
+        (),
+        (draft_tried(number=2),),
+        (draft_tried(round=2),),
+        the_call_and_reply(stage=Stage.PROPOSE, name="3"),
+    ):
+        assert refusal_of_retried(kept, retried_at_propose()) == NAMES_NOTHING_TO_RETRY
 
 
 def stop(name="", round=1):

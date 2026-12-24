@@ -43,10 +43,12 @@ from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.accepting import refusal_to_accept
 from sds.orchestrator.cancelling import CouldntRead
-from sds.orchestrator.closing import CantClose, refusal_to_close
+from sds.orchestrator.closing import refusal_to_close
 from sds.orchestrator.entries import Entry, Proposed
 from sds.orchestrator.exposures import Exposure, exposure_of
+from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
+from sds.orchestrator.waiting import LimitsAt
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
 from sds.record.record_backups import RecordBackedUp
@@ -138,12 +140,18 @@ type Shown = ShownWork | ShownInstancesWork | ShownExposure
 
 
 def read_a_page(
-    record: WorkPages, members: object, number: int, people: frozenset[WaitsFor]
+    record: WorkPages,
+    members: object,
+    number: int,
+    people: frozenset[WaitsFor],
+    limits: LimitsAt | None = None,
 ) -> RecordPage | Unread:
     """Page `number`, counted from 1, or unread with the reason. `members` is the client's members,
-    as a `Portfolio`, or `Unread` with the reason. A work waits only for one of `people`."""
+    as a `Portfolio`, or `Unread` with the reason. A work waits only for one of `people`, and for
+    the Warden when it's past its limit by `limits`; with none, no work is read as past its
+    limit."""
     try:
-        found = record.page(number, people)
+        found = record.page(number, people, {} if limits is None else limits.arrived_before())
     except Exception as error:
         # Not swallowed: the answer is unread, and it names the error. Not its text, which can
         # repeat a row.
@@ -152,7 +160,7 @@ def read_a_page(
     if isinstance(read, Unread):
         return read
     works = {
-        name: _listed(shown, people)
+        name: _listed(shown, people, limits)
         for name, shown in read.items()
         if isinstance(shown, (ShownWork, ShownInstancesWork))
     }
@@ -180,36 +188,39 @@ def read_one_work(
     return read if isinstance(read, Unread) else read.get(work)
 
 
-def waits_for(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> WaitsFor | None:
-    """The one of `people` the work waits for, read from where it stands. It waits for the client
-    while they may answer one of its versions, or accept its round; and for the Warden while it came
-    to the Warden, is stuck, or is stopped, as the Warden's close reads it, and while its change is
-    held."""
+def waits_for(
+    work: ShownWork | ShownInstancesWork,
+    people: frozenset[WaitsFor],
+    limits: LimitsAt | None = None,
+) -> WaitsFor | None:
+    """The one of `people` the work waits for, read from where it stands. It waits for the Warden
+    while it came to the Warden, is stuck, is stopped, or is past its limit, as the Warden's close
+    reads it, and while its change is held; and else for the client, while they may answer one of
+    its versions, or accept its round."""
     place = work.place
     if place is None:
         return None
+    past = None if limits is None else limits.past(place)
+    if WaitsFor.THE_WARDEN in people and _waits_for_the_warden(place, past):
+        return WaitsFor.THE_WARDEN
     if WaitsFor.THE_CLIENT in people and (
         refusal_to_accept(place) is None or any(each.refusal is None for each in work.versions)
     ):
         return WaitsFor.THE_CLIENT
-    if WaitsFor.THE_WARDEN in people and _waits_for_the_warden(place):
-        return WaitsFor.THE_WARDEN
     return None
 
 
-def _waits_for_the_warden(place: Place) -> bool:
+def _waits_for_the_warden(place: Place, past: PastLimit | None) -> bool:
     if place.finished or place.ends_at_once:
         return False
-    # Without its time limit read, the close says nothing of work that's only late.
-    return place.held_unlifted is not None or refusal_to_close(place, past=None) in (
-        None,
-        CantClose.STOPPED,
-    )
+    return place.held_unlifted is not None or refusal_to_close(place, past) is None
 
 
-def _listed(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> ListedWork:
+def _listed(
+    work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor], limits: LimitsAt | None
+) -> ListedWork:
     member = work.member.name if isinstance(work, ShownWork) else None
-    return ListedWork(work=work.work, member=member, waits_for=waits_for(work, people))
+    return ListedWork(work=work.work, member=member, waits_for=waits_for(work, people, limits))
 
 
 def _read_each(

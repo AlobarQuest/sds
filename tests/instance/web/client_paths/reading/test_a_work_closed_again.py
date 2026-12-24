@@ -4,6 +4,7 @@ cancel and its stop read as the record holds them."""
 
 import pytest
 
+from sds.instance.web.may_do import the_client_may
 from sds.instance.web.record_reply import work_reply
 from sds.orchestrator.place import where_it_stands
 from sds.record.member_entries import MemberName
@@ -38,7 +39,7 @@ def test_the_reply_says_a_work_closed_again_is_closed_and_not_stopped(how):
         place=where_it_stands(work, entries),
         versions=(),
     )
-    replied = work_reply(shown)["work"]
+    replied = work_reply(shown, the_client_may)["work"]
     what_it_says(replied["place"], how)
 
 

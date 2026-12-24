@@ -1,8 +1,8 @@
 """The Warden's pages: the list of this client's works, `/warden`, and each work with its record,
-from the instance's Warden's reads, for viewing only (HQ decisions D-128 and D-129). It has no form
-but sign-out, and no button that answers, approves, accepts, closes, retries, or lifts. Signed out,
-it links to the Warden's sign-in and reads nothing. A login the instance refuses ends the Warden's
-session; a read that couldn't check is a 503 that lists no work."""
+from the instance's Warden's reads (HQ decisions D-128 and D-129). For work the Warden may do
+nothing to, a page has no form but sign-out; `tests/change_manager/acts/` holds the rest. Signed
+out, it links to the Warden's sign-in and reads nothing. A login the instance refuses ends the
+Warden's session; a read that couldn't check is a 503 that lists no work."""
 
 import pytest
 
@@ -46,7 +46,7 @@ def test_the_wardens_page_reads_the_wardens_read_with_the_wardens_token(
     assert headers["Authorization"] == f"Bearer {wardens_token.reveal()}"
 
 
-def test_the_wardens_pages_show_each_work_and_its_record_and_no_form_but_sign_out(
+def test_the_wardens_pages_show_each_work_and_its_record_and_no_form_where_no_act_has_an_effect(
     change_manager, instance, read_body, wardens_session
 ):
     work = read_body[wire.WORKS][0]

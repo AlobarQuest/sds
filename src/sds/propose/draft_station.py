@@ -15,16 +15,17 @@ reads it after. A reply the reader doesn't refuse, a draft or a case for the War
 as the model, with the cost of every send for that call. Nothing it replies decides: the conveyor
 reads the stored reply again, and writes the version or the case (rule 22).
 
-Every send adds a `DraftTried` to the record, before any reply is given, with the try's number,
-its cost, and, for a reply it can't use, the refusal. A reply the reader refuses, or the model
-station's couldn't check, is couldn't check: it gives no reply yet.
-The next ask sends again, with the refusal's fixed words after the ask, never the reply (rule 30),
-until the round holds `tries` of them. After the last, it sends no more and gives no reply, so the
-work waits at Propose and its time limit raises it as an alert (rule 21). The tries are counted from
-the record, so a restart gives none again, and the station keeps nothing in memory. Each try is
-also logged with the work, the round, its number, its cost, and the refusal, never the reply (rule
-23). A reply it gave that the conveyor couldn't keep, such as when adding it failed, is asked for
-again on the next ask, as a try more, under the same count.
+Every send adds a `DraftTried` to the record, before any reply is given, with the try's number, its
+cost, and, for a reply it can't use, the refusal. A reply the reader refuses, or the model station's
+couldn't check, is couldn't check: it gives no reply yet. The next ask sends again, with the
+refusal's fixed words after the ask, never the reply (rule 30), until it has sent `tries` of them.
+After the last, it sends no more and gives no reply, so the work waits at Propose and its time limit
+raises it as an alert (rule 21). The Warden's retry at Propose gives the round `tries` more: only
+the tries after the last one are counted, and their numbers go on from the ones before. The tries
+are counted from the record, so a restart gives none again, and the station keeps nothing in memory.
+Each try is also logged with the work, the round, its number, its cost, and the refusal, never the
+reply (rule 23). A reply it gave that the conveyor couldn't keep, such as when adding it failed, is
+asked for again on the next ask, as a try more, under the same count.
 """
 
 from collections.abc import Callable, Sequence
@@ -37,6 +38,7 @@ from sds.modules.model_station.contract import Conversation, Said, Speaker, Talk
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
 from sds.orchestrator.entries import CaseForTheWarden, DraftTried, Entry, Requested
+from sds.orchestrator.place import retried_here
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station
 from sds.propose.draft import FLAG, Refused, check_size_limit, read_draft
@@ -112,7 +114,7 @@ class DraftStation:
         tried = tuple(
             entry for entry in entries if type(entry) is DraftTried and entry.round == asking.round
         )
-        if len(tried) >= self._tries:
+        if len(tried) - _before_the_last_retry(entries, asking.round) >= self._tries:
             return None
         # Read before the send, so work with no request raises before anything is spent.
         request = request_of(asking.work, entries)
@@ -157,6 +159,15 @@ class DraftStation:
             cost=cost,
             reason=reason.value,
         )
+
+
+def _before_the_last_retry(entries: Sequence[Entry], round: int) -> int:
+    """How many of the round's tries came before the Warden's last retry of it at Propose."""
+    retries = retried_here(entries, Stage.PROPOSE, round)
+    if not retries:
+        return 0
+    before = entries[: next(at for at, entry in enumerate(entries) if entry is retries[-1])]
+    return sum(type(entry) is DraftTried and entry.round == round for entry in before)
 
 
 def _ask(call: ModelCall, tried: Sequence[DraftTried]) -> str:

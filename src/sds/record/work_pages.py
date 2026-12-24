@@ -15,18 +15,21 @@ can't wait:
 - for the client: the work stands anywhere but Decide or Verify; at Decide, it holds its line, the
   version's expiry, a cancel, or a stop there; at Verify, it holds no line there, or a stop. An
   exposure's notice is left out once it's marked rotated.
-- for the Warden: nothing there is stopped, and nothing there came to the Warden, is stuck, or is
-  held, or it ended there, by its last stage's line, or by a close or a cancel before Make. Work
-  stopped there is never left out, since a close or a cancel that came after the stop may have no
-  effect.
+- for the Warden: nothing there is stopped, came to the Warden, is stuck, or is held, and it arrived
+  there too late to be past the stage's limit; or it ended there, by its last stage's line, unless
+  that says it failed, or by a close or a cancel before Make. Work stopped there is left out only
+  for a close before Make, since a cancel that came after the stop may have no effect. A cancel at
+  Decide that stands beside Decide's line doesn't leave the work out either, since it may have come
+  after the line.
 
 PostgreSQL finds each work from the one before it by the table's primary key, `(work, number)`, and
 its last move from its end by the same key. What stands there it finds by the table's other key. So
 it reads a few entries of each work, whose bodies never leave the database.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Final, Protocol
 
@@ -41,6 +44,7 @@ from sds.orchestrator.entries import (
     Expired,
     Held,
     Moved,
+    Outcome,
     StageLine,
     Stopped,
     Stuck,
@@ -76,8 +80,12 @@ class NamesOnAPage:
 
 
 class WorkPages(Protocol):
-    def page(self, number: int, people: frozenset[WaitsFor]) -> NamesOnAPage:
-        """Page `number`, counted from 1, with the works that may wait for any of `people`."""
+    def page(
+        self, number: int, people: frozenset[WaitsFor], arrived_before: Mapping[Stage, datetime]
+    ) -> NamesOnAPage:
+        """Page `number`, counted from 1, with the works that may wait for any of `people`. Work
+        that arrived where it stands before its stage's time in `arrived_before` may be past its
+        limit there, so it may wait for the Warden; none is read so for a stage that isn't in it."""
         ...
 
     def entries(self, work: str) -> Sequence[Entry]:
@@ -85,12 +93,13 @@ class WorkPages(Protocol):
         ...
 
 
-def _holds(kinds: str) -> str:
-    """Whether the work holds, where it stands, an entry of a kind the parameter `kinds` lists."""
+def _holds(kinds: str, and_it: str = "") -> str:
+    """Whether the work holds, where it stands, an entry of a kind the parameter `kinds` lists, and
+    of which `and_it` is true."""
     return (
         "EXISTS (SELECT FROM record.entries held WHERE held.work = works.work"
         " AND held.stage = place.stage AND held.round = place.round"
-        f" AND held.kind = ANY(:{kinds}))"
+        f" AND held.kind = ANY(:{kinds}) {and_it})"
     )
 
 
@@ -104,7 +113,7 @@ WITH RECURSIVE works AS (
   ) later
 ), may_wait AS (
   SELECT works.work, works.at FROM works LEFT JOIN LATERAL (
-    SELECT moved.stage, moved.round FROM record.entries moved
+    SELECT moved.stage, moved.round, moved.at FROM record.entries moved
      WHERE moved.work = works.work AND moved.kind = :moved ORDER BY moved.number DESC LIMIT 1
   ) place ON true
   WHERE (:for_the_client AND (
@@ -113,11 +122,14 @@ WITH RECURSIVE works AS (
       OR (starts_with(works.work, :notice) AND NOT EXISTS (
         SELECT FROM record.entries mark WHERE mark.work = works.work AND mark.stage = :first
            AND mark.round = 1 AND mark.kind = :marked))
-    )) OR (:for_the_warden AND ({_holds("stopped")} OR (
-      {_holds("raised")}
-      AND NOT (place.stage = :last AND {_holds("line")})
-      AND NOT (place.stage = ANY(:before_make) AND {_holds("ended")})
-    )))
+    )) OR (:for_the_warden AND NOT (place.stage = ANY(:before_make) AND {_holds("closed")})
+      AND ({_holds("stopped")} OR (
+        ({_holds("raised")} OR EXISTS (
+          SELECT FROM unnest(CAST(:stages AS text[]), CAST(:times AS timestamptz[]))
+            AS late(stage, before) WHERE late.stage = place.stage AND place.at < late.before))
+        AND NOT (place.stage = :last AND {_holds("line", "AND held.body->>'outcome' <> :failed")})
+        AND NOT (place.stage = ANY(:before_make) AND {_holds("cancelled")} AND NOT {_holds("line")})
+      )))
 )
 SELECT (SELECT count(*) FROM works) AS works,
        ARRAY(SELECT work FROM works ORDER BY at DESC, work LIMIT :size OFFSET :before) AS names,
@@ -136,7 +148,9 @@ _KINDS_AND_STAGES: Final = {
     "stopped": _names(Stopped),
     "ends_the_wait_at_decide": _names(StageLine, Expired, Cancelled, Stopped),
     "raised": _names(CameToTheWarden, Stuck, Held),
-    "ended": _names(Closed, Cancelled),
+    "closed": _names(Closed),
+    "cancelled": _names(Cancelled),
+    "failed": Outcome.FAILED.value,
     "notice": EXPOSURE_WORK,
     "first": Stage.INTAKE.value,
     "decide": Stage.DECIDE.value,
@@ -152,8 +166,12 @@ class PostgresWorkPages:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def page(self, number: int, people: frozenset[WaitsFor]) -> NamesOnAPage:
+    def page(
+        self, number: int, people: frozenset[WaitsFor], arrived_before: Mapping[Stage, datetime]
+    ) -> NamesOnAPage:
         asked = {
+            "stages": [stage.value for stage in arrived_before],
+            "times": list(arrived_before.values()),
             "size": WORKS_ON_A_PAGE,
             "before": (number - 1) * WORKS_ON_A_PAGE,
             "for_the_client": WaitsFor.THE_CLIENT in people,

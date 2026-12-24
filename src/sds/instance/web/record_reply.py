@@ -19,13 +19,14 @@ versions.
 - Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or closed,
   and whether the client may accept or not accept the round it stands in, as
   `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't, `refusal`
-  names the `CantAccept` member, or `CouldntRead`. It also says whether the record says the work was
-  merged but not deployed, as `sds.release.not_deployed` judges it, and whether a setting was
-  changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160), each with null
-  for couldn't check. Neither names a setting or its value. It gives the commit the app runs while
-  its default branch catches up with a rollback, as `sds.watch_and_report.catching_up` reads it, or
-  null when it doesn't. A work that hasn't entered the flow has a null place. Its entries say the
-  rest.
+  names the `CantAccept` member, or `CouldntRead`. `may_do` lists the acts the person who reads the
+  work may do to it now, as `sds.instance.web.may_do` judges them. It also says whether the record
+  says the work was merged but not deployed, as `sds.release.not_deployed` judges it, and whether a
+  setting was changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160),
+  each with null for couldn't check. Neither names a setting or its value. It gives the commit the
+  app runs while its default branch catches up with a rollback, as
+  `sds.watch_and_report.catching_up` reads it, or null when it doesn't. A work that hasn't entered
+  the flow has a null place. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
@@ -45,6 +46,7 @@ null, how many times it was raised, and the name of the person who marked it rot
 from typing import Any
 
 from sds.decide.answering import CantAnswer
+from sds.instance.web.may_do import MayDo
 from sds.instance.web.wire import (
     ANSWER,
     BY,
@@ -60,6 +62,7 @@ from sds.instance.web.wire import (
     MARKED_BY,
     MAY_ACCEPT,
     MAY_ANSWER,
+    MAY_DO,
     MEMBER,
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
@@ -122,10 +125,11 @@ def page_reply(page: RecordPage, onboardings: tuple[ShownOnboarding, ...]) -> di
     }
 
 
-def work_reply(work: Shown | UnreadWork) -> dict[str, Any]:
-    """Raises what `row_of` raises for an entry that can't be put in a row."""
+def work_reply(work: Shown | UnreadWork, may_do: MayDo) -> dict[str, Any]:
+    """`may_do` says what the person who reads it may do. Raises what `row_of` raises for an entry
+    that can't be put in a row."""
     return {
-        WORK: _work(work) if isinstance(work, (ShownWork, ShownInstancesWork)) else None,
+        WORK: _work(work, may_do) if isinstance(work, (ShownWork, ShownInstancesWork)) else None,
         UNREAD: _unread(work) if isinstance(work, UnreadWork) else None,
         EXPOSURE: _exposure(work) if isinstance(work, ShownExposure) else None,
     }
@@ -168,7 +172,7 @@ def _onboarding(onboarding: ShownOnboarding) -> dict[str, object]:
     }
 
 
-def _work(work: ShownWork | ShownInstancesWork) -> dict[str, Any]:
+def _work(work: ShownWork | ShownInstancesWork, may_do: MayDo) -> dict[str, Any]:
     if isinstance(work, ShownWork):
         member = {CLIENT: work.member.client, NAME: work.member.name}
     else:
@@ -177,7 +181,7 @@ def _work(work: ShownWork | ShownInstancesWork) -> dict[str, Any]:
         WORK: work.work,
         MEMBER: member,
         ENTRIES: [_entry(entry) for entry in work.entries],
-        PLACE: _place(work.place, work.entries),
+        PLACE: _place(work.place, work.entries, may_do),
         VERSIONS: [_version(version) for version in work.versions],
     }
 
@@ -188,7 +192,9 @@ def _entry(entry: Entry) -> dict[str, object]:
     return row_of(entry) | {"at": entry.at.isoformat()}
 
 
-def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object] | None:
+def _place(
+    place: Place | None, entries: tuple[Entry, ...], may_do: MayDo
+) -> dict[str, object] | None:
     if place is None:
         return None
     refusal = refusal_to_accept(place)
@@ -204,6 +210,7 @@ def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object]
         RUNS_WHILE_THE_BRANCH_CATCHES_UP: catching_up(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),
+        MAY_DO: list(may_do(place, entries)),
     }
 
 

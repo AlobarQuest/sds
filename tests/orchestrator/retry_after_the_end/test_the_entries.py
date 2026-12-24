@@ -60,17 +60,11 @@ def test_a_retry_at_watch_and_report_with_a_name_that_isnt_text_is_refused(flow,
         retry(flow, name)
 
 
-@pytest.mark.parametrize(
-    "stage",
-    [
-        stage
-        for stage in Stage
-        if stage not in (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
-    ],
-)
-def test_a_retry_anywhere_but_make_verify_release_or_watch_and_report_is_refused(flow, stage):
+@pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.DECIDE])
+def test_a_retry_at_intake_or_at_decide_is_refused(flow, stage):
     with pytest.raises(
-        ValueError, match="^the Warden retries only at Make, Verify, Release, or Watch and report$"
+        ValueError,
+        match="^the Warden retries only at Propose, Make, Verify, Release, or Watch and report$",
     ):
         retry(flow, "", stage=stage)
 
