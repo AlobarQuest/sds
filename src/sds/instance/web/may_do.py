@@ -30,10 +30,13 @@ def the_client_may(place: Place, _entries: Sequence[Entry]) -> tuple[str, ...]:
 
 class TheWardenMay:
     """The Warden's acts, some of which rest on whether the work is past its time limit by the
-    instance's clock."""
+    instance's clock, and the retry at Propose on how many tries a draft gets, `draft_tries`."""
 
-    def __init__(self, limits: TimeLimits, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self, limits: TimeLimits, clock: Callable[[], datetime], *, draft_tries: int
+    ) -> None:
         self._limits = limits
+        self._draft_tries = draft_tries
         self._clock = clock
 
     def limits_now(self) -> LimitsAt:
@@ -43,7 +46,7 @@ class TheWardenMay:
         late = self.limits_now().past(place)
         refusals = {
             CLOSE: refusal_to_close(place, late),
-            RETRY: refusal_to_retry(place, late, entries),
+            RETRY: refusal_to_retry(place, late, entries, self._draft_tries),
             LIFT: refusal_to_lift(place, place.round, entries),
         }
         return tuple(act for act, refusal in refusals.items() if refusal is None)

@@ -68,6 +68,7 @@ class Stopping:
             checker or self.checker,
             arrived,
             limits=self.flow.limits,
+            draft_tries=self.flow.draft_tries,
         )
 
     def place(self):

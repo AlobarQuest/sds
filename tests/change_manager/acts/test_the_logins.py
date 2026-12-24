@@ -4,10 +4,17 @@ client's login is refused on the Warden's three acts, and the Warden's on the ca
 import pytest
 
 from sds.orchestrator.stages import Stage
-from tests.change_manager.acts.test_from_the_page_to_the_record import held, stuck, under_way
+from tests.change_manager.acts.test_from_the_page_to_the_record import (
+    failed_drafts,
+    held,
+    stuck,
+    under_way,
+)
 
 
-@pytest.mark.parametrize(("act", "make"), [("close", stuck), ("retry", stuck), ("lift", held)])
+@pytest.mark.parametrize(
+    ("act", "make"), [("close", stuck), ("retry", stuck), ("retry", failed_drafts), ("lift", held)]
+)
 def test_the_clients_login_is_refused_on_each_of_the_wardens_acts(act, make, people, token):
     flow = make()
     before = list(flow.record.kept)

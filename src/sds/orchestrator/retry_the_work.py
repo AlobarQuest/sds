@@ -1,11 +1,12 @@
-"""The Warden's retry: the Warden retries Make on work that SDS raised as stuck there (D-165),
-Verify on work waiting there past its time limit (D-135 and D-145, read for Verify), Release on work
-that SDS raised as stuck there, or on work waiting at Release past its time limit (HQ decisions
-D-127, D-128, D-144, and D-145), and Watch and report on work SDS raised as stuck there after a
-failed health check, because a step of the rollback was refused, failed, or couldn't be checked
-(D-158, D-162), on work waiting there past its time limit on a failed health check after the release
-that SDS couldn't say was failing before the merge, for a candidate with no statement (D-157 A), or
-on work closed or cancelled that SDS stopped there (D-153).
+"""The Warden's retry: the Warden retries Propose on a request past its time limit whose drafts used
+every try, Make on work that SDS raised as stuck there (D-165), Verify on work waiting there past
+its time limit (D-135 and D-145, read for Verify), Release on work that SDS raised as stuck there,
+or on work waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and
+Watch and report on work SDS raised as stuck there after a failed health check, because a step of
+the rollback was refused, failed, or couldn't be checked (D-158, D-162), on work waiting there past
+its time limit on a failed health check after the release that SDS couldn't say was failing before
+the merge, for a candidate with no statement (D-157 A), or on work closed or cancelled that SDS
+stopped there (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
@@ -15,12 +16,13 @@ and which must be the round where the work stands, then whether the Warden may r
 retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one entry
 is added: a `Retried`, at the stage and round where the work stands, naming the Warden the token
 checker names (rule 11) and a name read from the record, never from what arrived. For stuck work
-it's the call name of the stuck entry that stands there; for waiting work, that of the latest reply
-at the stage in the round, at Verify or at Release, or at Watch and report the failed health read's,
-which restarts Watch and report's time limit (D-146) and after which the stage asks for the rollback
-and the hold; for a stop on ended work, the stop's name. It adds no approval, no answer, and no
-directive (rule 7), and touches nothing outside the record. The steps it shares with the client's
-cancel and the Warden's close are `sds.orchestrator.one_act`'s.
+it's the call name of the stuck entry that stands there; for a request at Propose, the number of the
+round's last try of a draft; for other waiting work, that of the latest reply at the stage in the
+round, at Verify or at Release, or at Watch and report the failed health read's, which restarts
+Watch and report's time limit (D-146) and after which the stage asks for the rollback and the hold;
+for a stop on ended work, the stop's name. It adds no approval, no answer, and no directive (rule
+7), and touches nothing outside the record. The steps it shares with the client's cancel and the
+Warden's close are `sds.orchestrator.one_act`'s.
 
 The read and the add are two acts, so between them the Warden can close or stop the work, and
 another retry can come in. The earlier entry in the record wins, so the path reads the record again
@@ -35,8 +37,8 @@ and is refused by name. A retry of waiting work sent again within the limit the 
 is refused as not stuck or waiting, and the record adds nothing (rule 21); at Watch and report, so
 is one sent again past it, since the health read is retried once. A retry sent again once the work
 has gone round again names the round it was sent for, so it's refused as naming another round, and
-never retries the later round's call or stop (rule 21). Every retry names its round, at Make, at
-Release, and at Watch and report, so there's one rule for the field.
+never retries the later round's call or stop (rule 21). Every retry names its round, at Propose, at
+Make, at Release, and at Watch and report, so there's one rule for the field.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -58,6 +60,7 @@ from sds.orchestrator.record import Record
 from sds.orchestrator.retrying import CantRetry, refusal_to_retry, stop_to_lift
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import past_its_limit
+from sds.propose.tries_used import tries_of
 
 # The call name a retry is screened with before the record is read. It's never stored: the call
 # name a retry holds is read from the record.
@@ -73,17 +76,28 @@ class RetryArrival(Arrival):
 
 
 def retry_the_work(
-    record: Record, checker: ChecksALogin, arrived: object, *, limits: TimeLimits
+    record: Record,
+    checker: ChecksALogin,
+    arrived: object,
+    *,
+    limits: TimeLimits,
+    draft_tries: int,
 ) -> IntakeAnswer:
     """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
-    retry refused because it lost the race to a close or a stop, add an entry."""
+    retry refused because it lost the race to a close or a stop, add an entry. `limits` are the
+    stages' time limits, and `draft_tries` how many tries a draft at Propose gets."""
     # Another act's arrival names no round, and `take` refuses it before it asks `may`.
     named = arrived.round if type(arrived) is RetryArrival else None
-    return take(_retry(limits, named), record, checker, arrived)
+    return take(_retry(limits, draft_tries, named), record, checker, arrived)
 
 
 def _may_retry(
-    limits: TimeLimits, named: object, place: Place, kept: Sequence[Entry], at: datetime
+    limits: TimeLimits,
+    draft_tries: int,
+    named: object,
+    place: Place,
+    kept: Sequence[Entry],
+    at: datetime,
 ) -> IntakeAnswer | None:
     """None: the Warden may retry the work at `at`, in the round `named`, as it arrived, read from
     where it stands and `kept`, the entries about it the act read."""
@@ -92,7 +106,7 @@ def _may_retry(
         return round
     if round != place.round:
         return refused(Refusal.CANT_RETRY, CantRetry.ANOTHER_ROUND.value)
-    why = refusal_to_retry(place, past_its_limit(limits, place, at), kept)
+    why = refusal_to_retry(place, past_its_limit(limits, place, at), kept, draft_tries)
     return None if why is None else refused(Refusal.CANT_RETRY, why.value)
 
 
@@ -102,14 +116,16 @@ class _Retry(Act):
 
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Retried:
         # `take` asks `may` first, and it refuses work neither stuck, nor waiting with a reply, nor
-        # with a stop to lift. A stop is lifted only on ended work, so the text below is for the
-        # other two. Work waiting at Watch and report for the Warden's retry has a reply where it
-        # stands: its failed health read's.
+        # at Propose with every try used, nor with a stop to lift. A stop is lifted only on ended
+        # work, so the text below is for the others. Work waiting at Watch and report for the
+        # Warden's retry has a reply where it stands: its failed health read's.
         stop = stop_to_lift(place)
         if stop is not None:
             call_name = stop.name
         elif place.stuck is not None:
             call_name = place.stuck.call_name
+        elif place.stage is Stage.PROPOSE:
+            call_name = tries_of(kept, place.round)[-1].name
         elif place.replied is not None:
             call_name = place.replied.call_name
         else:
@@ -145,14 +161,14 @@ class _Retry(Act):
         return None
 
 
-def _retry(limits: TimeLimits, named: object) -> _Retry:
+def _retry(limits: TimeLimits, draft_tries: int, named: object) -> _Retry:
     """The retry in the round `named`, as it arrived."""
     return _Retry(
         name="retry",
         arrival=RetryArrival,
         entry=Retried,
         by=ActorKind.WARDEN,
-        may=partial(_may_retry, limits, named),
+        may=partial(_may_retry, limits, draft_tries, named),
         ended_as="stuck",
         cant=Refusal.CANT_RETRY,
     )

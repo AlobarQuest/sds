@@ -10,13 +10,17 @@ from sds.change_manager.page_text import WAITS_FOR_THE_WARDEN
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Closed, DraftTried, Lifted, Retried, Stopped
 from sds.orchestrator.stages import Stage
+from sds.propose.draft_tries import MOST_TRIES
 from tests.change_manager.test_pages import Page
 from tests.decide.conftest import WHO_ANSWERED
 from tests.orchestrator.close.conftest import WHO_CLOSED
+from tests.orchestrator.conftest import InMemoryRecord
 from tests.orchestrator.lift.conftest import held_work
 from tests.orchestrator.stuck.conftest import add_refusal, stuck_entry
 from tests.orchestrator.watch_and_report.conftest import Watching
-from tests.propose.station.conftest import MODEL
+from tests.propose.draft.conftest import reply
+from tests.propose.retried.conftest import failed_request
+from tests.propose.station.conftest import MODEL, WORDS, ScriptedModel, replied
 
 PAST = timedelta(hours=1, seconds=1)
 ENTRY = {"close": Closed, "retry": Retried, "lift": Lifted}
@@ -50,6 +54,15 @@ def held():
     return held_work().flow
 
 
+def failed_drafts(*more):
+    """A request past its limit at Propose, whose drafts all failed; its model answers `more`
+    next."""
+    model = ScriptedModel(*(replied(WORDS) for _ in range(MOST_TRIES)), *more)
+    flow = failed_request(InMemoryRecord(), model)
+    flow.now += PAST
+    return flow
+
+
 # Each work with the acts its page has for the Warden.
 WORKS = {
     **{f"under way at {stage.value}": (lambda at=stage: under_way(at), []) for stage in Stage},
@@ -57,6 +70,7 @@ WORKS = {
     **{f"stopped at {stage.value}": (lambda at=stage: stopped(at), ["close"]) for stage in Stage},
     "stuck": (stuck, ["close", "retry"]),
     "held": (held, ["close", "lift"]),
+    "its drafts failed": (failed_drafts, ["close", "retry"]),
 }
 
 
@@ -79,7 +93,24 @@ def test_the_wardens_page_has_each_act_that_has_an_effect_and_each_reaches_the_r
         assert act not in warden.acts()
 
 
-def test_a_request_past_its_limit_at_propose_has_a_close_and_no_retry(people):
+def test_the_warden_retries_a_request_from_its_page_until_a_draft_can_be_used(people):
+    flow = failed_drafts(*(replied(WORDS) for _ in range(MOST_TRIES)), replied(reply()))
+    _client, warden = people(flow)
+    assert warden.does("retry").status_code == 303
+    for _ in range(MOST_TRIES + 2):
+        flow.step()
+    assert warden.acts() == []
+    flow.now += PAST
+    assert warden.does("retry").status_code == 303
+    assert flow.step().kind is StepKind.REPLIED
+    assert [entry.number for entry in flow.of(DraftTried)] == list(range(1, MOST_TRIES * 2 + 2))
+    assert [(entry.by, entry.stage, entry.name) for entry in flow.of(Retried)] == [
+        (WHO_CLOSED, Stage.PROPOSE, str(MOST_TRIES)),
+        (WHO_CLOSED, Stage.PROPOSE, str(MOST_TRIES * 2)),
+    ]
+
+
+def test_a_request_past_its_limit_with_tries_left_has_a_close_and_no_retry(people):
     flow = under_way(Stage.PROPOSE)
     place = {"work": flow.work, "stage": Stage.PROPOSE, "round": 1, "at": flow.now}
     flow.record.add(DraftTried(**place, by=MODEL, number=1, cost=0, reason=None))

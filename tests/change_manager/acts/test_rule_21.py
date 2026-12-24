@@ -6,6 +6,7 @@ from sds.orchestrator.entries import Cancelled, Retried
 from sds.orchestrator.stages import Stage
 from tests.change_manager.acts.test_from_the_page_to_the_record import (
     ENTRY,
+    failed_drafts,
     held,
     late,
     stuck,
@@ -16,8 +17,14 @@ from tests.orchestrator.stuck.conftest import add_refusal, stuck_entry
 
 @pytest.mark.parametrize(
     ("act", "make"),
-    [("close", lambda: late(Stage.DECIDE)), ("close", stuck), ("retry", stuck), ("lift", held)],
-    ids=["close before Make", "close", "retry", "lift"],
+    [
+        ("close", lambda: late(Stage.DECIDE)),
+        ("close", stuck),
+        ("retry", stuck),
+        ("retry", failed_drafts),
+        ("lift", held),
+    ],
+    ids=["close before Make", "close", "retry", "retry at Propose", "lift"],
 )
 def test_rule_21_a_wardens_act_sent_twice_adds_one_entry(act, make, people):
     flow = make()

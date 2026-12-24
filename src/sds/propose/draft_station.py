@@ -21,11 +21,11 @@ couldn't check, is couldn't check: it gives no reply yet. The next ask sends aga
 refusal's fixed words after the ask, never the reply (rule 30), until it has sent `tries` of them.
 After the last, it sends no more and gives no reply, so the work waits at Propose and its time limit
 raises it as an alert (rule 21). The Warden's retry at Propose gives the round `tries` more: only
-the tries after the last one are counted, and their numbers go on from the ones before. The tries
-are counted from the record, so a restart gives none again, and the station keeps nothing in memory.
-Each try is also logged with the work, the round, its number, its cost, and the refusal, never the
-reply (rule 23). A reply it gave that the conveyor couldn't keep, such as when adding it failed, is
-asked for again on the next ask, as a try more, under the same count.
+the tries after the last one are counted (`tries_used`), and their numbers go on from the ones
+before. The tries are counted from the record, so a restart gives none again, and the station keeps
+nothing in memory. Each try is also logged with the work, the round, its number, its cost, and the
+refusal, never the reply (rule 23). A reply it gave that the conveyor couldn't keep, such as when
+adding it failed, is asked for again on the next ask, as a try more, under the same count.
 """
 
 from collections.abc import Callable, Sequence
@@ -38,13 +38,13 @@ from sds.modules.model_station.contract import Conversation, Said, Speaker, Talk
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
 from sds.orchestrator.entries import CaseForTheWarden, DraftTried, Entry, Requested
-from sds.orchestrator.place import retried_here
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station
 from sds.propose.draft import FLAG, Refused, check_size_limit, read_draft
 from sds.propose.draft_tries import check_draft_tries
 from sds.propose.refusals import Refusal
 from sds.propose.stage import DRAFT_CALL, request_of
+from sds.propose.tries_used import every_try_is_used, tries_of
 from sds.propose.what_it_may_touch import REQUEST_KINDS
 
 LOG = structlog.get_logger(__name__)
@@ -111,11 +111,9 @@ class DraftStation:
         if not isinstance(call, ModelCall) or call.name != DRAFT_CALL:
             raise ValueError("the draft station takes only the draft call at Propose")
         entries = self._record.entries(asking.work)
-        tried = tuple(
-            entry for entry in entries if type(entry) is DraftTried and entry.round == asking.round
-        )
-        if len(tried) - _before_the_last_retry(entries, asking.round) >= self._tries:
+        if every_try_is_used(entries, asking.round, self._tries):
             return None
+        tried = tries_of(entries, asking.round)
         # Read before the send, so work with no request raises before anything is spent.
         request = request_of(asking.work, entries)
         said = self._model.send(Conversation(SYSTEM, (Turn(Speaker.SDS, _ask(call, tried)),)))
@@ -159,15 +157,6 @@ class DraftStation:
             cost=cost,
             reason=reason.value,
         )
-
-
-def _before_the_last_retry(entries: Sequence[Entry], round: int) -> int:
-    """How many of the round's tries came before the Warden's last retry of it at Propose."""
-    retries = retried_here(entries, Stage.PROPOSE, round)
-    if not retries:
-        return 0
-    before = entries[: next(at for at, entry in enumerate(entries) if entry is retries[-1])]
-    return sum(type(entry) is DraftTried and entry.round == round for entry in before)
 
 
 def _ask(call: ModelCall, tried: Sequence[DraftTried]) -> str:

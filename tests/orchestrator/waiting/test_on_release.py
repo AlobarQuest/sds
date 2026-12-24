@@ -23,7 +23,11 @@ def retry(flow):
     token = SecretValue(f"made-up-{secrets.token_hex(16)}")
     arrival = RetryArrival(work=flow.work, token=token, at=flow.now, round=1)
     return retry_the_work(
-        flow.record, KnowsOneToken(token, who=flow.warden), arrival, limits=flow.limits
+        flow.record,
+        KnowsOneToken(token, who=flow.warden),
+        arrival,
+        limits=flow.limits,
+        draft_tries=flow.draft_tries,
     )
 
 

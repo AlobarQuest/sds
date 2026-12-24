@@ -41,6 +41,7 @@ from sds.instance.json_logs import server_log_config
 from sds.instance.settings import Settings
 from sds.instance.web.application import web_application
 from sds.instance.wiring import Outside, Wired
+from sds.propose.draft_tries import DRAFT_TRIES
 
 LOG = structlog.get_logger(__name__)
 
@@ -77,6 +78,7 @@ def instance_application(
         onboardings=outside.onboardings,
         clock=clock,
         limits=wired.orchestrator.limits,
+        draft_tries=settings.value_of(DRAFT_TRIES),
         alerts=wired.health.alerts,
         runner=wired.health.look,
         heartbeat=heartbeat.set_up,

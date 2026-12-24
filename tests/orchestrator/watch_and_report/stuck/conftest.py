@@ -172,4 +172,6 @@ def wardens_retry(watching, later=timedelta(0)):
     """The Warden's retry of `watching`'s work, through its path, `later` after the flow's time."""
     flow = watching.flow
     arrived = RetryArrival(work=flow.work, token=TOKEN, at=flow.now + later, round=1)
-    return retry_the_work(flow.record, KnowsOneToken(TOKEN), arrived, limits=flow.limits)
+    return retry_the_work(
+        flow.record, KnowsOneToken(TOKEN), arrived, limits=flow.limits, draft_tries=flow.draft_tries
+    )

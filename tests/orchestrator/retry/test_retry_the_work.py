@@ -256,7 +256,8 @@ def test_a_retry_of_work_that_isnt_stuck_never_makes_an_entry(flow, retry, monke
     entry that names no stuck call."""
     flow.run_to(Stage.RELEASE)
     monkeypatch.setattr(
-        "sds.orchestrator.retry_the_work.refusal_to_retry", lambda place, past, kept: None
+        "sds.orchestrator.retry_the_work.refusal_to_retry",
+        lambda place, past, kept, draft_tries: None,
     )
     with pytest.raises(
         ValueError, match="^only stuck work, or work with a reply where it stands, is retried$"

@@ -4,10 +4,15 @@ lift, beside `page_text`, the home of the rest."""
 from types import MappingProxyType
 from typing import Final
 
+from sds.change_manager import page_text
 from sds.intake.answers import Refusal
 
 NOT_CONFIRMED: Final = "Tick the box to confirm, then send it again. Nothing was sent."
 NOTHING_SENT: Final = "The work couldn't be read, so nothing was sent. Try again in a few minutes."
+# Why nothing was sent, when the instance refused to read the work again before the act.
+LOGIN_ENDED: Final = f"{page_text.WARDENS_LOGIN_ENDED} So nothing was sent."
+NO_SUCH_WORK: Final = "The client has no such work, so nothing was sent."
+READ_REFUSED: Final = "The instance refused to read the work, so nothing was sent."
 COULDNT_CHECK: Final = (
     "SDS couldn't tell whether this was recorded. Open the work to see where it stands."
 )
