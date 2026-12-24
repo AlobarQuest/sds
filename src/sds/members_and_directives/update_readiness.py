@@ -18,7 +18,8 @@ Each missing item is in words the client can act on. It names a dependency only 
 a check only in a check's, and never repeats a version's text, which can hold a credential.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Final, Protocol
 
 from sds.checks.result import Answer
@@ -29,7 +30,7 @@ from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_rule import Protection
 from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.pushed_checks import Ran
-from sds.modules.github.reader import LOCK_FILE, MANIFEST
+from sds.modules.github.reader import LOCK_FILE, MANIFEST, NO_ENTRY
 from sds.modules.toolchain.npm import Refusal, direct_dependencies, has_workspaces, refusals
 from sds.verify.major_version import is_a_full_version
 
@@ -112,26 +113,58 @@ def update_readiness(
     return found
 
 
+def npms_kind(repository: ReadsNpmsFiles, head: str) -> list[Found]:
+    """What npm's manifest and lock file at `head` lack to be of the kind SDS serves. The lock file
+    is judged as `npms_files` judges it. One dependency SDS can't update keeps no app from being
+    served: only `npms_files` names it."""
+    read = _npms_read(repository, head)
+    return [read.found, _lock(read.locked)]
+
+
 def npms_files(repository: ReadsNpmsFiles, head: str) -> list[Found]:
     """What npm's manifest and lock file at `head` lack for the later stages to serve them."""
+    read = _npms_read(repository, head)
+    kinds = [kind for kind in Refusal if kind in read.refused.values()]
+    items = [
+        lacks(_kept(kind, [name for name, why in read.refused.items() if why is kind]))
+        for kind in kinds
+    ]
+    return [read.found, *items, _lock(read.locked), _full_versions(read.locked)]
+
+
+@dataclass(frozen=True)
+class _NpmsRead:
+    """`found` is what the manifest lacks, `refused` each direct dependency SDS can't update, and
+    `locked` the lock file's answer about the others: about none, when the manifest lacks
+    something."""
+
+    found: Found
+    refused: Mapping[str, Refusal]
+    locked: GitHubAnswer[dict[str, str]]
+
+
+def _npms_read(repository: ReadsNpmsFiles, head: str) -> _NpmsRead:
     manifest = repository.manifest_text(head)
+    found = _manifest(manifest)
+    if manifest.value is None or found != PASSED:
+        return _NpmsRead(found, {}, repository.locked_versions(head, ()))
+    refused = refusals(manifest.value)
+    names = sorted(direct_dependencies(manifest.value) - set(refused))
+    return _NpmsRead(found, refused, repository.locked_versions(head, names))
+
+
+def _manifest(manifest: GitHubAnswer[str]) -> Found:
+    """Whether npm's manifest is there, in a form the toolchain module reads, with no workspaces."""
     if manifest.answer is not Read.THE_ANSWER or manifest.value is None:
-        return [_unserved(manifest, MANIFEST_ITEM, MANIFEST), _lock(repository, head, ())]
+        return _unserved(manifest, MANIFEST_ITEM, MANIFEST)
     try:
-        names = direct_dependencies(manifest.value)
-        refused = refusals(manifest.value)
+        refusals(manifest.value)
         workspaces = has_workspaces(manifest.value)
     except CouldntCheckError as error:
         # Not swallowed: the manifest was read whole, so it's missing in a form npm reads, with
         # the toolchain module's fixed reason.
-        return [lacks(_usable(MANIFEST, str(error))), _lock(repository, head, ())]
-    if workspaces:
-        return [lacks(WORKSPACES_ITEM), _lock(repository, head, ())]
-    kinds = [kind for kind in Refusal if kind in refused.values()]
-    items = [
-        lacks(_kept(kind, [name for name, why in refused.items() if why is kind])) for kind in kinds
-    ]
-    return [*items, _lock(repository, head, sorted(names - set(refused)))]
+        return lacks(_usable(MANIFEST, str(error)))
+    return lacks(WORKSPACES_ITEM) if workspaces else PASSED
 
 
 def _kept(refusal: Refusal, names: list[str]) -> str:
@@ -146,11 +179,17 @@ def _kept(refusal: Refusal, names: list[str]) -> str:
     return f"a {MANIFEST} that SDS can update: {refusal.value}"
 
 
-def _lock(repository: ReadsNpmsFiles, head: str, names: Iterable[str]) -> Found:
-    locked = repository.locked_versions(head, names)
+def _lock(locked: GitHubAnswer[dict[str, str]]) -> Found:
+    """Whether the lock file is there, and SDS can use it."""
     if locked.answer is not Read.THE_ANSWER or locked.value is None:
         return _unserved(locked, LOCK_FILE_ITEM, LOCK_FILE)
-    loose = [name for name, version in locked.value.items() if not is_a_full_version(version)]
+    return PASSED
+
+
+def _full_versions(locked: GitHubAnswer[dict[str, str]]) -> Found:
+    """Whether each version the lock file gives is a full one. One that gave none is `_lock`'s."""
+    versions = locked.value or {}
+    loose = [name for name, version in versions.items() if not is_a_full_version(version)]
     return lacks(f"a full version in {LOCK_FILE} for {listed(loose)}") if loose else PASSED
 
 
@@ -163,6 +202,9 @@ def _unserved(read: GitHubAnswer[object], item: str, path: str) -> Found:
 
 def _usable(path: str, reason: str) -> str:
     return f"a {path} that SDS can read: {reason}"
+
+
+NOT_LOCKED_ITEM: Final = _usable(LOCK_FILE, NO_ENTRY)
 
 
 def _ran(ran: Ran) -> Found:

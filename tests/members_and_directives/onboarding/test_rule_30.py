@@ -12,6 +12,13 @@ WRONG = {
     "a health host that isn't a host": FOOTPRINT.replace(
         'health_host = "app.example.test"', 'health_host = "made-up-text/x"'
     ),
+    "a health host with a part too long": FOOTPRINT.replace(
+        'health_host = "app.example.test"', f'health_host = "{"a" * 64}.made-up-text.test"'
+    ),
+    "a running commit host too long": FOOTPRINT.replace(
+        'running_commit_host = "app.example.test"',
+        f'running_commit_host = "{"a." * 126}made-up-text"',
+    ),
     "a port that isn't one": FOOTPRINT.replace("port = 3000", "port = 0"),
     "a database to create that the footprint doesn't name": FOOTPRINT.replace(
         'databases = ["database-resource-1"]\n', ""

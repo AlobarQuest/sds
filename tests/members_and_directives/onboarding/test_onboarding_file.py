@@ -94,3 +94,21 @@ def test_a_file_of_another_shape_is_refused_without_repeating_it(text):
     with pytest.raises(OnboardingFileError) as refused:
         read(text)
     assert "made-up-text" not in str(refused.value)
+
+
+@pytest.mark.parametrize("key", ["running_commit_host", "health_host"])
+@pytest.mark.parametrize("host", [f"{'a' * 64}.example.test", f"{'a.' * 126}test"])
+def test_a_host_longer_than_dns_takes_is_refused_in_plain_words(key, host):
+    with pytest.raises(OnboardingFileError) as refused:
+        read(FOOTPRINT.replace(f'{key} = "app.example.test"', f'{key} = "{host}"'))
+    assert str(refused.value) == (
+        f"the file's deploys.{key} is too long to be a host's: it can have 253 characters, and 63"
+        " in each part between dots"
+    )
+
+
+def test_a_host_as_long_as_dns_takes_is_read():
+    host = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61])
+    entry = read(FOOTPRINT.replace("app.example.test", host))
+    assert entry.deploys is not None
+    assert len(entry.deploys.health_host) == 253

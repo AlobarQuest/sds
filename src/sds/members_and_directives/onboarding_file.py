@@ -44,8 +44,9 @@ it at, each once.
 member's checks before a person has seen the change, and SDS can't tell a production secret from a
 test one. A test-only secret, and one that only a deploy from the default branch uses, are a no.
 
-A key missing, a key of another name, or a value of another type is refused, and so is a footprint
-that fails its checks. `OnboardingFileError` names what's wrong and never repeats a value.
+A key missing, a key of another name, or a value of another type is refused, and so is a host longer
+than DNS takes (`host_length`), and a footprint that fails its checks. `OnboardingFileError` names
+what's wrong and never repeats a value.
 """
 
 import tomllib
@@ -57,6 +58,7 @@ from sds.identity_and_secrets.landlord_create_app import AppAsk
 from sds.identity_and_secrets.landlord_create_change_manager import ChangeManagerAsk
 from sds.identity_and_secrets.landlord_create_database import DatabaseAsk
 from sds.members_and_directives.footprint import Migrations
+from sds.members_and_directives.host_length import TOO_LONG, is_too_long
 from sds.members_and_directives.onboarding_proposal import (
     AppToCreate,
     DatabaseToCreate,
@@ -211,7 +213,12 @@ def _deploys(value: object) -> AppAt | None:
     if type(value) is not dict:
         raise OnboardingFileError(f"the file's {DEPLOYS} isn't a table")
     _exactly(value, set(APP_AT), set(APP_AT), f"the file's {DEPLOYS}")
-    return AppAt(**{key: _text(value[key], f"{DEPLOYS}.{key}") for key in APP_AT})
+    at = AppAt(**{key: _text(value[key], f"{DEPLOYS}.{key}") for key in APP_AT})
+    hosts = {"running_commit_host": at.running_commit_host, "health_host": at.health_host}
+    for key, host in hosts.items():
+        if is_too_long(host):
+            raise OnboardingFileError(f"the file's {DEPLOYS}.{key} is {TOO_LONG}")
+    return at
 
 
 def _migrations(value: object) -> tuple[str, str, tuple[str, ...]] | None:

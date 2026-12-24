@@ -41,8 +41,7 @@ def file_text(
     if replies.text(contents, "path") != path:
         raise CouldntCheck(f"GitHub answered for something other than {what}")
     size = replies.whole_number(contents, "size")
-    if size > LARGEST_FILE:
-        raise Unusable(f"{what} is over {LARGEST_FILE_MIB} MiB, the most SDS reads")
+    refuse_too_large(size, what)
     sent = contents
     if replies.text(contents, "encoding") == NOT_SENT:
         sha = replies.commit(contents, "sha")
@@ -52,6 +51,15 @@ def file_text(
     raw = _decoded(sent, what)
     if len(raw) != size:
         raise CouldntCheck(f"{what} GitHub sent isn't the size GitHub gives for it")
+    return utf8_text(raw, what)
+
+
+def refuse_too_large(size: int, what: str) -> None:
+    if size > LARGEST_FILE:
+        raise Unusable(f"{what} is over {LARGEST_FILE_MIB} MiB, the most SDS reads")
+
+
+def utf8_text(raw: bytes, what: str) -> str:
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:

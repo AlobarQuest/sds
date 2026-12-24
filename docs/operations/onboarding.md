@@ -1,5 +1,8 @@
 # Onboarding a member, and correcting its onboarding
 
+Before a client has an instance, `sds-readiness` says what an app still needs, and drafts the member's file:
+[What an app needs before it's onboarded](onboarding-readiness.md).
+
 `sds-onboard` does the next step of one member's onboarding and stops, so running it again is always
 safe. The Warden runs it in the instance's container, with the member's file, whose form is in
 `src/sds/members_and_directives/onboarding_file.py`:
@@ -9,7 +12,8 @@ docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/set
   --footprint <file> --by "<the Warden's name>"
 ```
 
-`<file>` is its path in the container. Its answer about the checks' secrets is explained in
+`<file>` is its path in the container. A host in it can have 253 characters, and 63 in each part between dots; a
+longer one is refused. Its answer about the checks' secrets is explained in
 [Putting SDS on a server](server-run.md).
 
 1. The first run checks the member's readiness and proposes the onboarding. Its last line gives
