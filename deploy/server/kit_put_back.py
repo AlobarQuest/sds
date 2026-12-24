@@ -16,9 +16,8 @@ the settings file names, and does far less than a run of the kit:
   read, that file waits for the next pass, and nothing else does.
 - A container is restarted only for a file that it reads at its start.
 
-What needs nothing from Bitwarden goes back first, everywhere. Each piece that fails is reported by
-name, and the others go on. Every step looks first, so a second pass finds nothing to do (rule 21).
-"""
+What needs no secret goes back first, everywhere. Each piece that fails is reported by name, and the
+others go on. Every step looks first, so a second pass finds nothing to do (rule 21)."""
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
@@ -62,8 +61,8 @@ SPOKEN: Final = {INSTANCE: "the instance's", CHANGE_MANAGER: "Change Manager's"}
 @dataclass
 class Pass:
     """What one pass put back and restarted, by name, and what it couldn't, with why. `made` is what
-    it had the landlord make new, and `removed` each copy it removed. It asks Bitwarden for nothing
-    more past `ask_until`."""
+    the landlord made new, for this pass or for one that was cut off before placing it, and
+    `removed` each copy it removed. It asks Bitwarden for nothing more past `ask_until`."""
 
     ask_until: float
     put_back: list[str] = field(default_factory=list)
@@ -123,7 +122,6 @@ def put_back(kit: Kit) -> Pass:
     if instance is not None:
         _put_settings(kit, done, INSTANCE, instance, lambda: _instances_text(kit))
         _join(kit, done, instance, "the instance's network join")
-        _put_credential(kit, done, landlord, instance)
     if manager is not None:
         text = change_managers_settings(kit.settings)
         _put_settings(kit, done, CHANGE_MANAGER, manager, lambda: text)
@@ -132,6 +130,8 @@ def put_back(kit: Kit) -> Pass:
             _put_secret(kit, done, landlord.id, f"the landlord's {each.file}", each)
     if instance is not None:
         _put_instances_secrets(kit, done, instance.id)
+        # Last, so that a landlord slow to make it takes none of the time Bitwarden is given.
+        _put_credential(kit, done, landlord, instance)
     # The landlord reads nothing the pass places at its start, so it's never due a restart.
     for part, found in ((INSTANCE, instance), (CHANGE_MANAGER, manager), (LANDLORD, landlord)):
         if found is not None:
@@ -242,11 +242,16 @@ def _put_credential(kit: Kit, done: Pass, landlord: Details | None, instance: De
             raise failed("it isn't the one the landlord knows; it's left as it is: run the kit")
         if known:
             return False
-        given = credential.left()
-        if given is None:
-            given = credential.make()
+        left = credential.left()
+        if left is None:
+            made = credential.make()
+            # Named even when it can't be placed: the old one has ended.
             done.made.append(name)
-        credential.place(given)
+            credential.place(made)
+        else:
+            credential.place(left)
+            # Named here too: the pass that made it may have been cut off before its line.
+            done.made.append(name)
         return True
 
     if done.put(name, step) is None:

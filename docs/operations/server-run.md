@@ -187,9 +187,11 @@ out.
 ```
 
 It prints one JSON line, and so does each of the timer's: `journalctl -u sds-put-back.service`. `said` is `put
-back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; `made` names a credential it had the landlord make
-new, and `removed` a copy of it that it removed; and `reason` names each thing it couldn't do, and why. It exits 0 for passed, 1 for failed, and 3 for couldn't check. A pass may
-take two minutes. It gives way while the kit runs, and a run of the kit waits up to three minutes for a pass.
+back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; `made` names a new
+credential, in the pass that had the landlord make it and in the one that places it; `removed` names a copy of
+it that was removed; and `reason` names each thing it couldn't do, and why. It exits 0 for passed, 1 for failed,
+and 3 for couldn't check. A pass may take two minutes. It gives way while the kit runs, and a run of the kit
+waits up to three minutes for a pass.
 
 **To hold it,** as [a restore](restore.md) does:
 

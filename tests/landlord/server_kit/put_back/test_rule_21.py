@@ -210,7 +210,7 @@ def test_rule_21_a_pass_cut_off_before_the_place_is_finished_with_the_same_crede
     assert (code, line["made"], changes) == (3, [], [])
     whole.server.failing.clear()
     code, line, changes = whole.put_back()
-    assert (code, line["made"], line["put_back"]) == (0, [], ["the instance's landlord-credential"])
+    assert code == 0 and line["made"] == line["put_back"] == ["the instance's landlord-credential"]
     assert "issue credential" not in changes
     assert new.files[CREDENTIAL][0] == first and landlords[HASHES] == hashes
     assert FIRST_COPY not in landlords
@@ -306,4 +306,5 @@ def test_rule_21_a_place_never_goes_to_a_container_that_took_the_name_after_the_
     [new] = replaced
     assert new.files == {}
     code, line, _ = whole.put_back()
-    assert (code, line["made"]) == (0, []) and new.files.keys() == INSTANCES_FILES
+    assert code == 0 and new.files.keys() == INSTANCES_FILES
+    assert whole.server.issued_said.count("a new credential for") == 2

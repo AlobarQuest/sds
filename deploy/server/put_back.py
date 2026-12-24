@@ -15,8 +15,9 @@ was going has ended.
 
 A pass prints one JSON line for its client: `said` is `put back`, `nothing needed`, or `couldn't
 check`, with what it put back and restarted, by name, and the reason for each thing it couldn't.
-`made` names what it had the landlord make new, and `removed` each copy it removed. No line holds a
-secret or its hash. It exits 0 for passed, 1 for failed, and 3 for couldn't check."""
+`made` names what the landlord made new, for this pass or for one cut off before it placed it, and
+`removed` each copy it removed. No line holds a secret or its hash. It exits 0 for passed, 1 for
+failed, and 3 for couldn't check."""
 
 import argparse
 import os

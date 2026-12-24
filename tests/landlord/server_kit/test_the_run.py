@@ -311,10 +311,10 @@ def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_
     assert "another client" in lines[-2]["reason"]
 
 
-@pytest.mark.parametrize("line", ['landlord_credential = "00000000-0000-4000-8000-000000000017"'])
 def test_a_settings_file_that_still_gives_a_stored_credential_is_refused_by_name(
-    changed_settings, line, capsys, tmp_path
+    changed_settings, capsys, tmp_path
 ):
+    line = 'landlord_credential = "00000000-0000-4000-8000-000000000017"'
     path = changed_settings(("[secrets]\n", f"[secrets]\n{line}\n"))
     assert main([str(path)], kit_for=never, user=lambda: 0, lock=tmp_path / "lock") == 1
     [refusal] = said(capsys)

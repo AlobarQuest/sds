@@ -35,9 +35,8 @@ def test_rule_23_no_value_is_in_a_line_an_argument_or_a_file_on_the_server(whole
     for value in (*whole.bitwarden.held.values(), credential, hash_of(credential)):
         assert value not in everything
     for box in whole.server.boxes.values():
-        assert credential not in box.environment.values()
-    for box in whole.server.boxes.values():
-        assert not set(whole.bitwarden.held.values()) & set(box.environment.values())
+        values = {*whole.bitwarden.held.values(), credential}
+        assert not values & set(box.environment.values())
 
 
 def test_rule_23_a_secret_of_the_wrong_shape_is_named_without_its_value(whole):
