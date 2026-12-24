@@ -26,6 +26,12 @@ class Fields:
             raise FieldError(f"its {name} isn't what was added")
         return value
 
+    def anything(self, name: str) -> object:
+        """The value as it is, for a reader that judges its type itself."""
+        if name not in self._left:
+            raise FieldError(f"it has no {name}")
+        return self._left.pop(name)
+
     def text(self, name: str) -> str:
         return self.take(name, str)
 

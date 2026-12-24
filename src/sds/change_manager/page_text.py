@@ -17,7 +17,8 @@ and a name the map doesn't hold gets fixed text too.
   member's name, held the same way.
 - `FOOTPRINT_LABELS`, `ADDED_BY_TEXT`, `READINESS_TEXT`, and `ONBOARDING_ANSWERED_TEXT`: an
   onboarding's page's labels and plain words, by the names and values its content and answer hold
-  (`sds.members_and_directives.onboarding_proposal`, D-174). A value the map doesn't hold is shown
+  (`sds.members_and_directives.onboarding_proposal`, D-174). `TAKE_OVER_LABELS`, `STORAGE_TEXT`,
+  and `BACKUP_TEXT` are the same for what it takes over. A value the map doesn't hold is shown
   as it is.
 - `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
   member falls through, the page's status and its text: 403 for a refused login, 409 for the rest.
@@ -246,6 +247,42 @@ FOOTPRINT_LABELS: Final = MappingProxyType(
         "deploys": "Where it runs",
         "migrations": "Its migrations",
     }
+)
+# What taking over an app that already runs would take.
+TAKE_OVER: Final = "The app SDS would take over"
+TAKE_OVER_SAID: Final = (
+    "This app already runs. If you approve, you let SDS take it over. Nothing has changed yet, and"
+    " the app's data stays where it is."
+)
+TAKE_OVER_LABELS: Final = MappingProxyType(
+    {
+        "app": "The app",
+        "source": "Where its code comes from",
+        "domains": "Its domains",
+        "settings": "Its settings, by name only",
+        "storage": "Its storage",
+        "databases": "Its databases SDS would take over",
+        "other_database_hosts": "Other databases its settings point to, which SDS wouldn't take",
+        "list_fingerprint": "Fingerprint of the whole list, as SDS keeps it",
+    }
+)
+HOSTINGS_ID: Final = "at the hosting:"
+STORAGE_TEXT: Final = MappingProxyType({"volume": "Volume", "file": "File", "folder": "Folder"})
+SEEN_AT: Final = "which the app sees at"
+ON_THE_SERVER_AT: Final = "on the server at"
+VERSION_OF_IT: Final = "Version"
+BACKUP_TEXT: Final = MappingProxyType(
+    {
+        "passed": "Its backup was restored in a test, and every table had all its rows.",
+        "failed": "Its backup failed a test restore:",
+        "couldn't check": "Whether its backup restores couldn't be checked:",
+    }
+)
+NAMED_BY: Final = "named by"
+COULDNT_BE_CHECKED: Final = "Couldn't be checked"
+HOSTS_COULDNT_BE_CHECKED: Final = "Couldn't be checked, since the app's settings couldn't be read."
+SETTINGS_UNCHECKED: Final = (
+    "These settings may point to a database too, and which one couldn't be checked"
 )
 YES: Final = "Yes"
 NO: Final = "No"

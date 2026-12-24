@@ -20,6 +20,10 @@
    every create again, which is safe: the landlord answers a name it already created for the
    client with that resource, and creates nothing second (B7).
 
+   An approved onboarding that takes over an existing app (`take_over`) is refused here instead:
+   nothing is asked of the landlord, and nothing is recorded as onboarded, because this release
+   doesn't take an app over. No code proposes one yet either.
+
 Run for a member that's onboarded, it corrects the onboarding by the same steps:
 
 - It runs the readiness checks, and proposes what the file gives when its footprint or its
@@ -108,6 +112,10 @@ PROPOSED_BEFORE: Final = (
 PROPOSED_BY_ANOTHER: Final = "this onboarding is proposed on the record by another name"
 # Why something couldn't be read that says how it is, not that a read failed.
 KNOWN_UNREAD: Final = frozenset({NOT_YET, NOT_DEPLOYED, TAKING_IT_OVER})
+NOT_TAKEN_OVER: Final = (
+    "the client approved taking over the app, and this release of SDS doesn't do that yet: nothing"
+    " is created, and nothing is recorded as onboarded"
+)
 NOT_APPROVED: Final = "the record refuses onboarding's entry: the client hasn't approved it"
 
 
@@ -213,6 +221,8 @@ def _next_step(run: _Run) -> Outcome:
         elif says_what_it_creates(proposed):
             if answered is None:
                 return Outcome(Step.AWAITING)
+            if proposed.take_over is not None:
+                return Outcome(Step.REFUSED, NOT_TAKEN_OVER)
             return _create_and_record(proposed, run)
     return _propose(run)
 

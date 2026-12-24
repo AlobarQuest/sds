@@ -1,10 +1,10 @@
 """An onboarding's page in Change Manager (HQ decision D-174; rules 7 and 31): the footprint in
-plain words, what's created once the client approves, what's missing, each feature's readiness with
-whether it's on once they approve and why an item couldn't be checked, each database that isn't
-backed up, the onboarding it replaces, and the client's answer, with the form to approve or refuse
-it while it has none. Which features are on, and which databases aren't backed up, is worked out by
-the functions the member's record uses (`onboarding_proposal`), so the client approves what comes in
-force.
+plain words, what's created once the client approves, what taking over an app that already runs
+would take, what's missing, each feature's readiness with whether it's on once they approve and why
+an item couldn't be checked, each database that isn't backed up, the onboarding it replaces, and the
+client's answer, with the form to approve or refuse it while it has none. Which features are on, and
+which databases aren't backed up, is worked out by the functions the member's record uses
+(`onboarding_proposal`), so the client approves what comes in force.
 
 Everything shown is built from the onboarding's stored content alone, as the read gives it, and its
 fingerprint is the one the caller computed from that content. Each value that isn't fixed text is
@@ -17,7 +17,7 @@ no form (`onboarding_shown`).
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, TypeGuard
 
 from fastapi.responses import HTMLResponse
@@ -29,7 +29,12 @@ from sds.change_manager.pages import escaped, link_under, linked, page
 from sds.change_manager.reading import ListedOnboarding
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
 from sds.instance.web.wire import FINGERPRINT_PREFIX
-from sds.members_and_directives.onboarding_proposal import databases_not_ready, features_on
+from sds.members_and_directives.onboarding_proposal import (
+    COULDNT_CHECK,
+    databases_not_ready,
+    features_on,
+    is_unchecked,
+)
 
 
 def onboarding_link(member: str) -> str | None:
@@ -68,16 +73,19 @@ def onboarding_shown(onboarding: Onboarding) -> str:
     """The onboarding's fingerprint, footprint, what's missing, and each feature's readiness, from
     its content alone. A part the content doesn't say is left out."""
     content = onboarding.content
-    creates = replaces = ""
+    creates = replaces = takes_over = ""
     if "creates" in content:
         said = _creates(content["creates"], content["footprint"])
         creates = f"<h3>{text.ONBOARDING_CREATES}</h3>{said}"
     if "replaces" in content:
         replaces = f"<p>{text.ONBOARDING_REPLACES} {_fingerprint(content['replaces'])}</p>"
+    if "take_over" in content:
+        takes_over = f"<h3>{text.TAKE_OVER}</h3>{_take_over(content['take_over'])}"
     fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
     return (
         f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>{replaces}"
         f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
+        f"{takes_over}"
         f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content['missing'])}"
         f"<h3>{text.ONBOARDING_READINESS}</h3>"
         f"{_readiness(content)}{_not_backed_up(content)}"
@@ -247,6 +255,74 @@ def _creates(creates: Mapping[str, Any], footprint: Mapping[str, Any]) -> str:
     if not items:
         return f"<p>{text.NOTHING_CREATED}</p>"
     return f"<ul>{''.join(f'<li>{item}</li>' for item in items)}</ul>"
+
+
+def _take_over(given: Mapping[str, Any]) -> str:
+    """What a takeover would take, in plain words. Each part that couldn't be checked says so, and
+    why, in its place."""
+    app, labels = given["app"], text.TAKE_OVER_LABELS
+    rows = {
+        labels["app"]: f"{_checked(app['name'], _said)} ({text.HOSTINGS_ID} {_said(app['uuid'])})",
+        labels["source"]: _checked(given["source"], _source),
+        labels["domains"]: _checked(given["domains"], _names),
+        labels["settings"]: _checked(given["settings"], _names),
+        labels["storage"]: _checked(given["storage"], lambda each: _listed(each, _storage)),
+        labels["databases"]: _listed(given["databases"], _taken_database),
+        labels["other_database_hosts"]: _other_hosts(given),
+        labels["list_fingerprint"]: _fingerprint(given["list_fingerprint"]),
+    }
+    shown = "".join(f"<dt>{label}</dt><dd>{said}</dd>" for label, said in rows.items())
+    return f"<p>{text.TAKE_OVER_SAID}</p><dl>{shown}</dl>"
+
+
+def _checked(part: Any, show: Callable[[Any], str]) -> str:
+    """The part as `show` gives it, or that it couldn't be checked, and why."""
+    if is_unchecked(part):
+        return f"{text.COULDNT_BE_CHECKED}: {_said(part[COULDNT_CHECK])}."
+    return show(part)
+
+
+def _listed(items: list[Mapping[str, Any]], show: Callable[[Mapping[str, Any]], str]) -> str:
+    if not items:
+        return text.NONE
+    return f"<ul>{''.join(f'<li>{show(each)}</li>' for each in items)}</ul>"
+
+
+def _source(source: Mapping[str, Any]) -> str:
+    return f"{_said(source['repository'])}, {text.FROM_THE_BRANCH} {_said(source['branch'])}"
+
+
+def _storage(storage: Mapping[str, Any]) -> str:
+    kind = _said(text.STORAGE_TEXT.get(str(storage["kind"]), storage["kind"]))
+    name = "" if storage["name"] == "" else f" {_said(storage['name'])}"
+    at = storage["host_path"]
+    on_the_server = "" if at is None else f", {text.ON_THE_SERVER_AT} {_said(at)}"
+    return f"{kind}{name}, {text.SEEN_AT} {_said(storage['mount_path'])}{on_the_server}"
+
+
+def _taken_database(database: Mapping[str, Any]) -> str:
+    """The database, and whether its backup was restored in a test."""
+    backup = database["backup"]
+    answer, reason = backup["answer"], backup["reason"]
+    said = _said(text.BACKUP_TEXT.get(str(answer), answer))
+    why = "" if reason == "" else f" {_said(reason)}."
+    return (
+        f"{_said(database['uuid'])}: {_said(database['engine'])}. {text.VERSION_OF_IT}: "
+        f"{_checked(database['version'], lambda version: f'{_said(version)}.')} {said}{why}"
+    )
+
+
+def _other_hosts(given: Mapping[str, Any]) -> str:
+    """The databases the settings point to that aren't taken over, and the settings that couldn't be
+    checked for one: all of them, when the settings couldn't be read."""
+    if is_unchecked(given["settings"]):
+        return text.HOSTS_COULDNT_BE_CHECKED
+    said = _listed(
+        given["other_database_hosts"],
+        lambda each: f"{_said(each['host'])}, {text.NAMED_BY} {_names(each['settings'])}",
+    )
+    unread = given["settings_whose_host_couldnt_be_checked"]
+    return said if unread == [] else f"{said}<p>{text.SETTINGS_UNCHECKED}: {_names(unread)}.</p>"
 
 
 def _limits(given: Mapping[str, Any]) -> str:

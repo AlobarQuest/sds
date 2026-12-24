@@ -5,20 +5,15 @@ records as the client's, tied to the fingerprint shown. A fingerprint that isn't
 sends nothing."""
 
 import json
-import time
 from dataclasses import replace
-from urllib.parse import urlencode
 
 import pytest
 
-from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
-from sds.change_manager.application import change_manager_application
+from sds.change_manager.answer_form import FINGERPRINT
 from sds.change_manager.caller import Onboarding
 from sds.change_manager.onboarding_pages import onboarding_shown
-from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
-from sds.change_manager.sign_in_routes import SESSION_COOKIE
+from sds.change_manager.sign_in_parts import HOME_PATH
 from sds.checks.result import Answer as CheckAnswer
-from sds.instance.web import wire
 from sds.members_and_directives.onboarding_proposal import encoding_of as onboarding_encoding_of
 from sds.members_and_directives.readiness import (
     ADDRESSES_ITEM,
@@ -29,8 +24,6 @@ from sds.members_and_directives.readiness import (
     existing_item,
 )
 from sds.orchestrator.entries import Answer
-from sds.record.member_entries import MemberName
-from sds.record.onboarding_entries import OnboardingAnswered
 from sds.record.onboarding_in_force import features_once_created
 from sds.record.samples import (
     approval_of,
@@ -38,14 +31,9 @@ from sds.record.samples import (
     onboarding_correction,
     onboarding_proposed,
 )
-from tests.change_manager.conftest import BUILD, CHANGE_MANAGER_BASE, client_of
+from tests.change_manager.onboarding.conftest import MEMBER, PAGE, answers, posted
 from tests.change_manager.test_pages import Page
 from tests.decide.conftest import WHO_ANSWERED
-from tests.record.reading.conftest import PORTFOLIO
-
-MEMBER = MemberName(client=PORTFOLIO.client.name, name="member-1")
-PAGE = f"{ONBOARDING_PATH}/{MEMBER.name}"
-FORM = "application/x-www-form-urlencoded"
 
 
 @pytest.fixture
@@ -53,42 +41,6 @@ def proposed(member_record):
     proposed = onboarding_proposed(MEMBER)
     member_record.add(proposed)
     return proposed
-
-
-@pytest.fixture
-def client(parts, pending, sessions, real_caller, wardens):
-    return client_of(
-        change_manager_application(
-            BUILD,
-            sign_in_parts=parts,
-            pending=pending,
-            sessions=sessions,
-            caller=real_caller,
-            wardens=wardens,
-        )
-    )
-
-
-@pytest.fixture
-def cookie(sessions, token):
-    session = sessions.begin(token, int(time.time()) + 600)
-    return {"Cookie": f"{SESSION_COOKIE}={session}"}
-
-
-@pytest.fixture
-def at_decide_once(at_decide):
-    """The real instance's clock is its record's last entry's, so the record holds one work."""
-    at_decide("work-made-up-1")
-
-
-def posted(client, cookie, fingerprint, choice=wire.APPROVE):
-    body = urlencode({FINGERPRINT: fingerprint, CHOICE: choice, REASON: ""}).encode()
-    headers = {**cookie, "Origin": CHANGE_MANAGER_BASE, "Content-Type": FORM}
-    return client.post(f"{PAGE}/answer", content=body, headers=headers)
-
-
-def answers(member_record):
-    return [entry for entry in member_record.kept if type(entry) is OnboardingAnswered]
 
 
 def test_the_home_page_links_the_onboarding_waiting_for_an_answer(
