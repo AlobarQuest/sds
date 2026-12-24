@@ -14,14 +14,17 @@ COULDNT_CHECK: Final = (
 
 CANCEL_HEADING: Final = "Cancel this work"
 CANCEL_SAYS: Final = (
-    "The work ends, and your app is left as it was. You can cancel until its release starts. To"
-    " try again after that, send a new request."
+    "The work ends, and SDS releases nothing for it after that. You can cancel until its release"
+    " starts. To try again, send a new request."
 )
 CANCEL_CONFIRMS: Final = "Yes, cancel this work"
 CANCEL_BUTTON: Final = "Cancel the work"
 
 WARDENS_ACTS: Final = "What you can do"
-CLOSE_SAYS: Final = "Close it: the work ends, and no release of it starts after that."
+CLOSE_SAYS: Final = (
+    "Close it: the work ends, and no release of it starts after that. Held work ends once you lift"
+    " its hold."
+)
 CLOSE_CONFIRMS: Final = "Yes, close this work"
 CLOSE_BUTTON: Final = "Close the work"
 RETRY_SAYS: Final = "Retry it: SDS tries the step again where the work stands."

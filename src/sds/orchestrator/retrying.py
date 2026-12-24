@@ -69,7 +69,7 @@ class CantRetry(Enum):
     CANCELLED = CantClose.CANCELLED.value
     STOPPED = "retrying stopped work isn't built yet"
     FINISHED = CantClose.FINISHED.value
-    AT_PROPOSE = "retrying a request's draft at Propose isn't turned on yet; it can be closed"
+    AT_PROPOSE = "retrying work at Propose isn't turned on yet; it can be closed"
     NOT_STUCK_OR_WAITING = (
         f"the work isn't stuck at {stages_said(STUCK_AT)}, or waiting at "
         f"{stages_said(_RETRIED_BY_ITS_REPLY)} past its time limit, or waiting at Watch and report "

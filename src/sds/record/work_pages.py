@@ -13,8 +13,8 @@ it's more than the works that wait, and never fewer: the reader judges each from
 can't wait:
 
 - for the client: the work stands anywhere but Decide or Verify; at Decide, it holds its line, the
-  version's expiry, a cancel, or a stop there; at Verify, it holds no line there, or a stop. An
-  exposure's notice is left out once it's marked rotated.
+  version's expiry, a cancel, a close, or a stop there; at Verify, it holds no line there, or a
+  stop. An exposure's notice is left out once it's marked rotated.
 - for the Warden: nothing there is stopped, came to the Warden, is stuck, or is held, and it arrived
   there too late to be past the stage's limit; or it ended there, by its last stage's line, unless
   that says it failed, or by a close or a cancel before Make. Work stopped there is left out only
@@ -146,7 +146,7 @@ _KINDS_AND_STAGES: Final = {
     "marked": MarkedRotated.__name__,
     "line": _names(StageLine),
     "stopped": _names(Stopped),
-    "ends_the_wait_at_decide": _names(StageLine, Expired, Cancelled, Stopped),
+    "ends_the_wait_at_decide": _names(StageLine, Expired, Cancelled, Closed, Stopped),
     "raised": _names(CameToTheWarden, Stuck, Held),
     "closed": _names(Closed),
     "cancelled": _names(Cancelled),

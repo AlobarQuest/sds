@@ -58,6 +58,11 @@ def came_then_closed(flow):
     flow.record.add(closed(flow))
 
 
+def closed_at_decide(flow):
+    flow.run_to(Stage.DECIDE)
+    flow.record.add(closed(flow, stage=Stage.DECIDE))
+
+
 def stopped_then(add):
     """Work at Decide that SDS stopped, with what `add` gives added after."""
 
@@ -104,6 +109,7 @@ FLOWS = {
     "stopped, then closed": lambda: set_up(
         stopped_then(lambda flow: closed(flow, stage=Stage.DECIDE))
     ),
+    "closed at Decide": lambda: set_up(closed_at_decide),
     "failed at the last stage, then stopped": lambda: failed_last_then_stopped(),
     "held": lambda: held_work().flow,
     **{f"{how}, stopped, closed": lambda how=how: an_ending(how) for how in ENDINGS},
