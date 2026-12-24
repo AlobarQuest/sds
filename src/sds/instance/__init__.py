@@ -85,11 +85,13 @@ one log line, and one firing alert, named by its type alone. That alarm also onl
 
 From the client's paths, read the record, add an answer, and add a request: a credential that
 doesn't open them is refused (403) before the token or the body is read. Otherwise the answer is the
-path's: stored (200), refused (400, naming the refusal), or couldn't check (503). A read gives the
-client's works (200) as one JSON object, each with its member, its entries as the record's rows,
-where it stands, and its proposal versions, with whether the client may answer each now; and the
-works that couldn't be read, by name and why; and each onboarding proposed, with its content, its
-fingerprint, and the client's answer or none. An answer to an onboarding is stored as the client's,
-tied to the fingerprint of the onboarding proposed last, or refused. A refused token reads neither
-the members nor the record. No reply or log line holds either secret, a reason, or what arrived.
+path's: stored (200), refused (400, naming the refusal), or couldn't check (503). A read gives (200)
+one JSON object, and reads only that: a page of the client's works, newest first, each by its name,
+its member, and the person it waits for, with every work that waits, those that couldn't be read, by
+name and why, each member with an onboarding proposed, and the exposed credentials SDS can't rotate;
+one work, with its entries as the record's rows, where it stands, and its proposal versions, with
+whether the client may answer each now; or one onboarding, with its content, its fingerprint, and
+the client's answer or none. An answer to an onboarding is stored as the client's, tied to the
+fingerprint of the onboarding proposed last, or refused. A refused token reads neither the members
+nor the record. No reply or log line holds either secret, a reason, or what arrived.
 """

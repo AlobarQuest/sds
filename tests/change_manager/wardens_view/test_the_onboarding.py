@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from sds.change_manager.sign_in_parts import SIGN_OUT_PATH, WARDENS_PATH
 from sds.instance.web import wire
-from sds.instance.web.record_reply import reply_of
+from sds.instance.web.record_reply import onboarding_reply
 from sds.record.member_entries import MemberName
 from sds.record.onboardings import ShownOnboarding
 from sds.record.samples import onboarding_approved
@@ -20,9 +20,12 @@ def test_the_wardens_page_shows_the_onboarding_and_its_answer_with_no_form(
 ):
     proposed, approval = onboarding_approved(MEMBER)
     shown = ShownOnboarding(proposed=proposed, answer=replace(approval, reason="Fine."))
-    read_body[wire.ONBOARDINGS] = reply_of((), (shown,), ())[wire.ONBOARDINGS]
+    read_body[wire.ONBOARDINGS] = [onboarding_reply(shown)[wire.ONBOARDING]]
     instance.replies(200, read_body)
-    response = got(change_manager, WARDENS_PATH, **as_the_warden(wardens_session))
+    listed = Page(got(change_manager, WARDENS_PATH, **as_the_warden(wardens_session)).text)
+    assert "Waiting for the client" not in listed.text.split("Work waiting")[0]
+    [link] = [link for link in listed.links if "/onboarding/" in link]
+    response = got(change_manager, link, **as_the_warden(wardens_session))
     assert response.status_code == 200
     page = Page(response.text)
     assert "Onboarding: member-1" in page.text

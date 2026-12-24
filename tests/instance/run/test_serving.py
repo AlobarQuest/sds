@@ -41,9 +41,8 @@ from sds.instance.serving import (
 )
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wardens_stop import CLEAR
-from sds.instance.web.client_paths import ANSWERS, RECORD, REQUESTS
 from sds.instance.web.wardens_paths import CLOSES, LIFTS, RETRIES
-from sds.instance.web.wire import CREDENTIAL_HEADER
+from sds.instance.web.wire import ANSWERS, CREDENTIAL_HEADER, RECORD, REQUESTS
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send
 from sds.orchestrator.entries import Moved, WhyRotate

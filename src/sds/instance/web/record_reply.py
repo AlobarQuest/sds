@@ -1,9 +1,19 @@
-"""The read route's reply: what `sds.record.read_the_record` gives, as one JSON object.
+"""The reads' replies: what `sds.record.read_the_record` and `sds.record.onboardings` give, each as
+one JSON object with its own closed form.
 
-`works` lists each work the client may see, in the read's order: its name, its member (`client` and
-`name`, null for the instance's own work, such as a rotation of its secret), its entries, where it
-stands, and its proposal versions. `unread` lists each work that couldn't be read, by its name and
-why: the `Unreadable` member's name. Its error goes only in the read route's log line.
+A page (`page_reply`) is a summary, with only what the list shows. `page` is its number, and `pages`
+how many there are. `works` lists the page's works, newest first, and `waiting` every work that
+waits for a person, on whatever page it's listed: each by its name, its member's name (null for the
+instance's own work, such as a rotation of its secret), and whom it waits for, or null. `unread`
+lists each work that couldn't be read, by its name and why: the `Unreadable` member's name. Its
+error goes only in the read route's log line. `onboardings` lists each member with an onboarding
+proposed, and whether the client may answer it. `exposures` lists exposed credentials SDS can't
+rotate: every one the client hasn't marked, and the page's marked ones.
+
+One work (`work_reply`) is one of three, the others null: `work`, the work, whole; `unread`, as a
+page gives it; or `exposure`, an exposed credential. The work whole is its name, its member
+(`client` and `name`, null for the instance's own), its entries, where it stands, and its proposal
+versions.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
 - Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or closed,
@@ -20,15 +30,14 @@ why: the `Unreadable` member's name. Its error goes only in the read route's log
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
 
-`onboardings` lists the client's onboardings, as `sds.record.onboardings` gives them (D-174): each
-member's name, its onboarding proposed last as its stored content
-(`sds.members_and_directives.onboarding_proposal`), its fingerprint as `sha256:<hex>`, the client's
-answer to it, or null, and whether the client may answer it: only while it has no answer. An answer
-gives approve or refuse, its reason or null, and the name of the person who gave it.
+One onboarding (`onboarding_reply`) is `onboarding`: the member's name, its onboarding proposed last
+as its stored content (`sds.members_and_directives.onboarding_proposal`, D-174), its fingerprint as
+`sha256:<hex>`, the client's answer to it, or null, and whether the client may answer it: only while
+it has no answer. An answer gives approve or refuse, its reason or null, and the name of the person
+who gave it.
 
-`exposures` lists each exposed credential SDS can't rotate, as `sds.record.read_the_record`'s
-`the_exposures` gives them: its notice's name, the secret by the store's name, the member it's for
-or null, how many times it was raised, and the name of the person who marked it rotated, or null.
+An exposed credential is its notice's name, the secret by the store's name, the member it's for or
+null, how many times it was raised, and the name of the person who marked it rotated, or null.
 
 `CouldntRead` is named by its class name alone, since its reason can repeat what the record holds.
 """
@@ -44,6 +53,7 @@ from sds.instance.web.wire import (
     CLOSED,
     CONTENT,
     ENTRIES,
+    EXPOSURE,
     EXPOSURES,
     FINGERPRINT,
     FINISHED,
@@ -54,7 +64,10 @@ from sds.instance.web.wire import (
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
+    ONBOARDING,
     ONBOARDINGS,
+    PAGE,
+    PAGES,
     PLACE,
     REASON,
     REFUSAL,
@@ -67,6 +80,8 @@ from sds.instance.web.wire import (
     TOLD,
     UNREAD,
     VERSIONS,
+    WAITING,
+    WAITS_FOR,
     WHY,
     WORK,
     WORKS,
@@ -77,6 +92,9 @@ from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.onboardings import ShownOnboarding
 from sds.record.read_the_record import (
+    ListedWork,
+    RecordPage,
+    Shown,
     ShownExposure,
     ShownInstancesWork,
     ShownVersion,
@@ -89,20 +107,41 @@ from sds.release.settings_not_deployed import settings_set_but_not_deployed
 from sds.watch_and_report.catching_up import catching_up
 
 
-def reply_of(
-    works: tuple[ShownWork | ShownInstancesWork | UnreadWork, ...],
-    onboardings: tuple[ShownOnboarding, ...],
-    exposures: tuple[ShownExposure, ...],
-) -> dict[str, Any]:
+def page_reply(page: RecordPage, onboardings: tuple[ShownOnboarding, ...]) -> dict[str, Any]:
+    return {
+        PAGE: page.number,
+        PAGES: page.pages,
+        WAITING: [_listed(work) for work in page.waiting],
+        WORKS: [_listed(work) for work in page.works],
+        UNREAD: [_unread(work) for work in page.unread],
+        ONBOARDINGS: [
+            {MEMBER: each.proposed.member.name, MAY_ANSWER: each.answer is None}
+            for each in onboardings
+        ],
+        EXPOSURES: [_exposure(shown) for shown in page.exposures],
+    }
+
+
+def work_reply(work: Shown | UnreadWork) -> dict[str, Any]:
     """Raises what `row_of` raises for an entry that can't be put in a row."""
     return {
-        WORKS: [_work(work) for work in works if not isinstance(work, UnreadWork)],
-        UNREAD: [
-            {WORK: work.work, WHY: work.why.name} for work in works if type(work) is UnreadWork
-        ],
-        ONBOARDINGS: [_onboarding(onboarding) for onboarding in onboardings],
-        EXPOSURES: [_exposure(shown) for shown in exposures],
+        WORK: _work(work) if isinstance(work, (ShownWork, ShownInstancesWork)) else None,
+        UNREAD: _unread(work) if isinstance(work, UnreadWork) else None,
+        EXPOSURE: _exposure(work) if isinstance(work, ShownExposure) else None,
     }
+
+
+def onboarding_reply(onboarding: ShownOnboarding) -> dict[str, Any]:
+    return {ONBOARDING: _onboarding(onboarding)}
+
+
+def _listed(work: ListedWork) -> dict[str, object]:
+    waits_for = None if work.waits_for is None else work.waits_for.value
+    return {WORK: work.work, MEMBER: work.member, WAITS_FOR: waits_for}
+
+
+def _unread(work: UnreadWork) -> dict[str, object]:
+    return {WORK: work.work, WHY: work.why.name}
 
 
 def _exposure(shown: ShownExposure) -> dict[str, object]:

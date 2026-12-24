@@ -3,6 +3,8 @@
 from sqlalchemy import text
 
 from sds.members_and_directives.coverage import Unread
+from sds.record.postgres_record import PostgresWorkList
+from sds.record.work_pages import PostgresWorkPages
 from tests.record.reading.conftest import asked_for, requested_by_another, something_happened
 
 TABLES = ("record.entries", "record.member_entries")
@@ -35,9 +37,10 @@ def test_rule_28_a_read_that_couldnt_check_adds_and_changes_no_row(read, fresh, 
     assert every_row(fresh) == before
 
 
-def test_rule_28_the_work_list_offers_nothing_but_reading(work_list):
-    assert {name for name in dir(work_list) if not name.startswith("_")} == {
-        "works",
-        "entries",
-        "opening",
-    }
+def test_rule_28_the_work_list_and_the_pages_offer_nothing_but_reading(fresh):
+    def offers(reader):
+        made = reader(fresh.engine("running"))
+        return {name for name in dir(made) if not name.startswith("_")}
+
+    assert offers(PostgresWorkList) == {"works", "entries", "opening"}
+    assert offers(PostgresWorkPages) == {"page"}

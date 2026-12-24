@@ -80,8 +80,13 @@ def test_an_answer_not_whole_is_refused_and_adds_nothing(post, onboarding_body, 
 def test_the_read_shows_the_onboarding_and_then_its_answer(
     client, headers, post, onboarding_body, proposed
 ):
-    [shown] = client.get("/record", headers=headers()).json()["onboardings"]
-    assert shown == {
+    def read():
+        [listed] = client.get("/record?page=1", headers=headers()).json()["onboardings"]
+        shown = client.get(f"/record/onboarding?member={MEMBER.name}", headers=headers()).json()
+        assert listed == {"member": MEMBER.name, "may_answer": shown["onboarding"]["may_answer"]}
+        return shown["onboarding"]
+
+    assert read() == {
         "member": MEMBER.name,
         "content": proposed.content(),
         "fingerprint": str(proposed.fingerprint),
@@ -89,8 +94,14 @@ def test_the_read_shows_the_onboarding_and_then_its_answer(
         "may_answer": True,
     }
     post("/answers", onboarding_body(reason="Fine."))
-    [shown] = client.get("/record", headers=headers()).json()["onboardings"]
+    shown = read()
     assert (shown["answer"], shown["may_answer"]) == (
         {"answer": "approve", "reason": "Fine.", "by": WHO_ANSWERED.name},
         False,
     )
+
+
+@pytest.mark.parametrize("asked", ["", "?member=member-never-proposed", "?member="])
+def test_a_member_with_no_onboarding_is_refused_by_the_read(client, headers, asked):
+    response = client.get(f"/record/onboarding{asked}", headers=headers())
+    assert answered(response) == refused("NO_ONBOARDING")

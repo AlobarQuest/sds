@@ -49,15 +49,17 @@ instance is back.
 | `bitwarden_token` | The instance's Bitwarden access token | Tells the Warden and the client |
 | `landlord_credential` | What the instance asks the landlord with | Tells the Warden and the client |
 
-**A rotation** is a work of its own, on Change Manager's list, as your instance of SDS's. The Warden gets an alert,
-`A secret SDS rotates is exposed`, at once, and again every `alert_again_after` until the rotation ends. It makes a new value, checks it, switches to it,
-and checks that the new value works and the old one is refused. If a check fails it puts the old value back, and
-tries again. One that's interrupted goes on by itself after a restart. One that's stuck is raised as an alert: the
+**A rotation** is a work of its own, on Change Manager's list, as your instance of SDS's, newest work first. The
+Warden gets an alert, `A secret SDS rotates is exposed`, at once, and again every `alert_again_after` until the
+rotation ends. It makes a new value, checks it, switches to it, and checks that the new value works and the old one
+is refused. If a check fails it puts the old value back, and tries again. One that's interrupted goes on by itself
+after a restart. One that's stuck is raised as an alert: the
 exposed value may still work, so look at it at once, as below.
 
 ### A rotation that's stuck
 
-The alert names the work, and its record on the Warden's view in Change Manager says why. Mend the cause first. A
+The alert names the work. The Warden's view in Change Manager lists it first, under `Work waiting for a person`, on
+every page of its list, and its record there says why. Mend the cause first. A
 retry goes on with the same rotation, and a close ends it, so that one that waits for it starts. Both are asks on the
 instance with the Warden's login, `POST /retries` and `POST /closes` (`src/sds/instance/web/wardens_paths.py`). **No
 page or command sends either yet.** Until one does, change the secret by hand if the exposed value still works.

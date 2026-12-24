@@ -205,6 +205,9 @@ except e.HTTPError as error: print(error.read().decode())"
    An instance on a record that isn't migrated doesn't start: `docker logs <client>-instance` says `the instance
    refuses to start on its record`. One that can't read its record says `the instance couldn't check its record`,
    and Docker starts it again until it can.
+
+   While only one of the two is the new release, Change Manager's pages may say that the works couldn't be read, and
+   nothing can be answered there. They never show a wrong list. It ends once both are the new release.
 5. **Resume the put-back pass, and clear the stop** once you've looked at the instance, unless the stop was set
    before the release for another reason:
 
@@ -226,8 +229,9 @@ Never take a migration back.
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
 
    Then look for rotations that haven't finished. Each is a work of `the client's instance of SDS` on the Warden's view
-   in Change Manager, `/warden`, or of `your instance of SDS` on the client's list, where you open the work. Its first
-   entry, under `What happened`, names its `secret`, and `Where it stands` gives its state:
+   in Change Manager, `/warden`, or of `your instance of SDS` on the client's list. The list has pages, newest
+   work first: look through each one, by `Older works`, and open each such work. Its first entry, under
+   `What happened`, names its `secret`, and `Where it stands` gives its state:
 
    - It has finished once `finished` is `true`.
    - `closed` alone doesn't mean that. A rotation closed at Make or later still acts, until its deletes are done and

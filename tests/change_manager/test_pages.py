@@ -21,6 +21,7 @@ from sds.change_manager.page_text import (
     THE_CLIENTS_INSTANCE,
     UNREAD_OTHERWISE,
     UNREAD_TEXT,
+    WORK_COULDNT_BE_READ,
 )
 from sds.change_manager.pages import PAGE_HEADERS, link_to
 from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
@@ -28,7 +29,7 @@ from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.decide.answering import CantAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web import wire
-from sds.instance.web.record_reply import reply_of
+from sds.instance.web.record_reply import work_reply
 from sds.intake.answers import Refusal, Taken
 from sds.intake.something_happened import FACTS_WORK
 from sds.orchestrator.accepting import CantAccept
@@ -146,10 +147,11 @@ def test_signed_in_home_lists_the_clients_works_each_linked_to_its_page(
     response = got(change_manager, HOME_PATH, session)
     assert response.status_code == 200
     page = Page(response.text)
-    assert page.links == [work_path(WORK), work_path("made-up-work-2")]
+    both = [work_path(WORK), work_path("made-up-work-2")]
+    assert page.links == both * 2  # Both wait, so each is in the waiting list and in its place.
     assert [form["action"] for form in page.forms] == [SIGN_OUT_PATH]
     [(method, url, headers, _body)] = instance.sent
-    assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.RECORD}")
+    assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.RECORD}?{wire.PAGE}=1")
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert_page_headers(response)
 
@@ -177,7 +179,7 @@ def test_unread_works_are_listed_as_unread_with_fixed_text(
     assert UNREAD_TEXT[Unreadable.ENTRIES.name] in text
     assert UNREAD_OTHERWISE in text
     assert "MADE_UP_WHY" not in text
-    assert Page(response.text).links == [work_path()]
+    assert Page(response.text).links == [work_path()] * 2
 
 
 def test_every_unreadable_has_fixed_text():
@@ -322,7 +324,7 @@ def test_a_work_cancelled_stopped_and_closed_again_shows_closed(
         place=where_it_stands(ending.flow.work, entries),
         versions=(),
     )
-    [replied] = reply_of((shown,), (), ())[wire.WORKS]
+    replied = work_reply(shown)[wire.WORK]
     read_body[wire.WORKS][0][wire.PLACE] = replied[wire.PLACE]
     instance.replies(200, read_body)
     text = Page(got(change_manager, work_path(), session).text).text
@@ -350,7 +352,7 @@ def test_any_works_name_goes_from_its_link_to_its_page(
 ):
     read_body[wire.WORKS][0][wire.WORK] = work
     instance.replies(200, read_body)
-    [link] = Page(got(change_manager, HOME_PATH, session).text).links
+    [link] = set(Page(got(change_manager, HOME_PATH, session).text).links)
     assert link == link_to(work)
     response = got(change_manager, link, session)
     assert response.status_code == 200
@@ -371,6 +373,19 @@ def test_a_name_no_link_can_hold_is_listed_without_one(
 
 
 # What a read can't give.
+
+
+def test_a_work_that_couldnt_be_read_has_a_503_page_that_says_so(
+    change_manager, instance, read_body, session
+):
+    read_body[wire.UNREAD] = [{wire.WORK: "made-up-unread", wire.WHY: Unreadable.ENTRIES.name}]
+    instance.replies(200, read_body)
+    response = got(change_manager, work_path("made-up-unread"), session)
+    assert response.status_code == 503
+    page = Page(response.text)
+    assert WORK_COULDNT_BE_READ in page.text
+    assert UNREAD_TEXT[Unreadable.ENTRIES.name] in page.text
+    assert page.answer_forms() == []
 
 
 @pytest.mark.parametrize("path", [HOME_PATH, work_path()])
@@ -426,7 +441,7 @@ def test_a_value_holding_markup_is_escaped_on_every_page(
     work[wire.WORK] = MARKED
     work[wire.MEMBER] = {wire.CLIENT: MARKED, wire.NAME: MARKED}
     work[wire.ENTRIES] = [{MARKED: MARKED}]
-    read_body[wire.UNREAD] = [{wire.WORK: MARKED, wire.WHY: Unreadable.ENTRIES.name}]
+    read_body[wire.UNREAD] = [{wire.WORK: f"unread {MARKED}", wire.WHY: Unreadable.ENTRIES.name}]
     instance.replies(200, read_body)
     home = got(change_manager, HOME_PATH, session)
     page = got(change_manager, link_to(MARKED), session)
@@ -472,7 +487,7 @@ def test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link(
     instance.replies(200, read_body)
     home = got(change_manager, HOME_PATH, session)
     assert home.status_code == 200
-    assert Page(home.text).links == [work_path()]
+    assert Page(home.text).links == [work_path()] * 2
     assert "made-up-?-work" in Page(home.text).text
     page = got(change_manager, work_path(), session)
     assert page.status_code == 200

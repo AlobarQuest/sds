@@ -7,6 +7,7 @@ from sds.change_manager.caller import Choice
 from sds.identity_and_secrets.outbound import NoAnswer
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
+from tests.change_manager.conftest import read_page, read_work
 
 STORED = {wire.TAKEN: Taken.STORED.value}
 COULDNT = {wire.TAKEN: Taken.COULDNT_CHECK.value}
@@ -19,7 +20,7 @@ def refused_body(name):
 @pytest.fixture
 def version(caller, instance, token, read_body):
     instance.replies(200, read_body)
-    [work] = caller.read(token).works
+    work = read_work(caller, token).given
     [version] = work.versions
     return version
 
@@ -39,7 +40,7 @@ def answer(caller, instance, token, version):
 def read(caller, instance, token):
     def got(status, body):
         instance.replies(status, body)
-        return caller.read(token)
+        return read_page(caller, token)
 
     return got
 
@@ -49,10 +50,10 @@ def test_a_stored_answer_is_stored(answer):
     assert given.taken is Taken.STORED
 
 
-def test_the_read_gives_the_works(read, read_body):
+def test_the_read_gives_a_page_of_the_works(read, read_body):
     given = read(200, read_body)
     assert given.taken is Taken.STORED
-    assert [work.work for work in given.works] == ["work-made-up-1"]
+    assert [work.work for work in given.given.works] == ["work-made-up-1"]
 
 
 @pytest.mark.parametrize("refusal", list(Refusal))
@@ -129,7 +130,7 @@ def test_no_answer_from_the_guard_couldnt_check_naming_its_type(
     caller, instance, token, version, raised
 ):
     instance.raises = raised
-    for given in (caller.read(token), caller.answer(token, version, Choice.REFUSE)):
+    for given in (read_work(caller, token), caller.answer(token, version, Choice.REFUSE)):
         assert given.taken is Taken.COULDNT_CHECK
         assert NoAnswer.__name__ in given.reason
 

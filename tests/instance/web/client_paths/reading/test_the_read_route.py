@@ -1,7 +1,8 @@
-"""The read route, `GET /record`: the client's works as `read_the_record` gives them, on the wire.
+"""The client's reads, `GET /record`, a page of the works, and `GET /record/work`, one work: what
+`sds.record.read_the_record` gives, on the wire.
 
-Each test reads a database of its own, through a record that adds and lists works. The client is
-`tests/record/reading/conftest.py`'s `client-1`, with `member-1`.
+Each test reads a database of its own, through a record that adds works and gives pages. The client
+is `tests/record/reading/conftest.py`'s `client-1`, with `member-1`.
 """
 
 import secrets
@@ -17,7 +18,13 @@ from sds.propose.proposal_version import fingerprint
 from sds.record.rows import row_of
 from sds.record.samples import VERSION
 from tests.decide.conftest import requested
-from tests.instance.web.client_paths.conftest import CantCheck, CountsCalls, WatchesTheBody
+from tests.instance.web.client_paths.conftest import (
+    A_PAGE,
+    ONE_WORK,
+    CantCheck,
+    CountsCalls,
+    WatchesTheBody,
+)
 from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
     PORTFOLIO,
@@ -28,43 +35,57 @@ from tests.record.reading.conftest import (
 
 COULDNT_CHECK = {"taken": "couldn't check"}
 LOGIN_REFUSED = {"taken": "refused", "refusal": "LOGIN_REFUSED"}
-
-
-def only(response):
-    assert response.status_code == 200
-    [work] = response.json()["works"]
-    return work
+NO_SUCH_WORK = {"taken": "refused", "refusal": "NO_SUCH_WORK"}
 
 
 def test_an_empty_record_gives_no_work(read):
     response = read()
     assert (response.status_code, response.json()) == (
         200,
-        {"works": [], "unread": [], "onboardings": [], "exposures": []},
+        {
+            "page": 1,
+            "pages": 1,
+            "waiting": [],
+            "works": [],
+            "unread": [],
+            "onboardings": [],
+            "exposures": [],
+        },
     )
 
 
-def test_works_come_in_read_the_records_order_with_their_member(read, make_flow):
+def test_works_come_newest_first_with_their_member_and_whom_they_wait_for(read, make_flow):
     later = make_flow("work-a")
     later.start = later.now = START.replace(hour=2)
     asked_for(later)
     asked_for(make_flow("work-b"))
     works = read().json()["works"]
-    assert [work["work"] for work in works] == ["work-b", "work-a"]
-    assert works[0]["member"] == {"client": "client-1", "name": "member-1"}
+    assert [work["work"] for work in works] == ["work-a", "work-b"]
+    assert works[0] == {"work": "work-a", "member": "member-1", "waits_for": "the client"}
 
 
-def test_each_entry_is_its_row_with_its_time_in_iso_8601_with_its_zone(read, readable, make_flow):
+def test_one_work_is_given_with_its_client_and_member(read_one, make_flow):
+    asked_for(make_flow("work-a"))
+    work = read_one("work-a")
+    assert (work["work"], work["member"]) == (
+        "work-a",
+        {"client": "client-1", "name": "member-1"},
+    )
+
+
+def test_each_entry_is_its_row_with_its_time_in_iso_8601_with_its_zone(
+    read_one, readable, make_flow
+):
     asked_for(make_flow("work-a"))
     rows = [row_of(entry) for entry in readable.entries("work-a")]
-    wire = only(read())["entries"]
+    wire = read_one("work-a")["entries"]
     assert [sent | {"at": datetime.fromisoformat(sent["at"])} for sent in wire] == rows
     assert all(datetime.fromisoformat(sent["at"]).tzinfo is not None for sent in wire)
 
 
-def test_where_it_stands_is_its_stage_round_and_whether_its_done(read, make_flow):
+def test_where_it_stands_is_its_stage_round_and_whether_its_done(read_one, make_flow):
     asked_for(make_flow("work-a"))
-    assert only(read())["place"] == {
+    assert read_one("work-a")["place"] == {
         "stage": "Decide",
         "round": 1,
         "finished": False,
@@ -79,23 +100,23 @@ def test_where_it_stands_is_its_stage_round_and_whether_its_done(read, make_flow
     }
 
 
-def test_a_cancelled_work_says_so(read, make_flow):
+def test_a_cancelled_work_says_so(read_one, make_flow):
     flow = asked_for(make_flow("work-a"))
     flow.record.add(
         Cancelled(work=flow.work, stage=Stage.DECIDE, round=1, by=flow.client, at=flow.now)
     )
-    assert only(read())["place"]["cancelled"] is True
+    assert read_one("work-a")["place"]["cancelled"] is True
 
 
-def test_a_work_not_yet_in_the_flow_has_no_place(read, make_flow):
+def test_a_work_not_yet_in_the_flow_has_no_place(read_one, make_flow):
     flow = make_flow("work-a")
     flow.record.add(requested(flow))
-    assert only(read())["place"] is None
+    assert read_one("work-a")["place"] is None
 
 
-def test_an_answerable_version_says_so_with_its_fingerprint(read, make_flow):
+def test_an_answerable_version_says_so_with_its_fingerprint(read_one, make_flow):
     asked_for(make_flow("work-a"))
-    assert only(read())["versions"] == [
+    assert read_one("work-a")["versions"] == [
         {
             "number": 1,
             "content": VERSION.content(),
@@ -111,7 +132,7 @@ def test_the_answer_path_takes_the_version_as_the_read_gives_it(
 ):
     asked_for(make_flow("work-a"))
     client = application_with(record=readable, members=lambda: PORTFOLIO)
-    [work] = client.get("/record", headers=headers()).json()["works"]
+    work = client.get(ONE_WORK, headers=headers()).json()["work"]
     [version] = work["versions"]
     answer = {
         "work": work["work"],
@@ -123,17 +144,17 @@ def test_the_answer_path_takes_the_version_as_the_read_gives_it(
     assert response.json() == {"taken": "stored"}
 
 
-def test_a_version_the_client_cant_answer_names_why(read, make_flow):
+def test_a_version_the_client_cant_answer_names_why(read_one, make_flow):
     something_happened(make_flow("work-a"))
-    [version] = only(read())["versions"]
+    [version] = read_one("work-a")["versions"]
     assert (version["may_answer"], version["refusal"]) == (False, "NOT_ASKED")
 
 
-def test_a_version_whose_answer_couldnt_be_read_names_only_the_class(read, make_flow):
+def test_a_version_whose_answer_couldnt_be_read_names_only_the_class(read_one, make_flow):
     flow = make_flow("work-a")
     flow.stages[Stage.INTAKE].default_facts = False
     asked_for(flow)
-    [version] = only(read())["versions"]
+    [version] = read_one("work-a")["versions"]
     assert (version["may_answer"], version["refusal"]) == (False, "CouldntRead")
 
 
@@ -173,6 +194,55 @@ def test_a_checker_that_couldnt_check_is_couldnt_check(read):
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
 
 
+@pytest.mark.parametrize(
+    "asked",
+    ["", "?page=", "?page=0", "?page=-1", "?page=01", "?page=1.0", "?page=one", "?page=%D9%A1"]
+    + ["?page=1&page=2", "?page=1000000000", "?page=%201"],
+)
+def test_a_page_that_isnt_one_is_a_400_in_the_error_shape_that_reads_nothing(
+    read, readable, body, asked
+):
+    members, record = CountsCalls(PORTFOLIO), CountsCalls(readable)
+    response = read(path=f"/record{asked}", members=members, record=record)
+    assert response.status_code == 400
+    assert body(response)["code"] == "http_400"
+    assert (members.calls, record.calls) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "",
+        "?work=",
+        "?work=work-never-added",
+        "?work=work-a&work=work-a",
+        "?work=work%00a",
+        f"?work={'w' * 5000}",
+    ],
+    ids=["none", "empty", "unknown", "two", "a null character", "too long"],
+)
+def test_a_name_that_no_work_goes_by_is_refused(read, make_flow, asked):
+    asked_for(make_flow("work-a"))
+    response = read(path=f"/record/work{asked}")
+    assert (response.status_code, response.json()) == (400, NO_SUCH_WORK)
+
+
+def test_another_clients_work_is_never_given_by_its_name(read, make_flow):
+    requested_by_another(make_flow("work-b"))
+    response = read(path="/record/work?work=work-b")
+    assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
+
+
+def test_an_unread_work_is_given_alone_by_its_name_and_why(read, make_flow, readable):
+    instance = make_flow("work-b").instance
+    readable.add(Moved(work="work-b", stage=Stage.INTAKE, round=1, by=instance, at=START))
+    response = read(path="/record/work?work=work-b")
+    assert (response.status_code, response.json()) == (
+        200,
+        {"work": None, "unread": {"work": "work-b", "why": "FIRST_ENTRY"}, "exposure": None},
+    )
+
+
 def test_an_entry_that_cant_go_on_the_wire_makes_the_read_couldnt_check(
     read, make_flow, monkeypatch
 ):
@@ -182,7 +252,7 @@ def test_an_entry_that_cant_go_on_the_wire_makes_the_read_couldnt_check(
         raise ValueError("made-up failure")
 
     monkeypatch.setattr("sds.instance.web.record_reply.row_of", refuses)
-    response = read()
+    response = read(path=ONE_WORK)
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
 
 
@@ -193,7 +263,7 @@ def test_a_row_that_isnt_json_makes_the_read_couldnt_check(read, make_flow, monk
         return row_of(entry) | {"round": float("nan")}
 
     monkeypatch.setattr("sds.instance.web.record_reply.row_of", not_json)
-    response = read()
+    response = read(path=ONE_WORK)
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
 
 
@@ -228,7 +298,7 @@ def test_the_read_route_never_reads_a_body(
 ):
     asked_for(make_flow("work-a"))
     watched = WatchesTheBody(application_with(record=readable, members=lambda: PORTFOLIO).app)
-    response = TestClient(watched).request("GET", "/record", content=b"{" * 4096, headers=headers())
+    response = TestClient(watched).request("GET", A_PAGE, content=b"{" * 4096, headers=headers())
     assert response.status_code == 200
     assert watched.reads == 0
     assert checker.asked == [token]
@@ -247,10 +317,10 @@ def test_a_read_that_raises_is_couldnt_check_named_by_type_only(
 ):
     asked_for(make_flow("work-a"))
 
-    def raises(_record, _members):
+    def raises(*_asked):
         raise ValueError("made-up text of an entry")
 
-    monkeypatch.setattr("sds.instance.web.record_read.read_the_record", raises)
+    monkeypatch.setattr("sds.instance.web.record_read.read_a_page", raises)
     response = read()
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
     out = capsys.readouterr().out
@@ -268,8 +338,8 @@ def test_an_unread_works_error_goes_in_the_log_only(read, readable, make_flow, c
     asked_for(make_flow("work-b"))
 
     class RaisesForOne:
-        def works(self):
-            return readable.works()
+        def page(self, number, people):
+            return readable.page(number, people)
 
         def entries(self, work):
             if work == "work-b":

@@ -13,6 +13,7 @@ from sds.identity_and_secrets.heartbeat import SetUp
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
+from sds.instance.web.wire import WARDENS_READS
 from sds.intake.answers import Taken
 from sds.modules.alert_hub.sender import AlertSender
 from tests.change_manager.conftest import INSTANCE, ToTheApplication, to_the_instance
@@ -59,7 +60,11 @@ def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
         to_the_instance(ToTheApplication(application)),
         source_of(SecretValue(credential_text)),
     )
-    read = caller.wardens_read(wardens_token)
-    assert read.taken is Taken.STORED
-    assert [work.work for work in read.works] == ["work-made-up-1"]
+    page = caller.read_page(WARDENS_READS, wardens_token, 1)
+    assert page.taken is Taken.STORED
+    assert page.given is not None
+    assert [work.work for work in page.given.works] == ["work-made-up-1"]
+    one = caller.read_work(WARDENS_READS, wardens_token, "work-made-up-1")
+    assert one.given is not None
+    assert one.given.work == "work-made-up-1"
     assert record.kept == kept

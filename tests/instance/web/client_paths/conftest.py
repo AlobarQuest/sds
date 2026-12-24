@@ -5,11 +5,13 @@ The work is run to Decide in memory with `tests/decide/conftest.py`'s helpers, t
 record's PostgreSQL database, as `tests/decide/test_with_the_login_checker.py` does. Every secret
 here is made when the tests run, and no file holds one.
 
-The read route lists every work its record holds, so its tests read a database of their own, through
-a record that adds and lists works on one engine, with `tests/record/reading/conftest.py`'s client.
+The page's read lists every work its record holds, so its tests read a database of their own,
+through a record that adds and gives pages on one engine, with `tests/record/reading/conftest.py`'s
+client.
 """
 
 import secrets
+from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,12 +22,11 @@ from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.propose.proposal_version import fingerprint
-from sds.record.postgres_record import PostgresRecord, PostgresWorkList
 from sds.record.samples import VERSION
 from tests.decide.conftest import KnowsOneToken, to_decide
 from tests.instance.web.conftest import BUILD
 from tests.orchestrator.conftest import Flow
-from tests.record.reading.conftest import PORTFOLIO, AlsoOnPostgres
+from tests.record.reading.conftest import PORTFOLIO, AlsoOnPostgres, RecordInPages
 from tests.release.conftest import reading_flow
 
 CREDENTIAL_HEADER = "X-Change-Manager-Credential"
@@ -193,22 +194,13 @@ def application_with(sender, error_setup, unused_engine, path_inputs):
     return client_for
 
 
-# The read route's.
+# The reads'.
 
-
-class ReadsAndAddsOnPostgres(PostgresRecord):
-    """The record on PostgreSQL that adds, and lists every work through `PostgresWorkList`, on one
-    engine."""
-
-    def __init__(self, engine):
-        super().__init__(engine)
-        self.listed = PostgresWorkList(engine)
-
-    def works(self):
-        return self.listed.works()
-
-    def opening(self, work):
-        return self.listed.opening(work)
+# Each of the client's reads, asked for as Change Manager asks.
+A_PAGE = "/record?page=1"
+ONE_WORK = "/record/work?work=work-a"
+ONE_ONBOARDING = "/record/onboarding?member=member-1"
+EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING)
 
 
 class CountsCalls:
@@ -222,9 +214,9 @@ class CountsCalls:
         self.calls += 1
         return self.answers
 
-    def works(self):
+    def page(self, number, people):
         self.calls += 1
-        return self.answers.works()
+        return self.answers.page(number, people)
 
     def entries(self, work):
         self.calls += 1
@@ -243,7 +235,7 @@ def fresh(new_database):
 
 @pytest.fixture
 def readable(fresh):
-    return ReadsAndAddsOnPostgres(fresh.engine("running"))
+    return RecordInPages(fresh.engine("running"))
 
 
 @pytest.fixture
@@ -262,12 +254,26 @@ def make_flow(readable):
 
 @pytest.fixture
 def read(application_with, readable, headers):
-    """Get the record, with the headers given, from an application with any input changed. The
-    record is the test's own and the members are `PORTFOLIO`, unless changed."""
+    """Get the first page, or another read's `path`, with the headers given, from an application
+    with any input changed. The record is the test's own and the members are `PORTFOLIO`, unless
+    changed."""
 
-    def get(sent_headers=None, **changes):
+    def get(sent_headers=None, *, path=A_PAGE, **changes):
         inputs = {"record": readable, "members": lambda: PORTFOLIO} | changes
         sent = headers() if sent_headers is None else sent_headers
-        return application_with(**inputs).get("/record", headers=sent)
+        return application_with(**inputs).get(path, headers=sent)
+
+    return get
+
+
+@pytest.fixture
+def read_one(read):
+    """One work, whole, as the read of that work alone gives it."""
+
+    def get(work="work-a", **changes):
+        response = read(path=f"/record/work?{urlencode({'work': work})}", **changes)
+        assert response.status_code == 200
+        assert (response.json()["unread"], response.json()["exposure"]) == (None, None)
+        return response.json()["work"]
 
     return get

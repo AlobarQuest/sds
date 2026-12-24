@@ -99,17 +99,20 @@ from sds.record.postgres_record import (
     PostgresWorkList,
 )
 from sds.record.rotation_turn import rotation_turn
+from sds.record.work_pages import NamesOnAPage, PostgresWorkPages, WaitsFor
 from sds.release.deployed import deployed_before
 
 LOG = structlog.get_logger(__name__)
 
 
 class PostgresRecordOfWork:
-    """Meets `sds.instance.wiring.RecordOfWork` on one engine: the record, and its list of works."""
+    """Meets `sds.instance.wiring.RecordAndPages` on one engine: the record, its list of works, and
+    their pages."""
 
     def __init__(self, engine: Engine) -> None:
         self._record = PostgresRecord(engine)
         self._list = PostgresWorkList(engine)
+        self._pages = PostgresWorkPages(engine)
 
     def entries(self, work: str) -> tuple[Entry, ...]:
         return self._record.entries(work)
@@ -122,6 +125,9 @@ class PostgresRecordOfWork:
 
     def opening(self, work: str) -> Entry | None:
         return self._list.opening(work)
+
+    def page(self, number: int, people: frozenset[WaitsFor]) -> NamesOnAPage:
+        return self._pages.page(number, people)
 
 
 def outside_parts(

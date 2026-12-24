@@ -3,7 +3,7 @@ takes only the Warden's login on a token for the Warden's view, and the client's
 token. The application is built with each checker in its own place, so a swap fails here."""
 
 from tests.identity_and_secrets.wardens_login.conftest import THE_WARDENS_LOGIN, WARDENS_AUDIENCE
-from tests.instance.web.wardens_read.conftest import LOGIN_REFUSED, WARDENS_RECORD
+from tests.instance.web.wardens_read.conftest import A_PAGE, LOGIN_REFUSED
 
 
 def answered(response):
@@ -24,7 +24,7 @@ def test_the_clients_token_is_refused_on_the_wardens_read(read, headers, at_deci
 
 def test_the_wardens_token_is_refused_on_the_clients_read(read, at_decide):
     at_decide("work-a")
-    assert answered(read("/record")) == (400, LOGIN_REFUSED)
+    assert answered(read("/record?page=1")) == (400, LOGIN_REFUSED)
 
 
 def test_the_wardens_login_on_the_clients_audience_is_refused(
@@ -32,10 +32,10 @@ def test_the_wardens_login_on_the_clients_audience_is_refused(
 ):
     at_decide("work-a")
     mixed = login_service.token(login_service.claims(sub=THE_WARDENS_LOGIN))
-    assert answered(read(WARDENS_RECORD, headers(token=mixed))) == (400, LOGIN_REFUSED)
+    assert answered(read(A_PAGE, headers(token=mixed))) == (400, LOGIN_REFUSED)
 
 
 def test_the_clients_login_on_the_wardens_view_is_refused(read, headers, at_decide, login_service):
     at_decide("work-a")
     mixed = login_service.token(login_service.claims(aud=WARDENS_AUDIENCE))
-    assert answered(read(WARDENS_RECORD, headers(token=mixed))) == (400, LOGIN_REFUSED)
+    assert answered(read(A_PAGE, headers(token=mixed))) == (400, LOGIN_REFUSED)

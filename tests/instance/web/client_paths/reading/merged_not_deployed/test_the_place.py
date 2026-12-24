@@ -33,9 +33,8 @@ def test_a_merge_reply_that_cant_be_read_says_null_and_never_false(text):
     assert place == CLOSED_AT_RELEASE | {"merged_but_not_deployed": None}
 
 
-def test_a_merge_then_a_close_says_so_on_the_read_route(read, make_flow):
+def test_a_merge_then_a_close_says_so_on_the_read_route(read_one, make_flow):
     flow = make_flow(WORK)
     for entry in closed(AtRelease().reply(put_reply(ANSWERS["done"])).entries()):
         flow.record.add(entry)
-    [shown] = read().json()["works"]
-    assert shown["place"] == CLOSED_AT_RELEASE | {"merged_but_not_deployed": True}
+    assert read_one(WORK)["place"] == CLOSED_AT_RELEASE | {"merged_but_not_deployed": True}

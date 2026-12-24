@@ -114,5 +114,5 @@ def test_the_wardens_token_is_refused_on_the_request_path(
 
 
 def test_the_wardens_token_is_refused_on_the_read_route(client, headers, wardens_token):
-    response = client.get("/record", headers=bearer(headers, wardens_token))
+    response = client.get("/record?page=1", headers=bearer(headers, wardens_token))
     assert answered(response) == LOGIN_REFUSED

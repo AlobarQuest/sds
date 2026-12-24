@@ -15,11 +15,12 @@ FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 
 
 @pytest.mark.parametrize("cookie_of", [as_the_client, as_the_warden], ids=["client", "warden"])
-def test_rule_26_a_clients_session_never_reaches_the_wardens_page(
-    change_manager, instance, read_body, clients_session, cookie_of
+@pytest.mark.parametrize("path", ["", f"/works/{WORK}", "/onboarding/member-1"])
+def test_rule_26_a_clients_session_never_reaches_the_wardens_pages(
+    change_manager, instance, read_body, clients_session, cookie_of, path
 ):
     instance.replies(200, read_body)
-    response = got(change_manager, WARDENS_PATH, **cookie_of(clients_session))
+    response = got(change_manager, f"{WARDENS_PATH}{path}", **cookie_of(clients_session))
     assert response.status_code == 200
     assert WORK not in response.text
     assert Page(response.text).forms == []

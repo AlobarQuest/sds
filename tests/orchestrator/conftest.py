@@ -44,6 +44,7 @@ from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import check_kind
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
+from sds.record.work_pages import WORKS_ON_A_PAGE, NamesOnAPage
 from sds.watch_and_report.stage import WatchAndReportStage
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -71,6 +72,20 @@ class InMemoryRecord:
     def works(self):
         """Every work it holds, as `PostgresWorkList` lists them."""
         return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
+    def page(self, number, people):
+        """A page of its works, as `PostgresWorkPages` gives one, with every work as one that may
+        wait, for the reader to judge."""
+        added = {}
+        for entry in self.kept:
+            added.setdefault(entry.work, entry.at)
+        names = sorted(added, key=lambda work: (-added[work].timestamp(), work))
+        before = (number - 1) * WORKS_ON_A_PAGE
+        return NamesOnAPage(
+            names=tuple(names[before : before + WORKS_ON_A_PAGE]),
+            may_wait=tuple(names),
+            works=len(names),
+        )
 
     def opening(self, work):
         """The entry that says whose the work is, as `PostgresWorkList` gives it."""
