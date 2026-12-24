@@ -22,7 +22,9 @@ def test_rule_23_a_work_name_with_a_secrets_shape_is_refused_and_never_repeated(
     stopping.stop()
     flow = stopping.flow
     arrived = RetryArrival(work=f"{flow.work} {value}", token=stopping.token, at=flow.now, round=1)
-    answer = retry_the_work(flow.record, stopping.checker, arrived, limits=flow.limits)
+    answer = retry_the_work(
+        flow.record, stopping.checker, arrived, limits=flow.limits, draft_tries=flow.draft_tries
+    )
     assert answer.refusal is Refusal.A_SECRET
     assert kind in answer.reason
     assert value not in repr(answer)

@@ -19,7 +19,8 @@ The draft station (`draft_station.DraftStation`) answers the draft call through 
 adapter: it sends the fixed words and the call's ask, and replies with a draft the reader doesn't
 refuse, or gives no reply yet, recording the try (`DraftTried`) and sending again, told why, up to
 the draft's tries (`draft_tries`, a setting), after which the work waits at Propose for its time
-limit. Model calls at other stages go to the station it's given.
+limit, and the Warden may retry it, which gives the tries again (`tries_used` counts them). Model
+calls at other stages go to the station it's given.
 
 The draft reader, which the orchestrator calls on the stored reply, gives one of three answers: a
 proposal version, built with the client and the member it's given, with Propose's tasks for Make

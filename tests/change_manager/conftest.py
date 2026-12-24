@@ -394,6 +394,7 @@ def calls_the_real_instance(
         onboardings=onboardings,
         clock=clock or (lambda: max(entry.at for entry in record.kept)),
         limits=Flow().limits,
+        draft_tries=Flow().draft_tries,
         alerts=lambda: Result("alerts", Answer.PASSED),
         runner=lambda: LOOK,
         heartbeat=lambda: SetUp.SET_UP,

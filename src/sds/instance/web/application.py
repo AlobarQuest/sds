@@ -57,6 +57,7 @@ def web_application(
     onboardings: Onboardings,
     clock: Callable[[], datetime],
     limits: TimeLimits,
+    draft_tries: int,
     alerts: Callable[[], Result],
     runner: Callable[[], Look],
     heartbeat: Callable[[], SetUp],
@@ -68,9 +69,10 @@ def web_application(
     Warden's, `credential` is Change Manager's, `record` is the record the paths read and add to,
     `members` gives the client's members (a `Portfolio` or `Unread`), `onboardings` is the client's
     member record, which the paths read onboardings from and add the client's answers to, `clock`
-    gives the time, with a zone, and `limits` are the stages' time limits, which the Warden's paths
-    read. Health shows the last three: `alerts` says whether alerts reach alert-hub, `runner`
-    what's known of the runner, and `heartbeat` whether its address is placed."""
+    gives the time, with a zone, `limits` are the stages' time limits, and `draft_tries` is how
+    many tries a draft at Propose gets, which the Warden's paths read. Health shows the last three:
+    `alerts` says whether alerts reach alert-hub, `runner` what's known of the runner, and
+    `heartbeat` whether its address is placed."""
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, telemetry=TELEMETRY_OFF)
     application.add_exception_handler(HTTPException, answer_http_error)
     application.add_exception_handler(RequestValidationError, answer_invalid_request)
@@ -86,10 +88,19 @@ def web_application(
     )
     application.include_router(
         wardens_read(
-            wardens_checker, credential, record, members, onboardings, clock, limits=limits
+            wardens_checker,
+            credential,
+            record,
+            members,
+            onboardings,
+            clock,
+            limits=limits,
+            draft_tries=draft_tries,
         )
     )
     application.include_router(
-        wardens_paths(wardens_checker, credential, record, clock, limits=limits)
+        wardens_paths(
+            wardens_checker, credential, record, clock, limits=limits, draft_tries=draft_tries
+        )
     )
     return application

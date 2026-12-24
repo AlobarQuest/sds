@@ -104,7 +104,9 @@ def test_rule_21_a_second_retry_that_loses_the_race_to_the_first_is_found_alread
     racing = Spy(flow.record, before_add=lambda: flow.record.add(first))
     arrived = RetryArrival(work=flow.work, token=TOKEN, at=flow.now, round=1)
 
-    answer = retry_the_work(racing, KnowsOneToken(TOKEN), arrived, limits=flow.limits)
+    answer = retry_the_work(
+        racing, KnowsOneToken(TOKEN), arrived, limits=flow.limits, draft_tries=flow.draft_tries
+    )
 
     assert answer == STORED
     assert flow.of(Retried) == [first]

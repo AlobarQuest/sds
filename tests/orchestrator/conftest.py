@@ -32,6 +32,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station, Stations
 from sds.orchestrator.stop import Switch
 from sds.orchestrator.work_name import work_name_in
+from sds.propose.draft_tries import MOST_TRIES
 from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.errors import (
     RefusedCancelledError,
@@ -242,6 +243,7 @@ class Flow:
         self.budget = Budget(attempts=3, cost=100)
         self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
         self.size_limit = 3
+        self.draft_tries = MOST_TRIES
         self.wait = 0
         self.decide_reminder_after = None
         self.now = START

@@ -11,7 +11,8 @@ on a token made for the Warden's system-wide view.
   held work (D-156).
 - `POST /retries` takes `work`, the work's name, and `round`, the round where the work stands, and
   gives them to `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token
-  and the instance's time. The Warden retries Make on work that Make raised as stuck (D-165),
+  and the instance's time. The Warden retries Propose on a request past its time limit whose drafts
+  used every try with no reply kept, Make on work that Make raised as stuck (D-165),
   Release on work that Release raised as stuck (D-127), or on work waiting at Release past its time
   limit (D-144, D-145), and Watch and report on work it raised as stuck in any of those ways
   (D-158, D-162), on work waiting there past its time limit on a failed health check after the
@@ -76,9 +77,11 @@ def wardens_paths(
     clock: Callable[[], datetime],
     *,
     limits: TimeLimits,
+    draft_tries: int,
 ) -> APIRouter:
     """`checker` checks the Warden's login token; `clock` gives the time, with a zone; `limits` are
-    the stages' time limits."""
+    the stages' time limits; `draft_tries` is how many tries a draft at Propose gets, which the
+    retry reads."""
     if type(credential) is not ChangeManagerCredential:
         raise ValueError("the Warden's path is opened only by Change Manager's credential check")
     routes = APIRouter()
@@ -109,7 +112,7 @@ def wardens_paths(
 
     @routes.post(RETRIES)
     def retry(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
-        act = partial(retry_the_work, limits=limits)
+        act = partial(retry_the_work, limits=limits, draft_tries=draft_tries)
         return one_work(call, RETRIES, RETRY_FIELDS, RetryArrival, act)
 
     @routes.post(LIFTS)

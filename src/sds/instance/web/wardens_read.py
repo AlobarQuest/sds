@@ -45,14 +45,16 @@ def wardens_read(
     clock: Callable[[], datetime],
     *,
     limits: TimeLimits,
+    draft_tries: int,
 ) -> APIRouter:
     """`checker` checks the Warden's login token; `members` gives the client's members, a
     `Portfolio` or `Unread`; `onboardings` is the client's member record, read only; `clock` gives
-    the time, with a zone; `limits` are the stages' time limits."""
+    the time, with a zone; `limits` are the stages' time limits; `draft_tries` is how many
+    tries a draft at Propose gets."""
     if type(credential) is not ChangeManagerCredential:
         raise ValueError("the Warden's reads are opened only by Change Manager's credential check")
     routes = APIRouter()
-    may_do = TheWardenMay(limits, clock)
+    may_do = TheWardenMay(limits, clock, draft_tries=draft_tries)
     reader = Reader(
         prefix=PREFIX,
         paths=WARDENS_READS,

@@ -45,7 +45,11 @@ def waiting(verifying):
 def retry(flow, checker, token):
     """Send the Warden's retry of the flow's work in round 1, at the flow's time."""
     return lambda: retry_the_work(
-        flow.record, checker, RetryArrival(flow.work, token, flow.now, 1), limits=flow.limits
+        flow.record,
+        checker,
+        RetryArrival(flow.work, token, flow.now, 1),
+        limits=flow.limits,
+        draft_tries=flow.draft_tries,
     )
 
 

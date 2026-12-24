@@ -41,6 +41,7 @@ from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
+from sds.propose.draft_tries import MOST_TRIES
 from sds.record.onboardings import Onboardings
 from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
@@ -208,6 +209,7 @@ def path_inputs(checker, wardens_checker, credential, record, members, onboardin
         "onboardings": onboardings,
         "clock": clock,
         "limits": limits,
+        "draft_tries": MOST_TRIES,
         "alerts": lambda: Result("alerts", Answer.PASSED),
         "runner": lambda: LOOK,
         "heartbeat": lambda: SetUp.SET_UP,

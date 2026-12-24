@@ -12,6 +12,7 @@ from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web.wardens_paths import wardens_paths
 from sds.orchestrator.entries import Cancelled, Closed
 from sds.orchestrator.stages import Stage
+from sds.propose.draft_tries import MOST_TRIES
 from tests.instance.web.client_paths.conftest import CantCheck
 from tests.orchestrator.close.conftest import WHO_CLOSED
 from tests.orchestrator.stuck.conftest import stuck
@@ -129,4 +130,6 @@ def test_the_path_is_built_only_with_change_managers_credential(
     wardens_checker, record, clock, limits, credential
 ):
     with pytest.raises(ValueError, match="Change Manager's credential"):
-        wardens_paths(wardens_checker, credential, record, clock, limits=limits)
+        wardens_paths(
+            wardens_checker, credential, record, clock, limits=limits, draft_tries=MOST_TRIES
+        )

@@ -29,7 +29,11 @@ def arrival(flow, token):
 def retry(flow, checker, arrival):
     """Send a retry to the flow's record: the one that `arrival` makes, or the one given."""
     return lambda arrived=None, record=None, by=None: retry_the_work(
-        record or flow.record, by or checker, arrived or arrival(), limits=flow.limits
+        record or flow.record,
+        by or checker,
+        arrived or arrival(),
+        limits=flow.limits,
+        draft_tries=flow.draft_tries,
     )
 
 

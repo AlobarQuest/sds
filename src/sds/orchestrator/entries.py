@@ -806,18 +806,16 @@ class Held(Entry):
 @dataclass(frozen=True, kw_only=True)
 class Retried(Entry):
     """The Warden retries Propose on a request whose drafts all failed: the draft station gets its
-    tries again (`sds.propose.draft_station`). It's read, and not written yet: the Warden's act
-    refuses it until the last release reads it too (rule 29, `sds.orchestrator.retrying`). The
-    Warden retries Make on work stuck there, or on work waiting there past its time limit
-    (D-165, which applies D-145 at Make): the retry starts a new launch and Make runs again. The
-    Warden retries Verify on work waiting there past its time limit (D-135 and D-145, read for
-    Verify): Verify asks each read afresh and its check runs again. The Warden retries Release on
-    stuck work (HQ decision D-127), or on work waiting at Release past its time limit (D-144,
-    D-145), at the stage and round where the work stands. Or the Warden retries Watch and report on
-    work stuck there (D-158), on work waiting there on a failed health read when SDS can't say
-    whether the app was failing before the merge (D-157 A), or on work closed or cancelled that SDS
-    stopped there (D-153). It isn't a failed round, so the round doesn't change and rule 37's count
-    doesn't move.
+    tries again (`sds.propose.draft_station`), and its time limit starts again. The Warden retries
+    Make on work stuck there, or on work waiting there past its time limit (D-165, which applies
+    D-145 at Make): the retry starts a new launch and Make runs again. The Warden retries Verify on
+    work waiting there past its time limit (D-135 and D-145, read for Verify): Verify asks each read
+    afresh and its check runs again. The Warden retries Release on stuck work (HQ decision D-127),
+    or on work waiting at Release past its time limit (D-144, D-145), at the stage and round where
+    the work stands. Or the Warden retries Watch and report on work stuck there (D-158), on work
+    waiting there on a failed health read when SDS can't say whether the app was failing before the
+    merge (D-157 A), or on work closed or cancelled that SDS stopped there (D-153). It isn't a
+    failed round, so the round doesn't change and rule 37's count doesn't move.
 
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
     the call name of the `Stuck` it retries, so one retry answers one stuck entry. At Propose it's

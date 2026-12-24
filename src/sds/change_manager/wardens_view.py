@@ -28,7 +28,8 @@ A work's page has a form to close it, to retry it, and to lift its hold, each wi
 /warden/works/{work}/seen/{entries}/<close, retry, or lift>`, which takes the steps of the client's
 forms (`posted_form`), with the Warden's session alone; then the work is read again, and the act is
 sent only when the work's record still holds as many entries as the page showed, or it's a 409: the
-record is only added to, so an old form never acts on what the Warden hasn't seen. Whether the
+record is only added to, so an old form never acts on what the Warden hasn't seen. When that read
+gives no work, the page says nothing was sent. Whether the
 Warden may do it is the instance's to judge. Stored is a 303 to the work's page. No page answers,
 approves, accepts, or sets a directive: only the client does (rule 7). A login the instance refuses
 ends the Warden's session and clears its cookie; another refusal is fixed text; a read that couldn't
@@ -207,12 +208,14 @@ class _WardensPages:
         the Warden saw, `seen`."""
         link = link_under(WARDENS_WORKS_PATH, name)
         if link is None:
-            return _said(404, text.WARDENS_NO_SUCH_WORK)
+            return _said(404, act_text.NO_SUCH_WORK)
         read = self._caller.read_work(WARDENS_READS, token, name)
         if read.refusal in NONE_BY_THE_NAME or isinstance(read.given, Exposure):
-            return _said(404, text.WARDENS_NO_SUCH_WORK)
+            return _said(404, act_text.NO_SUCH_WORK)
+        if read.refusal is Refusal.LOGIN_REFUSED:
+            return self._login_ended(session_id, act_text.LOGIN_ENDED)
         if read.taken is Taken.REFUSED:
-            return self._not_read(read, session_id)
+            return _said(409, act_text.READ_REFUSED)
         work = read.given
         if work is None or isinstance(work, UnreadWork):
             return _said(503, act_text.NOTHING_SENT)
@@ -227,9 +230,11 @@ class _WardensPages:
             return self._login_ended(session_id)
         return _said(409, act_text.CANT_ACT.get(given.refusal, text.REFUSED_OTHERWISE))
 
-    def _login_ended(self, session_id: str | None) -> Response:
+    def _login_ended(
+        self, session_id: str | None, said: str = text.WARDENS_LOGIN_ENDED
+    ) -> Response:
         self._sessions.end(session_id)
-        response = _signed_out(403, text.WARDENS_LOGIN_ENDED)
+        response = _signed_out(403, said)
         clear_cookie(response, WARDENS_SESSION_COOKIE)
         return response
 

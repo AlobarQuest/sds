@@ -101,6 +101,7 @@ def retry(flow, checker, token):
         checker,
         RetryArrival(flow.work, token, at or flow.now, flow.visits()[-1][1]),
         limits=flow.limits,
+        draft_tries=flow.draft_tries,
     )
 
 

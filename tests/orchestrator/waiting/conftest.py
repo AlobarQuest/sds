@@ -57,6 +57,7 @@ def retry(flow, checker, token):
         checker,
         RetryArrival(flow.work, token, at or flow.now, round),
         limits=flow.limits,
+        draft_tries=flow.draft_tries,
     )
 
 

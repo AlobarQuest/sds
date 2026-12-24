@@ -118,9 +118,11 @@ def test_rule_30_a_work_that_couldnt_be_read_is_a_503_that_sends_nothing(action,
     assert instance.answers_sent() == []
 
 
-def test_rule_30_an_act_on_no_work_is_a_404_that_sends_nothing(action, person, instance):
+def test_rule_30_an_act_on_no_work_is_a_404_that_sends_nothing(act, action, person, instance):
     response = person.post(action.replace(WORK, "work-made-up-never"))
     assert response.status_code == 404
+    if act != "cancel":
+        assert "nothing was sent" in Page(response.text).text
     assert instance.answers_sent() == []
 
 
@@ -151,3 +153,18 @@ def test_rule_30_a_login_the_instance_refuses_ends_the_session(
     assert person.post(action).status_code == 403
     held = sessions if act == "cancel" else wardens_sessions
     assert held.token_of(person.headers["Cookie"].split("=", 1)[1]) is None
+
+
+@pytest.mark.parametrize(
+    ("refusal", "status"),
+    [(Refusal.LOGIN_REFUSED, 403), (Refusal.NOT_A_REQUEST, 409), (Refusal.NO_SUCH_WORK, 404)],
+)
+@pytest.mark.parametrize("act", ["close", "retry", "lift"], indirect=True)
+def test_rule_30_a_wardens_act_whose_read_is_refused_says_nothing_was_sent(
+    action, person, instance, refusal, status
+):
+    instance.replies(400, {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: refusal.name})
+    response = person.post(action)
+    assert response.status_code == status
+    assert "nothing was sent" in Page(response.text).text
+    assert instance.answers_sent() == []
