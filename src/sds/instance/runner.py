@@ -155,6 +155,8 @@ class Runner:
         # The works this runner stepped that it isn't done with: each may have an alert open, or a
         # reply still to keep, whether or not it has ended since.
         self._not_done_with: set[str] = set()
+        # The dependency that each alert of the npm lane's this runner raised is about, by its key.
+        self._dependencies: dict[str, str] = {}
 
     def run(self, ending: threading.Event) -> None:
         self._ending = ending
@@ -448,11 +450,13 @@ class Runner:
         before them, such as an error of its own, is open. An exposure's alerts are about no other
         subject, so only its lane's own `Looked` says it looked at every notice. A subject with a
         report that couldn't check wasn't looked at whole, and none was when what couldn't be
-        checked may be any subject's."""
+        checked may be any subject's. Of a member's npm dependencies, only the alerts of those that
+        couldn't be checked stay as they were."""
         raised: dict[Hashable, list[str]] = {}
         exposures = any(isinstance(report, ExposureReport) for report in reports)
         looked: set[Hashable] = {None} if reports and not exposures else set()
         unsure: set[Hashable] = set()
+        unchecked: dict[Hashable, set[str]] = {}
         for report in reports:
             if isinstance(report, Looked):
                 looked.add(report.subject)
@@ -464,10 +468,17 @@ class Runner:
                 looked.add(subject)
             if _couldnt_check(report):
                 unsure.add(subject)
+            if isinstance(report, NpmReport):
+                unchecked.setdefault(subject, set()).update(report.unchecked)
         looked = set() if None in unsure else looked - unsure
         for subject in looked | raised.keys():
-            keys = raised.get(subject, [])
-            self._wired.sender.now_open((lane.name, subject), keys, whole=subject in looked)
+            names = unchecked.get(subject, set())
+            self._wired.sender.now_open(
+                (lane.name, subject),
+                raised.get(subject, []),
+                whole=subject in looked,
+                unchecked=[key for key, name in self._dependencies.items() if name in names],
+            )
 
     def _raised_by(self, report: Report) -> tuple[Hashable, str | None]:
         """What the report is about, and the key of the alert it raised, or None for none."""
@@ -504,11 +515,14 @@ class Runner:
             return None
         who = "the client's members" if report.member is None else report.member.name
         about = report.dependency or "the member's dependencies"
-        return self._not_stored(
+        key = self._not_stored(
             report_key(self._wired.instance, report.member, report.dependency),
             answer.taken,
             f"The npm report on {about}, for {who}: {answer.reason}",
         )
+        if report.dependency is not None:
+            self._dependencies[key] = report.dependency
+        return key
 
     def _vulnerability_reported(self, report: KnownVulnerability) -> str:
         """A known vulnerability SDS doesn't fix is an alert, keyed by the member, the dependency,
@@ -524,6 +538,7 @@ class Runner:
             f" {report.member.name} installs. Its seriousness: {report.seriousness}. {why}"
         )
         key = vulnerability_key(self._wired.instance, report.member, name, version)
+        self._dependencies[key] = name
         return self._alert(key, RunnerAlert.KNOWN_VULNERABILITY, message)
 
     def _restart_reported(self, report: RestartReport) -> str | None:
@@ -755,7 +770,7 @@ def _looked_whole(report: Report) -> bool:
 def _couldnt_check(report: Report) -> bool:
     """Whether the report says that something of its subject couldn't be checked, for a lane whose
     `looked` doesn't leave such a subject out itself, as the npm lane's and the exposed
-    credentials' do."""
+    credentials' do. The npm lane's reports name the dependencies that couldn't be."""
     if isinstance(report, ClientAgeReport):
         return report.answer is CheckAnswer.COULDNT_CHECK
     if isinstance(report, RotationReport | RestartReport | BackupReport):

@@ -100,7 +100,9 @@ class NpmReporter:
     and admits no further fact (rule 35).
     `looked` holds what the last run looked at whole: each member whose dependencies it read, and
     the registry answered for, its newer releases and its known vulnerabilities
-    (`npm_vulnerabilities`), and None for the npm members' list."""
+    (`npm_vulnerabilities`), and None for the npm members' list. A dependency the registry can't be
+    asked about doesn't keep its member out: its report says so (`NpmReport.unchecked`). One that
+    can't be named does, since it may be any of them."""
 
     dependencies: NpmDependencies
     registry: ReadsTheRegistry
@@ -212,7 +214,8 @@ class NpmReporter:
         now: datetime,
     ) -> tuple[list[NpmReport], bool]:
         """A report for each direct dependency with a newer release, and for each that couldn't be
-        checked for one; and whether each one asked about was answered for."""
+        checked for one; and whether each one asked about was answered for, and each could be
+        named."""
         installed = dependencies.installed
         reports = [
             NpmReport(member, name, couldnt_check(ALIASED)) for name in sorted(installed.aliased)
@@ -228,6 +231,7 @@ class NpmReporter:
                 reports.append(
                     NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))
                 )
+                whole = False
                 continue
             if not can_be_asked(locked):
                 reports.append(NpmReport(member, name, couldnt_check(NOT_A_VERSION)))

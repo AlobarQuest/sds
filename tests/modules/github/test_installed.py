@@ -90,6 +90,13 @@ def test_an_entry_with_no_version_text_is_named_as_unread_and_the_rest_are_read(
     )
 
 
+def test_an_alias_with_no_version_text_is_named_as_unread_by_both_its_names(installed):
+    answer = installed({"node_modules/compat": {"name": "lodash"}}, ["compat"])
+    assert answer.value == Installed(
+        direct={}, locked=frozenset(), unread=frozenset({"compat", "lodash"})
+    )
+
+
 def test_an_entry_whose_name_isnt_npms_is_counted_and_never_named(installed):
     entries = {
         "node_modules/made up!": {"version": "1.0.0"},

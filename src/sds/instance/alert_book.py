@@ -146,12 +146,20 @@ class AlertBook:
                 kept = self._kept[alert.key] = _Kept(alert, closed=over, before=before)
         return self._try(kept)
 
-    def now_open(self, group: Hashable, keys: Collection[str], *, whole: bool) -> None:
+    def now_open(
+        self,
+        group: Hashable,
+        keys: Collection[str],
+        *,
+        whole: bool,
+        unchecked: Collection[str] = (),
+    ) -> None:
         """`keys` are the alerts found open among `group`'s. When the group was looked at `whole`,
         any other of its alerts is over, and `end_of_pass` sends its resolved alert, unless one was
-        raised here; otherwise nothing is known of the others."""
+        raised here; otherwise nothing is known of the others. Nor is it of those in `unchecked`,
+        which a whole look couldn't check, so they stay as they were."""
         before = self._open.pop(group, frozenset())
-        found = frozenset(keys) if whole else before | frozenset(keys)
+        found = frozenset(keys) | (before & frozenset(unchecked) if whole else before)
         if found:
             self._open[group] = found
         with self._lock:
