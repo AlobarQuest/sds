@@ -19,8 +19,8 @@ SECOND = Member(name="member-b", client=CLIENT)
 @pytest.fixture
 def read(dependencies):
     """The members whose repository was read, in order."""
-    members, locked_versions = [], dependencies.locked_versions
-    dependencies.locked_versions = lambda member: members.append(member) or locked_versions(member)
+    members, installed = [], dependencies.installed
+    dependencies.installed = lambda member: members.append(member) or installed(member)
     return members
 
 

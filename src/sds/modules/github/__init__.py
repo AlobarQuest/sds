@@ -2,11 +2,14 @@
 
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs. Its
 `manifest_text` reads npm's manifest at the repository's root at a commit, as its text, for the
-toolchain module's spec form read and for the npm members' locked versions, which its
-`locked_versions` reads from one read of the lock file. Its `file_at` reads whether a file is at the
-repository's root at a commit, and its `protection` a branch's rule, its required checks, and
-whether it requires a review, with what its rulesets add (`branch_ruleset`), for onboarding's
-readiness checks. Its `runs_on_branch` reads the check runs a commit has for one branch.
+toolchain module's spec form read and for the npm members' direct dependencies. Its
+`locked_versions` reads those dependencies' versions from one read of the lock file, for
+onboarding's readiness checks, and its `installed` everything the lock file installs (`installed`),
+for Intake's npm reporter. `dependency_name` holds the check of an npm name. Its `file_at` reads
+whether a file is at the repository's root at a commit, and its `protection` a branch's rule, its
+required checks, and whether it requires a review, with what its rulesets add (`branch_ruleset`),
+for onboarding's readiness checks. Its `runs_on_branch` reads the check runs a commit has for one
+branch.
 `whole_file` reads a file whole, over 1 MB from its git blob, up to SDS's cap. A read's couldn't
 check holds GitHub's HTTP status where GitHub answered with one (`answers.GitHubAnswer.status`). The
 module has four writes. `writer.GitHubWriter` puts a candidate commit onto the default branch, once
