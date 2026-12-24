@@ -1,4 +1,4 @@
-"""A record of its own for each test, since the read lists every work a record holds, and the
+"""A record of its own for each test, since a page lists every work a record holds, and the
 client's portfolio: `client-1` with `member-1`, the member that `tests/decide/conftest.py`'s request
 names. The flow is `tests/release/conftest.py`'s reading flow, on that record: its footprint reader
 gives the member's Release part, an app that doesn't deploy.
@@ -8,19 +8,33 @@ from dataclasses import replace
 
 import pytest
 
+from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
-from sds.record.postgres_record import PostgresWorkList
-from sds.record.read_the_record import read_the_record
+from sds.record.postgres_record import PostgresRecord
+from sds.record.read_the_record import RecordPage, read_a_page, read_one_work
+from sds.record.work_pages import PostgresWorkPages, WaitsFor
 from tests.decide.conftest import called, requested, to_decide
 from tests.orchestrator.conftest import START, InMemoryRecord
 from tests.release.conftest import reading_flow
 
 CLIENT = Client("client-1", "a login")
 PORTFOLIO = Portfolio(CLIENT, [Member("member-1", CLIENT)])
+EVERYONE = frozenset(WaitsFor)
+
+
+class RecordInPages(PostgresRecord):
+    """The record on PostgreSQL, which also gives its works by the page, on one engine."""
+
+    def __init__(self, engine):
+        super().__init__(engine)
+        self.pages = PostgresWorkPages(engine)
+
+    def page(self, number, people):
+        return self.pages.page(number, people)
 
 
 @pytest.fixture
@@ -61,15 +75,41 @@ def make_flow(record):
     return make
 
 
-@pytest.fixture
-def work_list(fresh):
-    return PostgresWorkList(fresh.engine("running"))
+def a_page(record, number=1, people=EVERYONE, members=PORTFOLIO):
+    """A page of the client's works, which the record gives."""
+    page = read_a_page(record, members, number, people)
+    assert isinstance(page, RecordPage)
+    return page
 
 
 @pytest.fixture
-def read(work_list):
-    """The client's works, as the read gives them out."""
-    return lambda members=PORTFOLIO: read_the_record(work_list, members)
+def pages(fresh):
+    return RecordInPages(fresh.engine("running"))
+
+
+@pytest.fixture
+def read_page(pages):
+    """A page of the client's works."""
+
+    def read(number=1, members=PORTFOLIO, people=EVERYONE):
+        return read_a_page(pages, members, number, people)
+
+    return read
+
+
+@pytest.fixture
+def read(pages, read_page):
+    """Each work the first page lists, whole, as the read of that work alone gives it, then each it
+    gives as unread; or what the page's read or a work's gave when it's unread."""
+
+    def read(members=PORTFOLIO):
+        page = read_page(members=members)
+        if isinstance(page, Unread):
+            return page
+        names = [work.work for work in (*page.works, *page.unread)]
+        return tuple(read_one_work(pages, members, name) for name in names)
+
+    return read
 
 
 def asked_for(flow):

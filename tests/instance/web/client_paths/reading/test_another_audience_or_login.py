@@ -9,7 +9,7 @@ conftest.py`'s, as `../test_another_audience_or_login.py` takes them.
 import pytest
 
 from tests.identity_and_secrets.conftest import checker, keys_sender, login_service, outbound
-from tests.instance.web.client_paths.conftest import CountsCalls
+from tests.instance.web.client_paths.conftest import EACH_READ, CountsCalls
 from tests.record.reading.conftest import PORTFOLIO, asked_for
 
 __all__ = ["checker", "keys_sender", "login_service", "outbound"]
@@ -40,13 +40,14 @@ def test_the_clients_token_reads_the_record(read, make_flow):
     assert [work["work"] for work in response.json()["works"]] == ["work-a"]
 
 
+@pytest.mark.parametrize("path", EACH_READ)
 def test_another_audience_or_login_is_refused_and_reads_nothing(
-    read, readable, headers, other_token, make_flow
+    path, read, readable, headers, other_token, make_flow
 ):
     asked_for(make_flow("work-a"))
     members, record = CountsCalls(PORTFOLIO), CountsCalls(readable)
     sent = headers(authorization=f"Bearer {other_token.reveal()}")
-    response = read(sent, members=members, record=record)
+    response = read(sent, path=path, members=members, record=record)
     assert (response.status_code, response.json()) == (
         400,
         {"taken": "refused", "refusal": "LOGIN_REFUSED"},

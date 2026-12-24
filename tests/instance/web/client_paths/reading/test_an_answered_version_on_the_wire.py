@@ -9,7 +9,7 @@ from tests.decide.conftest import WHO_ANSWERED
 from tests.record.reading.conftest import asked_for
 
 
-def test_an_answered_version_may_not_be_answered_and_names_why(read, make_flow):
+def test_an_answered_version_may_not_be_answered_and_names_why(read_one, make_flow):
     flow = asked_for(make_flow("work-a"))
     flow.record.add(
         Answered(
@@ -23,8 +23,5 @@ def test_an_answered_version_may_not_be_answered_and_names_why(read, make_flow):
             answer=Answer.APPROVE,
         )
     )
-    response = read()
-    assert response.status_code == 200
-    [work] = response.json()["works"]
-    [version] = work["versions"]
+    [version] = read_one("work-a")["versions"]
     assert (version["may_answer"], version["refusal"]) == (False, "ANSWERED")

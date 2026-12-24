@@ -1,7 +1,7 @@
 """A work the Warden closed at Release, put through the read's reply, for the tests of whether its
 place says it was merged but not deployed."""
 
-from sds.instance.web.record_reply import reply_of
+from sds.instance.web.record_reply import work_reply
 from sds.orchestrator.place import where_it_stands
 from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownWork
@@ -31,5 +31,4 @@ def place_in_the_reply(entries):
         place=where_it_stands(WORK, entries),
         versions=(),
     )
-    [work] = reply_of((shown,), (), ())["works"]
-    return work["place"]
+    return work_reply(shown)["work"]["place"]

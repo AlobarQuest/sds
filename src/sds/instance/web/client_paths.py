@@ -1,13 +1,12 @@
 """The client's paths, which Change Manager calls: read the record, add an answer or an acceptance,
 and add a request (HQ decisions D-105, D-129, and D-132).
 
-The instance has five paths, all opened by Change Manager's credential (D-131): these three, the
-Warden's read (`sds.instance.web.wardens_read`), and the Warden's act
-(`sds.instance.web.wardens_paths`). The steps they share are `sds.instance.web.arriving`'s.
+Change Manager's credential opens them all (D-131), as it opens the Warden's reads
+(`sds.instance.web.wardens_read`) and the Warden's act (`sds.instance.web.wardens_paths`). The steps
+they share are `sds.instance.web.arriving`'s.
 
-- `GET /record` gives the client's works, as `sds.record.read_the_record` gives them, and the
-  client's onboardings, as `sds.record.onboardings` gives them, in the form
-  `sds.instance.web.record_reply` states. It reads no body.
+- `GET /record`, `GET /record/work`, and `GET /record/onboarding` give the client a page of their
+  works, one work, and one onboarding, as `sds.instance.web.record_read` states. They read no body.
 
 - `POST /answers` takes an approval or an acceptance, told apart by `round`. A body whose fields
   hold `round` is the client's acceptance of that round: `work`, `round`, `answer` (`accept` or
@@ -26,12 +25,10 @@ Warden's read (`sds.instance.web.wardens_read`), and the Warden's act
   with the client's members.
 
 Each call is checked as `sds.instance.web.arriving` states (rule 30): Change Manager's credential
-first, then the bearer token, then the body. The read route takes only the first two, and then its
-own token check.
-
-The read route is `sds.instance.web.record_read`'s, with the client's checker, which takes only the
-client's login: the person it names is the client's, since the instance holds one client. The read
-compares nothing more between that person and the client's members.
+first, then the bearer token, then the body. The reads take only the first two, and then their own
+token check, with the client's checker, which takes only the client's login: the person it names is
+the client's, since the instance holds one client. A read compares nothing more between that person
+and the client's members.
 
 A request's members are read before `add_a_request` runs, so they're read for a call whose token
 the path then refuses; nothing of them reaches that caller. The time is the instance's clock, never
@@ -69,12 +66,13 @@ from sds.instance.web.arriving import (
 )
 from sds.instance.web.exposure_answer import MarkArrival, add_a_mark
 from sds.instance.web.onboarding_answer import OnboardingAnswerArrival, add_an_onboarding_answer
-from sds.instance.web.record_read import members_of, read_for
+from sds.instance.web.record_read import Reader, Reads, members_of
 from sds.instance.web.wire import (
     ACCEPTANCE_FIELDS,
     ANSWER,
     ANSWER_FIELDS,
     ANSWERS,
+    CLIENTS_READS,
     EXPOSURE,
     EXPOSURE_FIELDS,
     FINGERPRINT,
@@ -84,7 +82,6 @@ from sds.instance.web.wire import (
     NUMBER,
     ONBOARDING_ANSWER_FIELDS,
     REASON,
-    RECORD,
     REQUEST_FIELDS,
     REQUESTS,
     ROUND,
@@ -99,14 +96,14 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
 from sds.record.onboardings import Onboardings
-from sds.record.work_list import WorkList
+from sds.record.work_pages import WaitsFor, WorkPages
 from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
 
 PREFIX: Final = "client path"
 
 
-class ReadsAndAdds(Record, WorkList, Protocol):
-    """The record the paths add to, and read every work of."""
+class ReadsAndAdds(Record, WorkPages, Protocol):
+    """The record the paths add to, and read by the page and by the work."""
 
 
 def client_paths(
@@ -122,7 +119,7 @@ def client_paths(
     if type(credential) is not ChangeManagerCredential:
         raise ValueError("the client's paths are opened only by Change Manager's credential check")
     routes = APIRouter()
-    token_of, call_of = opened(credential, PREFIX), arrived(credential, PREFIX)
+    call_of = arrived(credential, PREFIX)
 
     @routes.post(ANSWERS)
     def add_answer(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
@@ -169,11 +166,14 @@ def client_paths(
         theirs = members_of(PREFIX, REQUESTS, members)
         return reply(PREFIX, REQUESTS, add_a_request(record, checker, theirs, request))
 
-    @routes.get(RECORD)
-    def read_record(token: Annotated[SecretValue | None, Depends(token_of)]) -> JSONResponse:
-        expects = ActorKind.PERSON_AT_THE_CLIENT
-        return read_for(PREFIX, RECORD, checker, expects, record, members, onboardings, token)
-
+    reader = Reader(
+        prefix=PREFIX,
+        paths=CLIENTS_READS,
+        checker=checker,
+        expects=ActorKind.PERSON_AT_THE_CLIENT,
+        waits_for=frozenset({WaitsFor.THE_CLIENT}),
+    )
+    Reads(reader, record, members, onboardings).add_to(routes, opened(credential, PREFIX))
     return routes
 
 

@@ -1,10 +1,12 @@
 """Change Manager's caller under test, over the outbound guard, with a made-up instance in place of
 the HTTPS sender, or with the real instance's web application.
 
-The made-up instance gives the reply a test sets and keeps each request it's handed. The real one is
+The made-up instance gives the reply a test sets, or, for a whole record (`read_body`), the page,
+the one work, or the one onboarding of it that a read asks for; and it keeps each request it's
+handed. The real one is
 `sds.instance.web.application.web_application`, built from its inputs as `tests/instance/web/`
-builds it: a login checker that knows one token, Change Manager's credential, an in-memory record
-that lists its works, the client's members, and a clock. Each request the guard sends goes to it
+builds it: a login checker that knows one token, Change Manager's credential, an in-memory record,
+the client's members, and a clock. Each request the guard sends goes to it
 through FastAPI's test client, so nothing reaches a network.
 
 Change Manager's application is built from its parts: inert, with a login service and an instance
@@ -41,7 +43,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from sds.change_manager.application import change_manager_application
-from sds.change_manager.caller import Caller
+from sds.change_manager.caller import Caller, Work
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import (
@@ -67,9 +69,11 @@ from sds.identity_and_secrets.login_tokens import LoginTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.private_hosts import Private, PrivateHost
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
+from sds.instance.web import wire
 from sds.instance.web.application import web_application
-from sds.instance.web.record_reply import reply_of
-from sds.instance.web.wire import ANSWERS
+from sds.instance.web.record_reply import work_reply
+from sds.instance.web.wire import ANSWERS, CLIENTS_READS
+from sds.intake.answers import Refusal, Taken
 from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.conveyor import StepKind
@@ -113,11 +117,71 @@ def to_the_instance(sender):
     return Outbound(sender, sleep=lambda seconds: None, private=THE_INSTANCE)
 
 
+A_WHOLE_RECORD = {wire.WORKS, wire.UNREAD, wire.ONBOARDINGS, wire.EXPOSURES}
+
+
+def listed(work):
+    """A whole work as a page lists it."""
+    may_accept = (work[wire.PLACE] or {}).get(wire.MAY_ACCEPT)
+    waits = may_accept or any(version[wire.MAY_ANSWER] for version in work[wire.VERSIONS])
+    return {
+        wire.WORK: work[wire.WORK],
+        wire.MEMBER: work[wire.MEMBER][wire.NAME],
+        wire.WAITS_FOR: wire.THE_CLIENT if waits else None,
+    }
+
+
+def page_body(record):
+    """A whole record's one page."""
+    works = [listed(work) for work in record[wire.WORKS]]
+    return {
+        wire.PAGE: 1,
+        wire.PAGES: 1,
+        wire.WAITING: [work for work in works if work[wire.WAITS_FOR] is not None],
+        wire.WORKS: works,
+        wire.UNREAD: record[wire.UNREAD],
+        wire.ONBOARDINGS: [
+            {key: each[key] for key in (wire.MEMBER, wire.MAY_ANSWER)}
+            for each in record[wire.ONBOARDINGS]
+        ],
+        wire.EXPOSURES: record[wire.EXPOSURES],
+    }
+
+
+def named(items, key, name):
+    return next((item for item in items if item[key] == name), None)
+
+
+def reply_from(record, url):
+    """What a read at `url` gives of a whole record, as the instance's reads give it."""
+    asked = urlsplit(url)
+    query = parse_qs(asked.query, keep_blank_values=True)
+    body = {}
+    if asked.path.endswith("/work"):
+        [name] = query[wire.WORK]
+        parts = {wire.WORK: wire.WORKS, wire.UNREAD: wire.UNREAD, wire.EXPOSURE: wire.EXPOSURES}
+        body = {part: named(record[whole], wire.WORK, name) for part, whole in parts.items()}
+        none = Refusal.NO_SUCH_WORK
+    elif asked.path.endswith("/onboarding"):
+        [name] = query[wire.MEMBER]
+        body = {wire.ONBOARDING: named(record[wire.ONBOARDINGS], wire.MEMBER, name)}
+        none = Refusal.NO_ONBOARDING
+    else:
+        assert query == {wire.PAGE: ["1"]}
+        return Reply(200, json.dumps(page_body(record)).encode())
+    if not any(body.values()):
+        refused = {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: none.name}
+        return Reply(400, json.dumps(refused).encode())
+    return Reply(200, json.dumps(body).encode())
+
+
 @dataclass
 class MadeUpInstance:
-    """Stands where the HTTPS sender stands. Gives `reply` to every request, or raises `raises`."""
+    """Stands where the HTTPS sender stands. Gives `reply` to every request, or what `record` holds
+    of what a read asks for, or raises `raises`."""
 
     reply: Reply = field(default_factory=lambda: Reply(200, b"{}"))
+    record: dict | None = None
     raises: Exception | None = None
     sent: list[tuple[str, str, dict, bytes | None]] = field(default_factory=list)
 
@@ -125,10 +189,15 @@ class MadeUpInstance:
         self.sent.append((method, url, dict(headers), body))
         if self.raises is not None:
             raise self.raises
-        return self.reply
+        return self.reply if self.record is None else reply_from(self.record, url)
 
     def replies(self, status, body):
-        """Give `body`, as JSON unless it's bytes, with `status`."""
+        """Give `body`, as JSON unless it's bytes, with `status`; or, for a whole record, what each
+        read asks for."""
+        self.record = None
+        if status == 200 and type(body) is dict and body.keys() == A_WHOLE_RECORD:
+            self.record = json.loads(json.dumps(body))
+            return
         self.reply = Reply(status, body if type(body) is bytes else json.dumps(body).encode())
 
 
@@ -202,18 +271,36 @@ def shown_work(work=WORK, version=VERSION):
 
 @pytest.fixture
 def read_body():
-    """The read's 200 body for one work, as the instance makes it, for a test to change."""
-    return json.loads(json.dumps(reply_of((shown_work(),), (), ())))
+    """A whole record of one work, as the instance's reads give its parts, for a test to change."""
+    work = json.loads(json.dumps(work_reply(shown_work())[wire.WORK]))
+    return {wire.WORKS: [work], wire.UNREAD: [], wire.ONBOARDINGS: [], wire.EXPOSURES: []}
+
+
+@pytest.fixture
+def work_body(read_body):
+    """The 200 body of a read of that one work, for a test to change."""
+    [work] = read_body[wire.WORKS]
+    return {wire.WORK: work, wire.UNREAD: None, wire.EXPOSURE: None}
+
+
+def read_work(caller, token, work=WORK):
+    """The caller's read of one work, as the client."""
+    return caller.read_work(CLIENTS_READS, token, work)
+
+
+def the_work(caller, token, work=WORK):
+    """The work the client's read gives, given whole."""
+    given = read_work(caller, token, work).given
+    assert isinstance(given, Work)
+    return given
+
+
+def read_page(caller, token, number=1):
+    """The caller's read of a page of the works, as the client."""
+    return caller.read_page(CLIENTS_READS, token, number)
 
 
 # The real instance's.
-
-
-class ListsItsWorks(InMemoryRecord):
-    """The in-memory record, which also lists every work it holds, as the read route needs."""
-
-    def works(self):
-        return tuple(dict.fromkeys(entry.work for entry in self.kept))
 
 
 class ToTheApplication:
@@ -233,7 +320,7 @@ class ToTheApplication:
 
 @pytest.fixture
 def record():
-    return ListsItsWorks()
+    return InMemoryRecord()
 
 
 @pytest.fixture

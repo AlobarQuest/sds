@@ -4,8 +4,8 @@
 it was due, by the instance. Its entries are in the table of entries about a work, all under one
 name for the client, `record_backups_work`, as an exposure's notice is
 (`sds.orchestrator.exposures`). It isn't a piece of a client's work: it never moves through the
-stages, so the runner never steps it, and `read_the_record` never gives it out. An entry's name is
-its night, so a night has one entry, however many times it's asked for.
+stages, so the runner never steps it, and no read of the client's works gives it out. An entry's
+name is its night, so a night has one entry, however many times it's asked for.
 """
 
 import json

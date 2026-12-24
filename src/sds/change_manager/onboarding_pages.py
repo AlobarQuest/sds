@@ -25,7 +25,8 @@ from fastapi.responses import HTMLResponse
 from sds.change_manager import page_text as text
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Choice, Onboarding
-from sds.change_manager.pages import escaped, link_under, page
+from sds.change_manager.pages import escaped, link_under, linked, page
+from sds.change_manager.reading import ListedOnboarding
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
 from sds.instance.web.wire import FINGERPRINT_PREFIX
 from sds.members_and_directives.onboarding_proposal import databases_not_ready, features_on
@@ -45,7 +46,7 @@ def shown_onboarding_fingerprint(onboarding: Onboarding) -> str:
     return FINGERPRINT_PREFIX + onboarding.fingerprint.sha256
 
 
-def onboardings_list(onboardings: tuple[Onboarding, ...]) -> str:
+def onboardings_list(onboardings: tuple[ListedOnboarding, ...]) -> str:
     """Each onboarding, linked to its page, marked when it waits for an answer; nothing for none."""
     if not onboardings:
         return ""
@@ -97,13 +98,8 @@ def wardens_onboarding(onboarding: Onboarding) -> str:
     )
 
 
-def _item(onboarding: Onboarding) -> str:
-    link = onboarding_link(onboarding.member)
-    name = (
-        f"{escaped(onboarding.member)} ({text.NO_LINK})"
-        if link is None
-        else f'<a href="{escaped(link)}">{escaped(onboarding.member)}</a>'
-    )
+def _item(onboarding: ListedOnboarding) -> str:
+    name = linked(onboarding_link(onboarding.member), onboarding.member)
     waiting = f" {text.WAITING}" if onboarding.may_answer else ""
     return f"{text.ONBOARDING}: {name}.{waiting}"
 

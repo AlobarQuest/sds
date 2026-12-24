@@ -1,16 +1,23 @@
-"""The read's reply, checked against its closed form, as the caller's own frozen values (rule 30).
+"""Each read's reply, checked against its closed form, as the caller's own frozen values (rule 30).
 
-The instance's read route gives one JSON object, in the form `sds.instance.web.record_reply`
-states, with the keys `sds.instance.web.wire` names: each work's place says whether the person may
-accept its round, and each version whether they may answer it, each beside its refusal's name or
-none. Every key is checked present with its type,
-and an unexpected key or a missing one is couldn't check. Each entry is checked to be a JSON object
-and no further: its columns are the record's, which this area doesn't read. Each version's content
-must have exactly a proposal version's parts, and its fingerprint must be the one the caller
-computes from that content, `FINGERPRINT_PREFIX` and the SHA-256 of `encoding_of(content)`.
-Otherwise the read couldn't check, naming the work and the version's number. The instance gives a
-place's or a version's `may_*` as whether its refusal is none, so one that disagrees couldn't
-check too, naming the work, and the version's number for a version.
+Each of the instance's reads gives one JSON object, in the form `sds.instance.web.record_reply`
+states, with the keys `sds.instance.web.wire` names. Every key is checked present with its type, and
+an unexpected key or a missing one is couldn't check. So is a reply that isn't what was asked for:
+a page with another number, or a work or an onboarding by another name.
+
+A page (`page_of`) lists each work by its name, its member, and the person it waits for, or none,
+and each onboarding by its member and whether the person may answer it. A work listed as waiting
+names a person.
+
+One work's reply (`one_work_of`) holds exactly one of the work, whole, that it couldn't be read, or
+an exposed credential. The work's place says whether the person may accept its round, and each
+version whether they may answer it, each beside its refusal's name or none. Each entry is checked to
+be a JSON object and no further: its columns are the record's, which this area doesn't read. Each
+version's content must have exactly a proposal version's parts, and its fingerprint must be the one
+the caller computes from that content, `FINGERPRINT_PREFIX` and the SHA-256 of
+`encoding_of(content)`. Otherwise the read couldn't check, naming the work and the version's number.
+The instance gives a place's or a version's `may_*` as whether its refusal is none, so one that
+disagrees couldn't check too, naming the work, and the version's number for a version.
 
 A version holds its content's encoding, and gives its content and its fingerprint from it each
 time, so no fingerprint a person types can stand for the one the caller computed.
@@ -41,6 +48,7 @@ from sds.instance.web.wire import (
     CLOSED,
     CONTENT,
     ENTRIES,
+    EXPOSURE,
     EXPOSURES,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
@@ -52,7 +60,10 @@ from sds.instance.web.wire import (
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
+    ONBOARDING,
     ONBOARDINGS,
+    PAGE,
+    PAGES,
     PLACE,
     REASON,
     REFUSAL,
@@ -62,9 +73,13 @@ from sds.instance.web.wire import (
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
+    THE_CLIENT,
+    THE_WARDEN,
     TOLD,
     UNREAD,
     VERSIONS,
+    WAITING,
+    WAITS_FOR,
     WHY,
     WORK,
     WORKS,
@@ -74,12 +89,28 @@ from sds.propose.proposal_version import encoding_of
 
 # Each object's keys, and the types its value may have. `int` is never a `bool` here.
 type Form = Mapping[str, tuple[type, ...]]
-REPLY_FORM: Final[Form] = {
+PAGE_FORM: Final[Form] = {
+    PAGE: (int,),
+    PAGES: (int,),
+    WAITING: (list,),
     WORKS: (list,),
     UNREAD: (list,),
     ONBOARDINGS: (list,),
     EXPOSURES: (list,),
 }
+LISTED_WORK_FORM: Final[Form] = {
+    WORK: (str,),
+    MEMBER: (str, NoneType),
+    WAITS_FOR: (str, NoneType),
+}
+LISTED_ONBOARDING_FORM: Final[Form] = {MEMBER: (str,), MAY_ANSWER: (bool,)}
+ONE_WORK_FORM: Final[Form] = {
+    WORK: (dict, NoneType),
+    UNREAD: (dict, NoneType),
+    EXPOSURE: (dict, NoneType),
+}
+ONE_ONBOARDING_FORM: Final[Form] = {ONBOARDING: (dict,)}
+PEOPLE: Final = frozenset({THE_CLIENT, THE_WARDEN})
 WORK_FORM: Final[Form] = {
     WORK: (str,),
     MEMBER: (dict,),
@@ -237,31 +268,103 @@ class UnreadWork:
     why: str
 
 
-@dataclass(frozen=True)
-class Read:
-    """What the read gives: the works, the works that couldn't be read, the onboardings, and the
-    exposed credentials SDS can't rotate."""
+@dataclass(frozen=True, kw_only=True)
+class ListedWork:
+    """A work as a page lists it. `member` is None for the client's instance's own work, and
+    `waits_for` is `wire.THE_CLIENT`, `wire.THE_WARDEN`, or None."""
 
-    works: tuple[Work, ...]
+    work: str
+    member: str | None
+    waits_for: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ListedOnboarding:
+    """The onboarding proposed last for `member`, and whether the person may answer it now."""
+
+    member: str
+    may_answer: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class Page:
+    """Page `number` of `pages`, newest first. `waiting` is every work that waits for a person,
+    whatever page it's listed on. `unread` is each work met that couldn't be read, and `exposures`
+    each exposed credential no one marked rotated, and the page's marked ones."""
+
+    number: int
+    pages: int
+    waiting: tuple[ListedWork, ...]
+    works: tuple[ListedWork, ...]
     unread: tuple[UnreadWork, ...]
-    onboardings: tuple[Onboarding, ...]
+    onboardings: tuple[ListedOnboarding, ...]
     exposures: tuple[Exposure, ...]
 
 
-def works_of(reply: object) -> Read:
-    """Raises `NotItsForm` for a reply that isn't in its closed form, or a fingerprint that isn't
-    its content's."""
-    fields = _fields(reply, REPLY_FORM, "the reply")
-    works = tuple(_work(given) for given in fields[WORKS])
-    unread = tuple(
-        UnreadWork(**_fields(given, UNREAD_FORM, "an unread work")) for given in fields[UNREAD]
+def page_of(reply: object, number: int) -> Page:
+    """Page `number`. Raises `NotItsForm` for a reply that isn't in its closed form, or is another
+    page."""
+    fields = _fields(reply, PAGE_FORM, "the reply")
+    if fields[PAGE] != number:
+        raise NotItsForm("the reply isn't the page asked for")
+    if fields[PAGES] < 1:
+        raise NotItsForm("the reply says there are no pages")
+    waiting = tuple(_listed(given) for given in fields[WAITING])
+    if any(work.waits_for is None for work in waiting):
+        raise NotItsForm(f"a work that's {WAITING} waits for no one")
+    return Page(
+        number=number,
+        pages=fields[PAGES],
+        waiting=waiting,
+        works=tuple(_listed(given) for given in fields[WORKS]),
+        unread=tuple(_unread(given) for given in fields[UNREAD]),
+        onboardings=tuple(
+            ListedOnboarding(**_fields(given, LISTED_ONBOARDING_FORM, "a listed onboarding"))
+            for given in fields[ONBOARDINGS]
+        ),
+        exposures=tuple(_exposure(given) for given in fields[EXPOSURES]),
     )
-    onboardings = tuple(_onboarding(given) for given in fields[ONBOARDINGS])
-    exposures = tuple(
-        Exposure(**_fields(given, EXPOSURE_FORM, "an exposed credential"))
-        for given in fields[EXPOSURES]
-    )
-    return Read(works, unread, onboardings, exposures)
+
+
+def one_work_of(reply: object, name: str) -> Work | UnreadWork | Exposure:
+    """The work named `name`. Raises `NotItsForm` for a reply that isn't in its closed form, that
+    names another work, or that holds a fingerprint that isn't its content's."""
+    fields = _fields(reply, ONE_WORK_FORM, "the reply")
+    if [given is None for given in fields.values()].count(False) != 1:
+        raise NotItsForm("the reply doesn't hold exactly one work")
+    found: Work | UnreadWork | Exposure
+    if fields[WORK] is not None:
+        found = _work(fields[WORK])
+    elif fields[UNREAD] is not None:
+        found = _unread(fields[UNREAD])
+    else:
+        found = _exposure(fields[EXPOSURE])
+    if found.work != name:
+        raise NotItsForm("the reply isn't the work asked for")
+    return found
+
+
+def one_onboarding_of(reply: object, member: str) -> Onboarding:
+    """`member`'s onboarding. Raises `NotItsForm` as `one_work_of` does."""
+    onboarding = _onboarding(_fields(reply, ONE_ONBOARDING_FORM, "the reply")[ONBOARDING])
+    if onboarding.member != member:
+        raise NotItsForm("the reply isn't the onboarding asked for")
+    return onboarding
+
+
+def _listed(given: object) -> ListedWork:
+    work = ListedWork(**_fields(given, LISTED_WORK_FORM, "a listed work"))
+    if work.waits_for is not None and work.waits_for not in PEOPLE:
+        raise NotItsForm(f"a listed work's {WAITS_FOR} isn't a person")
+    return work
+
+
+def _unread(given: object) -> UnreadWork:
+    return UnreadWork(**_fields(given, UNREAD_FORM, "an unread work"))
+
+
+def _exposure(given: object) -> Exposure:
+    return Exposure(**_fields(given, EXPOSURE_FORM, "an exposed credential"))
 
 
 def _onboarding(given: object) -> Onboarding:

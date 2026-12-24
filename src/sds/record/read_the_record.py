@@ -1,34 +1,37 @@
-"""The "read the record" path: every work of one client, as the record holds it.
+"""The "read the record" path: a page of one client's works, as the record holds them, and one work,
+whole.
 
 The client's members arrive as a `Portfolio`, as for the "add a request" path. A work's member and
 client are its first entry's: a `Requested` or a `Happened`. A rotation's first entry, a
-`SecretToRotate`, names the client and no member: it's the client's instance's own work, which
-`the_instances_own_works` gives out and `read_the_record` leaves out. An instance holds one
-client's record, so a work about a member that isn't in the portfolio means the record or the
-portfolio is wrong (build quality 2): the whole read is unread, naming the case and how many such
-works, and never their names, members, or entries. One client never sees another's work. A work
-whose name holds a secret's shape is the same, so no name given out holds one (rule 23).
+`SecretToRotate`, names the client and no member: it's the client's instance's own work. An
+exposure's notice (`sds.orchestrator.exposures`), which never moves through the flow, names the
+client, and a member or none. An instance holds one client's record, so a work about another client,
+or a member that isn't in the portfolio, means the record or the portfolio is wrong (build quality
+2): the read that meets one is unread, naming the case and how many such works, and never their
+names, members, or entries. One client never sees another's work. A work whose name holds a
+secret's shape is the same, so no name given out holds one (rule 23).
 
-Each work is given out whole: its name, its member, every entry in the order added, where it stands,
-and each proposal version with its number, its stored content, the fingerprint computed from it, and
-whether the client may answer it now (`sds.decide.answering`). A work that can't be read, or whose
-first entry isn't a request, a reported fact, or a secret to rotate, is given out by its name as
+`read_a_page` gives one page's works, newest first, each by its name, its member, and the person it
+waits for. Beside them, on every page, it gives each work that waits for a person, whatever page its
+age puts it on, and each exposure's notice the client hasn't marked: `sds.record.work_pages` finds
+the names, and what's read here says which of them wait (`waits_for`). A marked notice is given on
+the page its age puts it on. The page's works are read, and no other.
+
+`read_one_work` reads the work it names, and no other. It gives the work whole: its name, its
+member, every entry in the order added, where it stands, and each proposal version with its number,
+its stored content, the fingerprint computed from it, and whether the client may answer it now
+(`sds.decide.answering`).
+
+A work that can't be read, or whose first entry isn't one of those, is given out by its name as
 unread, with the reason by name and never its entries. An entry that holds a secret's shape makes
-its work unread, so no entry given out holds one (rule 23).
+its work unread, so no entry given out holds one (rule 23). The record's own backups
+(`sds.record.record_backups`) are no client's work, so no read here gives them out, unless they
+can't be read: then they're unread by name, as a work is.
 
-An exposure's notice (`sds.orchestrator.exposures`), which names the client and no member and never
-moves through the flow, is the client's too: `the_exposures` gives each out, and `read_the_record`
-leaves it out. One that can't be read is given out by `read_the_record` as unread, as a work is.
-
-The record's own backups (`sds.record.record_backups`) are no client's work, so no read here gives
-them out, unless they can't be read: then they're unread by name, as a work is.
-
-Works come in the order their first entry was added, by its time, then by name; unread works come
-after them, by name. The read adds nothing to the record (rule 28).
+A read adds nothing to the record (rule 28).
 """
 
 from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum
 from typing import cast
 
@@ -38,7 +41,9 @@ from sds.identity_and_secrets.values import Fingerprint
 from sds.intake.members import CantReadMembers, members_in
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Portfolio
+from sds.orchestrator.accepting import refusal_to_accept
 from sds.orchestrator.cancelling import CouldntRead
+from sds.orchestrator.closing import CantClose, refusal_to_close
 from sds.orchestrator.entries import Entry, Proposed
 from sds.orchestrator.exposures import Exposure, exposure_of
 from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
@@ -46,7 +51,7 @@ from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
 from sds.record.record_backups import RecordBackedUp
 from sds.record.secret_screen import screen
-from sds.record.work_list import WorkList
+from sds.record.work_pages import WaitsFor, WorkPages
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -104,133 +109,154 @@ class UnreadWork:
     error: str | None
 
 
-def read_the_record(
-    record: WorkList, members: object
-) -> tuple[ShownWork | UnreadWork, ...] | Unread:
-    """The client's works, or unread with the reason. `members` is the client's members, as a
-    `Portfolio`, or `Unread` with the reason."""
+@dataclass(frozen=True, kw_only=True)
+class ListedWork:
+    """A work as a page lists it. `member` is None for the client's instance's own work, and
+    `waits_for` when the work waits for no one the read asks about."""
+
+    work: str
+    member: str | None
+    waits_for: WaitsFor | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordPage:
+    """Page `number` of `pages`. `works` are the page's, newest first. `waiting` are all the works
+    that wait for a person, newest first, so one can be in both. `exposures` are all the notices the
+    client hasn't marked, then the page's marked ones. `unread` are the works met that can't be
+    read, by name."""
+
+    number: int
+    pages: int
+    waiting: tuple[ListedWork, ...]
+    works: tuple[ListedWork, ...]
+    exposures: tuple[ShownExposure, ...]
+    unread: tuple[UnreadWork, ...]
+
+
+type Shown = ShownWork | ShownInstancesWork | ShownExposure
+
+
+def read_a_page(
+    record: WorkPages, members: object, number: int, people: frozenset[WaitsFor]
+) -> RecordPage | Unread:
+    """Page `number`, counted from 1, or unread with the reason. `members` is the client's members,
+    as a `Portfolio`, or `Unread` with the reason. A work waits only for one of `people`."""
     try:
-        theirs = members_in(members)
-    except CantReadMembers as error:
-        # Not swallowed: the answer is unread, and its reason is the error's.
-        return Unread(str(error))
-    every = _every_work(record)
-    if isinstance(every, Unread):
-        return every
-    secret_names, read = every
-    shown = [(at, work) for at, work in _shown_works(read) if type(work) is ShownWork]
-    foreign = sum(1 for _, work in shown if work.member not in theirs)
-    problems = [
-        f"{count} {'work' if count == 1 else 'works'} {case}"
-        for count, case in (
-            (secret_names, "whose name holds a secret's shape"),
-            (foreign, "about a member that isn't one of the client's"),
-        )
-        if count
-    ]
-    if problems:
-        return Unread(f"the record holds {' and '.join(problems)}")
-    unread = sorted((work for work in read if type(work) is UnreadWork), key=lambda work: work.work)
-    return (*(work for _, work in sorted(shown, key=_order)), *unread)
+        found = record.page(number, people)
+    except Exception as error:
+        # Not swallowed: the answer is unread, and it names the error. Not its text, which can
+        # repeat a row.
+        return Unread(f"the record's works can't be listed: {type(error).__name__}")
+    read = _read_each(record, members, (*found.may_wait, *found.names))
+    if isinstance(read, Unread):
+        return read
+    works = {
+        name: _listed(shown, people)
+        for name, shown in read.items()
+        if isinstance(shown, (ShownWork, ShownInstancesWork))
+    }
+    waiting = (works[name] for name in found.may_wait if name in works)
+    return RecordPage(
+        number=number,
+        pages=found.pages,
+        waiting=tuple(work for work in waiting if work.waits_for is not None),
+        works=tuple(works[name] for name in found.names if name in works),
+        exposures=tuple(shown for shown in read.values() if type(shown) is ShownExposure),
+        unread=tuple(
+            sorted(
+                (work for work in read.values() if type(work) is UnreadWork),
+                key=lambda work: work.work,
+            )
+        ),
+    )
 
 
-def the_instances_own_works(
-    record: WorkList, client: str
-) -> tuple[ShownInstancesWork, ...] | Unread:
-    """`client`'s instance's own works, in the order `read_the_record` gives works, or unread with
-    the reason. A work whose name holds a secret's shape, or that names another client, makes the
-    whole read unread, as there; a work that can't be read is left to `read_the_record`, which
-    names it."""
-    every = _every_work(record)
-    if isinstance(every, Unread):
-        return every
-    secret_names, read = every
-    if secret_names:
-        return Unread(
-            f"the record holds {secret_names} {'work' if secret_names == 1 else 'works'}"
-            " whose name holds a secret's shape"
-        )
-    own = [(at, work) for at, work in _shown_works(read) if type(work) is ShownInstancesWork]
-    if foreign := sum(1 for _, work in own if work.client != client):
-        works = "work" if foreign == 1 else "works"
-        return Unread(f"the record holds {foreign} {works} of another client")
-    return tuple(work for _, work in sorted(own, key=_order))
+def read_one_work(
+    record: WorkPages, members: object, work: str
+) -> Shown | UnreadWork | Unread | None:
+    """The work named `work`, whole, or None when there's none for the client by that name."""
+    read = _read_each(record, members, (work,))
+    return read if isinstance(read, Unread) else read.get(work)
 
 
-def with_the_instances(
-    works: tuple[ShownWork | UnreadWork, ...], own: tuple[ShownInstancesWork, ...]
-) -> tuple[ShownWork | ShownInstancesWork | UnreadWork, ...]:
-    """What `read_the_record` and `the_instances_own_works` gave, as one list in the order each
-    gives its own."""
-    shown = [
-        (work.entries[0].at, work) for work in (*works, *own) if not isinstance(work, UnreadWork)
-    ]
-    unread = [work for work in works if isinstance(work, UnreadWork)]
-    return (*(work for _, work in sorted(shown, key=_order)), *unread)
+def waits_for(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> WaitsFor | None:
+    """The one of `people` the work waits for, read from where it stands. It waits for the client
+    while they may answer one of its versions, or accept its round; and for the Warden while it came
+    to the Warden, is stuck, or is stopped, as the Warden's close reads it, and while its change is
+    held."""
+    place = work.place
+    if place is None:
+        return None
+    if WaitsFor.THE_CLIENT in people and (
+        refusal_to_accept(place) is None or any(each.refusal is None for each in work.versions)
+    ):
+        return WaitsFor.THE_CLIENT
+    if WaitsFor.THE_WARDEN in people and _waits_for_the_warden(place):
+        return WaitsFor.THE_WARDEN
+    return None
 
 
-def the_exposures(record: WorkList, members: object) -> tuple[ShownExposure, ...] | Unread:
-    """Every exposure's notice, in the order `read_the_record` gives works, or unread with the
-    reason. `members` is the client's members, as for `read_the_record`. A notice that names another
-    client, or a member that isn't the client's, makes the whole read unread, as a work's name that
-    holds a secret's shape does. A notice that can't be read is left to `read_the_record`, which
-    names it."""
+def _waits_for_the_warden(place: Place) -> bool:
+    if place.finished or place.ends_at_once:
+        return False
+    # Without its time limit read, the close says nothing of work that's only late.
+    return place.held_unlifted is not None or refusal_to_close(place, past=None) in (
+        None,
+        CantClose.STOPPED,
+    )
+
+
+def _listed(work: ShownWork | ShownInstancesWork, people: frozenset[WaitsFor]) -> ListedWork:
+    member = work.member.name if isinstance(work, ShownWork) else None
+    return ListedWork(work=work.work, member=member, waits_for=waits_for(work, people))
+
+
+def _read_each(
+    record: WorkPages, members: object, names: tuple[str, ...]
+) -> dict[str, Shown | UnreadWork] | Unread:
+    """Each work named that the record holds, read once, in the order named; or unread, with the
+    reason, when one isn't the client's or its name holds a secret's shape."""
     try:
         theirs = members_in(members)
     except CantReadMembers as error:
         # Not swallowed: the answer is unread, and its reason is the error's.
         return Unread(str(error))
     client = cast(Portfolio, members).client.name  # `members_in` took it as a `Portfolio`.
-    every = _every_work(record)
-    if isinstance(every, Unread):
-        return every
-    secret_names, read = every
-    shown = [(at, work) for at, work in _shown_works(read) if type(work) is ShownExposure]
-    foreign = sum(1 for _, shown_one in shown if not _theirs(shown_one, client, theirs))
+    once = tuple(dict.fromkeys(names))
+    clean = tuple(name for name in once if not kinds_in(name))
+    found = {name: _read(record, name) for name in clean}
+    read = {name: work for name, work in found.items() if work is not None}
+    foreign = sum(
+        1
+        for work in read.values()
+        if not isinstance(work, UnreadWork) and not _is_theirs(work, client, theirs)
+    )
     problems = [
         f"{count} {'work' if count == 1 else 'works'} {case}"
         for count, case in (
-            (secret_names, "whose name holds a secret's shape"),
+            (len(once) - len(clean), "whose name holds a secret's shape"),
             (foreign, "about another client or a member that isn't one of the client's"),
         )
         if count
     ]
-    if problems:
-        return Unread(f"the record holds {' and '.join(problems)}")
-    return tuple(work for _, work in sorted(shown, key=_order))
+    return Unread(f"the record holds {' and '.join(problems)}") if problems else read
 
 
-def _theirs(shown: ShownExposure, client: str, members: frozenset[MemberName]) -> bool:
-    exposed = shown.exposure.exposed
+def _is_theirs(work: Shown, client: str, members: frozenset[MemberName]) -> bool:
+    if isinstance(work, ShownWork):
+        return work.member in members
+    if isinstance(work, ShownInstancesWork):
+        return work.client == client
+    exposed = work.exposure.exposed
     if exposed.client != client:
         return False
     return exposed.member is None or MemberName(client=client, name=exposed.member) in members
 
 
-type _Shown = ShownWork | ShownInstancesWork | ShownExposure
-type _Read = tuple[datetime, _Shown] | UnreadWork
-
-
-def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
-    """How many works' names hold a secret's shape, and every other work, read, but for the record's
-    own backups."""
-    try:
-        names = tuple(record.works())
-    except Exception as error:
-        # Not swallowed: the answer is unread, and it names the error. Not its text, which can
-        # repeat a row.
-        return Unread(f"the record's works can't be listed: {type(error).__name__}")
-    secret_names = sum(1 for name in names if kinds_in(name))
-    read = (_read(record, name) for name in names if not kinds_in(name))
-    return secret_names, [work for work in read if work is not None]
-
-
-def _shown_works(read: list[_Read]) -> list[tuple[datetime, _Shown]]:
-    return [work for work in read if isinstance(work, tuple)]
-
-
-def _read(record: WorkList, work: str) -> _Read | None:
-    """The work, with when its first entry was added, or None for the record's own backups."""
+def _read(record: WorkPages, work: str) -> Shown | UnreadWork | None:
+    """The work, or None for the record's own backups and for a work the record holds nothing of,
+    as one the Warden deleted once it was listed."""
     try:
         entries = tuple(record.entries(work))
         for entry in entries:
@@ -240,23 +266,21 @@ def _read(record: WorkList, work: str) -> _Read | None:
         # Not swallowed: the work is given out as unread, naming the error. Not its text, which can
         # repeat an entry.
         return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
-    if entries and all(type(entry) is RecordBackedUp for entry in entries):
+    if all(type(entry) is RecordBackedUp for entry in entries):
         return None
     versions = tuple(_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
     first = first_entry(work, entries)
     if first is not None:
         member = MemberName(client=first.client, name=first.member)
-        shown = ShownWork(work=work, member=member, entries=entries, place=place, versions=versions)
-        return first.at, shown
+        return ShownWork(work=work, member=member, entries=entries, place=place, versions=versions)
     rotation = rotation_of(work, entries)
     if rotation is not None:
-        own = ShownInstancesWork(
+        return ShownInstancesWork(
             work=work, client=rotation.client, entries=entries, place=place, versions=versions
         )
-        return rotation.at, own
     exposure = exposure_of(work, entries)
     if exposure is not None:
-        return exposure.exposed.at, ShownExposure(work=work, exposure=exposure)
+        return ShownExposure(work=work, exposure=exposure)
     return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
 
 
@@ -267,9 +291,3 @@ def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -
         fingerprint=fingerprint(version.version),
         refusal=refusal_to_answer_version(place, entries, version),
     )
-
-
-def _order(shown: tuple[datetime, _Shown]) -> tuple[datetime, str]:
-    """When its first entry was added, then its name."""
-    at, work = shown
-    return at, work.work

@@ -8,13 +8,14 @@ credential or its source.
 from sds.change_manager.caller import Caller
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import Taken
+from tests.change_manager.conftest import read_work
 
 
 def test_rule_26_the_caller_holds_the_credentials_source_never_its_value(
     caller, instance, placed, token, read_body
 ):
     instance.replies(200, read_body)
-    assert caller.read(token).taken is Taken.STORED
+    assert read_work(caller, token).taken is Taken.STORED
     assert vars(caller)["_credential"] is placed
     assert not any(isinstance(value, SecretValue) for value in vars(caller).values())
 
@@ -27,7 +28,8 @@ def test_rule_26_the_caller_offers_only_its_calls(caller):
         "answer_onboarding",
         "check_credential",
         "mark_rotated",
-        "read",
-        "wardens_read",
+        "read_onboarding",
+        "read_page",
+        "read_work",
     ]
     assert [name for name in dir(Caller) if not name.startswith("_")] == public

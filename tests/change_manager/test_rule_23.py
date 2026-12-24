@@ -40,6 +40,7 @@ from tests.change_manager.conftest import (
     client_of,
     failing_change_manager,
     nonce_of,
+    read_work,
     to_the_instance,
 )
 from tests.change_manager.test_sign_in import state_of
@@ -72,12 +73,12 @@ def test_rule_23_neither_secret_is_logged_or_given_out_whatever_the_reply(
     caller, instance, token, credential_text, read_body, capsys, caplog, status, body
 ):
     instance.replies(200, read_body)
-    read = caller.read(token)
-    [version] = read.works[0].versions
+    read = read_work(caller, token)
+    [version] = read.given.versions
     instance.replies(status, body)
     answers = (
         read,
-        caller.read(token),
+        read_work(caller, token),
         caller.answer(token, version, Choice.REFUSE, "a reason"),
     )
     logged = written(capsys, caplog)
@@ -94,7 +95,7 @@ def test_rule_23_the_secrets_go_only_in_their_headers(
     caller, instance, token, credential_text, read_body
 ):
     instance.replies(200, read_body)
-    [version] = caller.read(token).works[0].versions
+    [version] = read_work(caller, token).given.versions
     instance.replies(200, {wire.TAKEN: Taken.STORED.value})
     caller.answer(token, version, Choice.APPROVE, "a reason")
     for _method, url, headers, body in instance.sent:
@@ -113,7 +114,7 @@ def test_rule_23_a_reason_holding_a_secret_is_never_sent_and_never_repeated(
     caller, instance, token, credential_text, read_body, capsys, caplog, which
 ):
     instance.replies(200, read_body)
-    [version] = caller.read(token).works[0].versions
+    [version] = read_work(caller, token).given.versions
     instance.sent.clear()
     secret = token.reveal() if which == "token" else credential_text
     answer = caller.answer(token, version, Choice.REFUSE, f"my secret is {secret}")
@@ -131,7 +132,7 @@ def test_rule_23_an_error_holding_a_secret_isnt_repeated(
     raised.args = (str(raised).format(secret=f"{token.reveal()} {credential_text}"),)
     instance = MadeUpInstance(raises=raised)
     caller = Caller(INSTANCE, to_the_instance(instance), source_of(credential))
-    answer = caller.read(token)
+    answer = read_work(caller, token)
     assert answer.taken is Taken.COULDNT_CHECK
     everything = given_out(answer) + written(capsys, caplog)
     assert token.reveal() not in everything
@@ -141,18 +142,18 @@ def test_rule_23_an_error_holding_a_secret_isnt_repeated(
 @pytest.mark.parametrize("which", ["token", "credential"])
 @pytest.mark.parametrize("where", [wire.WORK, "entries"])
 def test_rule_23_a_read_reply_holding_a_secret_couldnt_check_and_gives_none_out(
-    caller, instance, token, credential_text, read_body, capsys, caplog, which, where
+    caller, instance, token, credential_text, work_body, capsys, caplog, which, where
 ):
     secret = token.reveal() if which == "token" else credential_text
-    work = read_body[wire.WORKS][0]
+    work = work_body[wire.WORK]
     if where == wire.WORK:
         work[wire.WORK] = secret
     else:
         work[wire.ENTRIES] = [{"text": f"it says {secret}"}]
-    instance.replies(200, read_body)
-    answer = caller.read(token)
+    instance.replies(200, work_body)
+    answer = read_work(caller, token)
     assert answer.taken is Taken.COULDNT_CHECK
-    assert answer.works == ()
+    assert answer.given is None
     assert secret not in given_out(answer) + written(capsys, caplog)
 
 
@@ -467,9 +468,9 @@ def test_rule_23_a_read_reply_holding_the_credential_read_for_that_call_couldnt_
     placed.holds(rotated)
     read_body[wire.WORKS][0][wire.ENTRIES] = [{"text": f"it says {rotated.reveal()}"}]
     instance.replies(200, read_body)
-    answer = caller.read(token)
+    answer = read_work(caller, token)
     assert answer.taken is Taken.COULDNT_CHECK
-    assert answer.works == ()
+    assert answer.given is None
     assert rotated.reveal() not in given_out(answer)
 
 
@@ -477,7 +478,7 @@ def test_rule_23_no_attribute_of_the_caller_holds_the_credential(
     caller, instance, placed, token, read_body, credential_text
 ):
     instance.replies(200, read_body)
-    assert caller.read(token).taken is Taken.STORED
+    assert read_work(caller, token).taken is Taken.STORED
     held = {name: value for name, value in vars(caller).items()}
     assert held["_credential"] is placed
     for name, value in held.items():

@@ -21,7 +21,7 @@ from sds.change_manager.page_text import (
     WHERE_IT_STANDS,
 )
 from sds.change_manager.pages import acceptance_path, link_to, work_page
-from sds.change_manager.reading import works_of
+from sds.change_manager.reading import Work, one_work_of
 from sds.change_manager.sign_in_parts import HOME_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.instance.web import wire
@@ -116,10 +116,10 @@ def test_the_fixed_text_is_held_by_the_names_the_read_gives():
     assert all(text.strip() for text in CANT_ACCEPT_TEXT.values())
 
 
-def test_work_with_no_link_shows_no_link_in_place_of_the_forms(read_body):
-    read_body[wire.WORKS][0][wire.PLACE] = AT_THE_GATE
-    read_body[wire.WORKS][0][wire.WORK] = "."
-    [work] = works_of(read_body).works
+def test_work_with_no_link_shows_no_link_in_place_of_the_forms(work_body):
+    work_body[wire.WORK] |= {wire.PLACE: AT_THE_GATE, wire.WORK: "."}
+    work = one_work_of(work_body, ".")
+    assert isinstance(work, Work)
     page = Forms(bytes(work_page(work).body).decode())
     assert page.acceptance_forms() == []
     assert ACCEPTANCE_HEADING in page.text

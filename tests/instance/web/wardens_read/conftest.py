@@ -1,4 +1,5 @@
-"""The Warden's read under test, `GET /warden/record`, on an in-memory record that lists its works.
+"""The Warden's reads under test, `GET /warden/record` and the paths under it, on an in-memory
+record that counts each time it's read.
 
 Each login checker knows one token: the Warden's names the Warden, and the client's names a person
 at the client. Each keeps every token it's asked about, so a test can say which checker saw which
@@ -24,6 +25,10 @@ from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.reading.conftest import PORTFOLIO
 
 WARDENS_RECORD = "/warden/record"
+A_PAGE = f"{WARDENS_RECORD}?page=1"
+ONE_WORK = f"{WARDENS_RECORD}/work?work=work-a"
+ONE_ONBOARDING = f"{WARDENS_RECORD}/onboarding?member=member-1"
+EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING)
 CREDENTIAL_HEADER = "X-Change-Manager-Credential"
 THE_WARDEN = Actor(ActorKind.WARDEN, "made-up-warden")
 THE_CLIENTS_PERSON = Actor(ActorKind.PERSON_AT_THE_CLIENT, "made-up-person-at-the-client")
@@ -46,17 +51,20 @@ class Counts:
         return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
 
 
-class ListsItsWorks(InMemoryRecord):
-    """The in-memory record, which also lists every work it holds, as a read needs, and counts
-    each time it's read."""
+class CountsItsReads(InMemoryRecord):
+    """The in-memory record, which counts each page and each work read from it."""
 
     def __init__(self):
         super().__init__()
         self.reads = 0
 
-    def works(self):
+    def page(self, number, people):
         self.reads += 1
-        return tuple(dict.fromkeys(entry.work for entry in self.kept))
+        return super().page(number, people)
+
+    def entries(self, work):
+        self.reads += 1
+        return super().entries(work)
 
 
 @pytest.fixture
@@ -82,7 +90,7 @@ def checker(token):
 
 @pytest.fixture
 def record():
-    return ListsItsWorks()
+    return CountsItsReads()
 
 
 @pytest.fixture
@@ -124,9 +132,9 @@ def headers(credential_text, wardens_token):
 
 @pytest.fixture
 def read(client, headers):
-    """Get a path, the Warden's read unless another is given, with the headers given."""
+    """Get a path, the Warden's first page unless another is given, with the headers given."""
 
-    def get(path=WARDENS_RECORD, sent_headers=None):
+    def get(path=A_PAGE, sent_headers=None):
         return client.get(path, headers=headers() if sent_headers is None else sent_headers)
 
     return get

@@ -29,21 +29,22 @@ Each work by its member, or, for the client's instance's own work, which names n
 rotation, as the client's instance (`page_text.THE_CLIENTS_INSTANCE`). One answer for one proposal
 version, approve or refuse, with a reason if the client gives one, written to the record through the
 instance's path for adding an answer; and a client's acceptance of work they asked for, or that they
-don't accept it, with a reason if they give one. Its caller gives the client's works as the record
-holds them, each version's fingerprint computed from its content, and for each call one of three
-answers: stored (or the works), refused naming the refusal, or couldn't check. Its settings give
-each one, checked, or a refusal that names each bad one; its application (`application`) gives
-whether the process is live and which build it runs, and the build's commit at `/version`, and for
-an exception nothing else answers, a 500 in the one error shape with the request id and one log line
-naming the exception's type, with no alert. Its sign-in's start gives the browser's address at the
-login service and the sign-in, sealed; its finish gives the person's signed login
-token and when it expires, refused naming what was refused, or couldn't check. Its sign-in's routes
-give the browser a 303 to the login service with the state cookie; for the callback, a 303
-to `/` with a new session's cookie, a 403 refused, or a 503 couldn't check, each in the one error
-shape and clearing the state cookie; and for a sign-out, a 303 to `/` clearing the session cookie,
-or a 403 in the one error shape from another origin. A session holds the person's login token until
-it ends, and gives it to whatever holds the session's id. Its pages (`pages`) give HTML: signed out,
-a link to sign in, or a 401; signed in, the client's works and the unread ones, and one work's page
+don't accept it, with a reason if they give one. Its caller gives a page of the client's works, one
+work as the record holds it, or one onboarding, each version's fingerprint computed from its
+content, and for each call one of three answers: stored (or what was read), refused naming the
+refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
+one; its application (`application`) gives whether the process is live and which build it runs, and
+the build's commit at `/version`, and for an exception nothing else answers, a 500 in the one error
+shape with the request id and one log line naming the exception's type, with no alert. Its sign-in's
+start gives the browser's address at the login service and the sign-in, sealed; its finish gives the
+person's signed login token and when it expires, refused naming what was refused, or couldn't check.
+Its sign-in's routes give the browser a 303 to the login service with the state cookie; for the
+callback, a 303 to `/` with a new session's cookie, a 403 refused, or a 503 couldn't check, each in
+the one error shape and clearing the state cookie; and for a sign-out, a 303 to `/` clearing the
+session cookie, or a 403 in the one error shape from another origin. A session holds the person's
+login token until it ends, and gives it to whatever holds the session's id. Its pages (`pages`) give
+HTML: signed out, a link to sign in, or a 401; signed in, every work waiting for the client's
+answer, the client's works newest first, a page at a time, and the unread ones, and one work's page
 with each proposal version's parts, its fingerprint, what happened, and the answer form only where
 the client may answer; and, where the client may accept the round the work stands in, a form to
 accept it and one not to accept it with a reason; each onboarding proposed, listed on the client's
@@ -51,11 +52,12 @@ home, and its page with the footprint in plain words, what's missing, each featu
 the client's answer, or the answer form while it has none; and each exposed credential SDS can't
 rotate, listed on the client's home with how many times it was raised, and the form to mark it
 rotated while no one has, or who marked it. An answer, an acceptance, or a mark gives a 303 to the
-page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the
-version changed or the work moved on, the form refused, or it wasn't recorded. A login the instance
-refuses ends the session and clears its cookie. Signed in as the Warden, the Warden's page gives
-every work of the client, each with its record, and each onboarding proposed with the client's
-answer, read through the instance's Warden's read, with no form but sign-out.
+page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the version
+changed or the work moved on, the form refused, or it wasn't recorded. A login the instance refuses
+ends the session and clears its cookie. Signed in as the Warden, the Warden's pages give the
+client's works the same way, with whom each waits for, one work with its record, and one onboarding
+proposed with the client's answer, read through the instance's Warden's reads, with no form but
+sign-out.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.

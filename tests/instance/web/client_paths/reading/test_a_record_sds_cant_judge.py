@@ -12,9 +12,11 @@ from tests.release.acceptance.conftest import UNJUDGED, seed
 
 
 @pytest.mark.parametrize("case", UNJUDGED, ids=UNJUDGED.keys())
-def test_a_record_sds_cant_judge_may_not_be_accepted_and_names_couldnt_read(read, make_flow, case):
+def test_a_record_sds_cant_judge_may_not_be_accepted_and_names_couldnt_read(
+    read_one, make_flow, case
+):
     flow = make_flow("work-a")
     flow.record.add(requested(flow))
     seed(flow, UNJUDGED[case])
-    place = place_of(read, "work-a")
+    place = place_of(read_one, "work-a")
     assert (place["may_accept"], place["refusal"]) == (False, CouldntRead.__name__)

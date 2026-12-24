@@ -50,8 +50,8 @@ def test_rule_30_a_wardens_read_reply_not_in_its_form_couldnt_check(
     instance = MadeUpInstance()
     instance.replies(200, body)
     caller = Caller(INSTANCE, to_the_instance(instance), source_of(credential))
-    read = caller.wardens_read(wardens_token)
+    read = caller.read_page(wire.WARDENS_READS, wardens_token, 1)
     assert read.taken is Taken.COULDNT_CHECK
-    assert read.works == ()
+    assert read.given is None
     [(_method, url, _headers, _body)] = instance.sent
-    assert url.endswith(wire.WARDENS_RECORD)
+    assert url.endswith(f"{wire.WARDENS_RECORD}?{wire.PAGE}=1")

@@ -16,17 +16,17 @@ from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.record.samples import VERSION_2
-from tests.change_manager.conftest import WORK, nonce_of
+from tests.change_manager.conftest import WORK, nonce_of, read_page, read_work
 from tests.change_manager.test_sign_in import state_of
 
 
 def read_with(caller, instance, token, body):
     instance.replies(200, body)
-    return caller.read(token)
+    return read_work(caller, token)
 
 
 def couldnt(answer):
-    return answer.taken is Taken.COULDNT_CHECK and answer.works == () and answer.unread == ()
+    return answer.taken is Taken.COULDNT_CHECK and answer.given is None
 
 
 def changed(body, *path, to):
@@ -44,19 +44,20 @@ def changed(body, *path, to):
 
 
 REMOVED = object()
-VERSION = (wire.WORKS, 0, wire.VERSIONS, 0)
+VERSION = (wire.WORK, wire.VERSIONS, 0)
 
 # Every key of the reply's closed form, by where it sits.
 KEYS = [
-    (wire.WORKS,),
+    (wire.WORK,),
     (wire.UNREAD,),
-    (wire.WORKS, 0, wire.WORK),
-    (wire.WORKS, 0, wire.MEMBER),
-    (wire.WORKS, 0, wire.MEMBER, wire.CLIENT),
-    (wire.WORKS, 0, wire.MEMBER, wire.NAME),
-    (wire.WORKS, 0, wire.ENTRIES),
-    (wire.WORKS, 0, wire.PLACE),
-    (wire.WORKS, 0, wire.VERSIONS),
+    (wire.EXPOSURE,),
+    (wire.WORK, wire.WORK),
+    (wire.WORK, wire.MEMBER),
+    (wire.WORK, wire.MEMBER, wire.CLIENT),
+    (wire.WORK, wire.MEMBER, wire.NAME),
+    (wire.WORK, wire.ENTRIES),
+    (wire.WORK, wire.PLACE),
+    (wire.WORK, wire.VERSIONS),
     (*VERSION, wire.NUMBER),
     (*VERSION, wire.CONTENT),
     (*VERSION, wire.FINGERPRINT),
@@ -65,36 +66,35 @@ KEYS = [
 ]
 
 
-def test_rule_30_the_reply_as_the_instance_makes_it_is_read(caller, instance, token, read_body):
-    answer = read_with(caller, instance, token, read_body)
+def test_rule_30_the_reply_as_the_instance_makes_it_is_read(caller, instance, token, work_body):
+    answer = read_with(caller, instance, token, work_body)
     assert answer.taken is Taken.STORED
-    assert [work.work for work in answer.works] == [WORK]
+    assert answer.given.work == WORK
 
 
 @pytest.mark.parametrize("path", KEYS)
-def test_rule_30_a_missing_key_couldnt_check(caller, instance, token, read_body, path):
-    assert couldnt(read_with(caller, instance, token, changed(read_body, *path, to=REMOVED)))
+def test_rule_30_a_missing_key_couldnt_check(caller, instance, token, work_body, path):
+    assert couldnt(read_with(caller, instance, token, changed(work_body, *path, to=REMOVED)))
 
 
-@pytest.mark.parametrize(
-    "where", [(), (wire.WORKS, 0), (wire.WORKS, 0, wire.MEMBER), VERSION], ids=str
-)
-def test_rule_30_an_extra_key_couldnt_check(caller, instance, token, read_body, where):
-    body = changed(read_body, *where, "made_up_key", to=1) if where else read_body | {"extra": 1}
+@pytest.mark.parametrize("where", [(), (wire.WORK,), (wire.WORK, wire.MEMBER), VERSION], ids=str)
+def test_rule_30_an_extra_key_couldnt_check(caller, instance, token, work_body, where):
+    body = changed(work_body, *where, "made_up_key", to=1) if where else work_body | {"extra": 1}
     assert couldnt(read_with(caller, instance, token, body))
 
 
 @pytest.mark.parametrize(
     ("path", "to"),
     [
-        ((wire.WORKS,), {}),
-        ((wire.UNREAD,), None),
-        ((wire.WORKS, 0, wire.WORK), 7),
-        ((wire.WORKS, 0, wire.MEMBER), "client-1"),
-        ((wire.WORKS, 0, wire.MEMBER, wire.NAME), 7),
-        ((wire.WORKS, 0, wire.ENTRIES), {}),
-        ((wire.WORKS, 0, wire.ENTRIES), ["a row"]),
-        ((wire.WORKS, 0, wire.PLACE), "Decide"),
+        ((wire.WORK,), []),
+        ((wire.UNREAD,), {}),
+        ((wire.EXPOSURE,), "an exposure"),
+        ((wire.WORK, wire.WORK), 7),
+        ((wire.WORK, wire.MEMBER), "client-1"),
+        ((wire.WORK, wire.MEMBER, wire.NAME), 7),
+        ((wire.WORK, wire.ENTRIES), {}),
+        ((wire.WORK, wire.ENTRIES), ["a row"]),
+        ((wire.WORK, wire.PLACE), "Decide"),
         ((*VERSION, wire.NUMBER), "1"),
         ((*VERSION, wire.NUMBER), True),
         ((*VERSION, wire.NUMBER), 1.0),
@@ -105,9 +105,9 @@ def test_rule_30_an_extra_key_couldnt_check(caller, instance, token, read_body, 
     ],
 )
 def test_rule_30_a_key_of_the_wrong_type_couldnt_check(
-    caller, instance, token, read_body, path, to
+    caller, instance, token, work_body, path, to
 ):
-    assert couldnt(read_with(caller, instance, token, changed(read_body, *path, to=to)))
+    assert couldnt(read_with(caller, instance, token, changed(work_body, *path, to=to)))
 
 
 @pytest.mark.parametrize(
@@ -129,28 +129,28 @@ def test_rule_30_a_key_of_the_wrong_type_couldnt_check(
         },
     ],
 )
-def test_rule_30_a_place_not_of_its_form_couldnt_check(caller, instance, token, read_body, place):
-    body = changed(read_body, wire.WORKS, 0, wire.PLACE, to=place)
+def test_rule_30_a_place_not_of_its_form_couldnt_check(caller, instance, token, work_body, place):
+    body = changed(work_body, wire.WORK, wire.PLACE, to=place)
     assert couldnt(read_with(caller, instance, token, body))
 
 
 @pytest.mark.parametrize("unread", [{wire.WORK: "w"}, {wire.WORK: "w", wire.WHY: 1}, "w"])
 def test_rule_30_an_unread_work_not_of_its_form_couldnt_check(
-    caller, instance, token, read_body, unread
+    caller, instance, token, work_body, unread
 ):
-    body = changed(read_body, wire.UNREAD, to=[unread])
+    body = work_body | {wire.WORK: None, wire.UNREAD: unread}
     assert couldnt(read_with(caller, instance, token, body))
 
 
-def test_rule_30_content_without_its_parts_couldnt_check(caller, instance, token, read_body):
-    body = changed(read_body, *VERSION, wire.CONTENT, "restatement", to=REMOVED)
+def test_rule_30_content_without_its_parts_couldnt_check(caller, instance, token, work_body):
+    body = changed(work_body, *VERSION, wire.CONTENT, "restatement", to=REMOVED)
     assert couldnt(read_with(caller, instance, token, body))
 
 
 def test_rule_30_a_fingerprint_not_of_the_content_couldnt_check_naming_the_work_and_version(
-    caller, instance, token, read_body
+    caller, instance, token, work_body
 ):
-    body = changed(read_body, *VERSION, wire.CONTENT, to=VERSION_2.content())
+    body = changed(work_body, *VERSION, wire.CONTENT, to=VERSION_2.content())
     answer = read_with(caller, instance, token, body)
     assert couldnt(answer)
     assert WORK in answer.reason
@@ -158,21 +158,103 @@ def test_rule_30_a_fingerprint_not_of_the_content_couldnt_check_naming_the_work_
 
 
 def test_rule_30_a_fingerprint_with_another_prefix_couldnt_check(
-    caller, instance, token, read_body
+    caller, instance, token, work_body
 ):
-    sha256 = read_body[wire.WORKS][0][wire.VERSIONS][0][wire.FINGERPRINT].split(":")[1]
-    body = changed(read_body, *VERSION, wire.FINGERPRINT, to=f"SHA256:{sha256}")
+    sha256 = work_body[wire.WORK][wire.VERSIONS][0][wire.FINGERPRINT].split(":")[1]
+    body = changed(work_body, *VERSION, wire.FINGERPRINT, to=f"SHA256:{sha256}")
     assert couldnt(read_with(caller, instance, token, body))
 
 
-@pytest.mark.parametrize("where", [(wire.WORKS, 0, wire.ENTRIES), (*VERSION, wire.CONTENT, "kind")])
-def test_rule_30_a_reply_nested_too_deep_couldnt_check(caller, instance, token, read_body, where):
+@pytest.mark.parametrize("where", [(wire.WORK, wire.ENTRIES), (*VERSION, wire.CONTENT, "kind")])
+def test_rule_30_a_reply_nested_too_deep_couldnt_check(caller, instance, token, work_body, where):
     deep = b"[" * 900 + b"]" * 900
-    marked = changed(read_body, *where, to="DEEP")
+    marked = changed(work_body, *where, to="DEEP")
     body = json.dumps(marked).encode().replace(b'"DEEP"', deep)
     if where[-1] == wire.ENTRIES:
         body = body.replace(deep, b'[{"deep": ' + deep + b"}]")
     assert couldnt(read_with(caller, instance, token, body))
+
+
+def test_rule_30_another_work_than_the_one_asked_for_couldnt_check(
+    caller, instance, token, work_body
+):
+    instance.replies(200, work_body)
+    assert read_work(caller, token, WORK).taken is Taken.STORED
+    assert couldnt(read_work(caller, token, "work-made-up-2"))
+
+
+UNREAD = {wire.WORK: WORK, wire.WHY: "ENTRIES"}
+
+
+@pytest.mark.parametrize("held", [(), (wire.WORK, wire.UNREAD)], ids=["none", "two"])
+def test_rule_30_a_reply_that_holds_no_work_or_two_couldnt_check(
+    caller, instance, token, work_body, held
+):
+    body = {wire.WORK: None, wire.UNREAD: None, wire.EXPOSURE: None}
+    body |= {part: {wire.WORK: work_body[wire.WORK], wire.UNREAD: UNREAD}[part] for part in held}
+    assert couldnt(read_with(caller, instance, token, body))
+
+
+# A page's reply.
+
+LISTED = {wire.WORK: WORK, wire.MEMBER: "member-1", wire.WAITS_FOR: wire.THE_CLIENT}
+PAGE = {
+    wire.PAGE: 1,
+    wire.PAGES: 1,
+    wire.WAITING: [LISTED],
+    wire.WORKS: [LISTED],
+    wire.UNREAD: [UNREAD],
+    wire.ONBOARDINGS: [{wire.MEMBER: "member-1", wire.MAY_ANSWER: True}],
+    wire.EXPOSURES: [
+        {
+            wire.WORK: "a notice",
+            wire.SECRET: "a_secret",
+            wire.MEMBER: None,
+            wire.TOLD: 1,
+            wire.MARKED_BY: None,
+        }
+    ],
+}
+PAGE_KEYS = [
+    *((key,) for key in PAGE),
+    *((part, 0, key) for part, listed in PAGE.items() if type(listed) is list for key in listed[0]),
+]
+
+
+def page_with(caller, instance, token, body):
+    instance.replies(200, body)
+    return read_page(caller, token)
+
+
+def test_rule_30_a_page_in_its_form_is_read(caller, instance, token):
+    assert page_with(caller, instance, token, PAGE).taken is Taken.STORED
+
+
+@pytest.mark.parametrize("path", PAGE_KEYS)
+def test_rule_30_a_page_with_a_key_missing_or_of_another_type_couldnt_check(
+    caller, instance, token, path
+):
+    for to in (REMOVED, {"made": "up"}):
+        assert couldnt(page_with(caller, instance, token, changed(PAGE, *path, to=to)))
+
+
+@pytest.mark.parametrize(
+    ("path", "to"),
+    [
+        (("made_up_key",), 1),
+        ((wire.WORKS, 0, "made_up_key"), 1),
+        ((wire.PAGE,), 2),
+        ((wire.PAGE,), True),
+        ((wire.PAGES,), 0),
+        ((wire.WORKS, 0, wire.WAITS_FOR), "a stranger"),
+        ((wire.WAITING, 0, wire.WAITS_FOR), None),
+    ],
+    ids=repr,
+)
+def test_rule_30_a_page_that_isnt_what_was_asked_for_couldnt_check(
+    caller, instance, token, path, to
+):
+    assert couldnt(page_with(caller, instance, token, changed(PAGE, *path, to=to)))
 
 
 # The sign-in's part: the login service's reply to the code's exchange is checked before it's used.

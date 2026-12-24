@@ -18,7 +18,7 @@ import pytest
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, MOST_BYTES, REASON
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.page_text import NOT_RECORDED, REFUSED
-from sds.change_manager.pages import PAGE_HEADERS
+from sds.change_manager.pages import PAGE_HEADERS, escaped
 from sds.change_manager.sign_in_parts import SIGN_IN_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, STATE_COOKIE
 from sds.instance.web import wire
@@ -277,6 +277,17 @@ def test_a_read_again_that_couldnt_check_is_a_503_and_sends_no_answer(
 
 
 # The instance's answer.
+
+
+def test_an_answer_to_a_work_that_couldnt_be_read_is_a_503_and_sends_no_answer(
+    posted, instance, read_body
+):
+    unread = {wire.WORK: "made-up-unread", wire.WHY: "ENTRIES"}
+    instance.replies(200, read_body | {wire.UNREAD: [unread]})
+    response = posted(path=f"{WORKS_PATH}/made-up-unread/versions/1/answer")
+    assert response.status_code == 503
+    assert escaped(NOT_RECORDED) in response.text
+    assert instance.answers_sent() == []
 
 
 def test_a_stored_answer_is_a_303_to_the_works_page(posted, instance, read_body):

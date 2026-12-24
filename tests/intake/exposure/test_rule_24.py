@@ -11,7 +11,7 @@ from sds.intake.answers import Refusal, Taken
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.orchestrator.entries import SecretToRotate, WhyRotate
 from sds.orchestrator.exposures import Exposed, ToldOfExposure, is_an_exposure
-from sds.record.read_the_record import the_exposures
+from sds.record.work_pages import WaitsFor
 from tests.intake.exposure.conftest import (
     A_DAY,
     CANT_ROTATE,
@@ -21,6 +21,7 @@ from tests.intake.exposure.conftest import (
     ROTATES,
     STORE,
 )
+from tests.record.reading.conftest import a_page
 
 
 def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_warden_at_once(
@@ -37,9 +38,8 @@ def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_
         True,
     )
     assert warden.raised == [told]
-    shown_all = the_exposures(record, PORTFOLIO)
-    assert isinstance(shown_all, tuple)
-    [shown] = shown_all
+    clients = frozenset({WaitsFor.THE_CLIENT})
+    [shown] = a_page(record, people=clients, members=PORTFOLIO).exposures
     assert shown.exposure.exposed.secret == CANT_ROTATE
     assert [each.number for each in shown.exposure.told] == [1]
 

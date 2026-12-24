@@ -6,9 +6,10 @@ import json
 import subprocess
 import sys
 
-from sds.instance.web import arriving, client_paths, record_reply, wire
+from sds.instance.web import arriving, client_paths, record_reply, wardens_read, wire
 from sds.intake.answers import Taken
 from sds.orchestrator.entries import Answer
+from sds.record.work_pages import WaitsFor
 
 # What importing the wire may add to `sys.modules` from this repository.
 ITS_OWN = frozenset(
@@ -56,7 +57,6 @@ def test_the_instances_steps_use_the_wires_names():
 def test_the_client_paths_use_the_wires_names():
     for name in (
         "ANSWERS",
-        "RECORD",
         "REQUESTS",
         "ANSWER_FIELDS",
         "REQUEST_FIELDS",
@@ -69,6 +69,13 @@ def test_the_read_reply_is_made_of_the_wires_keys():
     assert record_reply.WORKS is wire.WORKS
     assert record_reply.VERSIONS is wire.VERSIONS
     assert record_reply.FINGERPRINT is wire.FINGERPRINT
+
+
+def test_the_reads_are_the_wires_paths_and_the_people_the_records():
+    """The reply names a person by the record's `WaitsFor` value, which the caller can't import."""
+    assert client_paths.CLIENTS_READS is wire.CLIENTS_READS
+    assert wardens_read.WARDENS_READS is wire.WARDENS_READS
+    assert {wire.THE_CLIENT, wire.THE_WARDEN} == {person.value for person in WaitsFor}
 
 
 def test_each_status_is_one_answers_own():

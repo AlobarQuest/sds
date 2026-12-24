@@ -10,7 +10,7 @@ from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.propose.proposal_version import fingerprint
 from sds.record.samples import VERSION
-from tests.change_manager.conftest import INSTANCE_URL, WORK
+from tests.change_manager.conftest import INSTANCE_URL, WORK, read_work
 
 STORED = {wire.TAKEN: Taken.STORED.value}
 
@@ -18,7 +18,7 @@ STORED = {wire.TAKEN: Taken.STORED.value}
 @pytest.fixture
 def version(caller, instance, token, read_body):
     instance.replies(200, read_body)
-    [work] = caller.read(token).works
+    work = read_work(caller, token).given
     instance.sent.clear()
     instance.replies(200, STORED)
     return work.versions[0]
@@ -86,12 +86,9 @@ def test_a_post_that_meets_a_gateway_error_is_sent_once(caller, instance, token,
 
 
 def test_a_read_is_a_get_with_both_secrets_and_no_body(caller, instance, token, credential_text):
-    instance.replies(
-        200, {wire.WORKS: [], wire.UNREAD: [], wire.ONBOARDINGS: [], wire.EXPOSURES: []}
-    )
-    caller.read(token)
+    caller.read_page(wire.CLIENTS_READS, token, 7)
     [(method, url, headers, body)] = instance.sent
-    assert (method, url, body) == ("GET", f"{INSTANCE_URL}{wire.RECORD}", None)
+    assert (method, url, body) == ("GET", f"{INSTANCE_URL}{wire.RECORD}?{wire.PAGE}=7", None)
     assert headers["Authorization"] == f"Bearer {token.reveal()}"
     assert headers[wire.CREDENTIAL_HEADER] == credential_text
 
@@ -116,7 +113,7 @@ def test_a_token_that_isnt_a_secrets_value_is_refused_before_anything_is_sent(
     caller, instance, token, version
 ):
     for call in (
-        lambda: caller.read(token.reveal()),
+        lambda: read_work(caller, token.reveal()),
         lambda: caller.answer(token.reveal(), version, Choice.APPROVE),
     ):
         with pytest.raises(ValueError, match="token"):

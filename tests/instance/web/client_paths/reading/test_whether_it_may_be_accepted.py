@@ -26,35 +26,37 @@ def set_up(make_flow, setup):
     setup(flow)
 
 
-def test_work_at_the_gate_may_be_accepted_with_no_refusal(read, make_flow):
+def test_work_at_the_gate_may_be_accepted_with_no_refusal(read_one, make_flow):
     set_up(make_flow, waits)
-    place = place_of(read, "work-a")
+    place = place_of(read_one, "work-a")
     assert (place["may_accept"], place["refusal"]) == (True, None)
 
 
 @pytest.mark.parametrize("refusal", FROM_THE_READ, ids=lambda one: one.name)
-def test_work_the_client_cant_accept_names_its_refusal(read, make_flow, refusal):
+def test_work_the_client_cant_accept_names_its_refusal(read_one, make_flow, refusal):
     set_up(make_flow, CASES[refusal][0])
-    place = place_of(read, "work-a")
+    place = place_of(read_one, "work-a")
     assert (place["may_accept"], place["refusal"]) == (False, refusal.name)
 
 
 @pytest.mark.parametrize(
     "said", [RebuiltChange.DIFFERENT, RebuiltChange.COULDNT_BE_COMPARED], ids=lambda one: one.name
 )
-def test_a_rebuilt_round_whose_change_isnt_found_the_same_may_be_accepted(read, make_flow, said):
+def test_a_rebuilt_round_whose_change_isnt_found_the_same_may_be_accepted(
+    read_one, make_flow, said
+):
     set_up(make_flow, lambda flow: scripted_rebuild(flow, said))
-    place = place_of(read, "work-a")
+    place = place_of(read_one, "work-a")
     assert (place["may_accept"], place["refusal"]) == (True, None)
 
 
-def test_a_fact_that_couldnt_be_read_is_named_by_its_class_alone(read, make_flow):
+def test_a_fact_that_couldnt_be_read_is_named_by_its_class_alone(read_one, make_flow):
     set_up(make_flow, CASES[COULDNT_READ][0])
-    place = place_of(read, "work-a")
+    place = place_of(read_one, "work-a")
     assert (place["may_accept"], place["refusal"]) == (False, CouldntRead.__name__)
 
 
-def test_a_work_not_in_the_flow_has_no_place_still(read, make_flow):
+def test_a_work_not_in_the_flow_has_no_place_still(read_one, make_flow):
     flow = make_flow("work-a")
     flow.record.add(requested(flow))
-    assert place_of(read, "work-a") is None
+    assert place_of(read_one, "work-a") is None

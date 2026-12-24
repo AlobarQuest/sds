@@ -7,8 +7,8 @@ from dataclasses import replace
 import pytest
 
 from sds.change_manager.onboarding_pages import onboarding_shown
-from sds.change_manager.reading import works_of
-from sds.instance.web.record_reply import reply_of
+from sds.change_manager.reading import one_onboarding_of
+from sds.instance.web.record_reply import onboarding_reply
 from sds.members_and_directives.onboard import PROPOSED_BEFORE, Step
 from sds.members_and_directives.onboarding_proposal import (
     AppToCreate,
@@ -54,8 +54,9 @@ def proposals(record):
 def page(record):
     """The onboarding proposed last as the client's page shows it, by way of the instance's reply
     and Change Manager's check of it."""
-    reply = reply_of((), (ShownOnboarding(proposed=last(record), answer=None),), ())
-    [onboarding] = works_of(reply).onboardings
+    proposed = last(record)
+    reply = onboarding_reply(ShownOnboarding(proposed=proposed, answer=None))
+    onboarding = one_onboarding_of(reply, proposed.member.name)
     return Page(onboarding_shown(onboarding)).text
 
 
