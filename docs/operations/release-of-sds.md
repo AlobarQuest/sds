@@ -2,8 +2,8 @@
 
 How a new version of SDS goes onto a server that [the kit](server-run.md) set up, in what order, how each
 step is checked, and the way back. A person runs it, on the server, as root, from the repository's root. The
-steps rest on the kit's code and Coolify 4.7.13's API. They haven't run against a real server yet, so read each
-line of a first one.
+steps rest on the kit's code and Coolify 4.7.13's API. A release with no migration has run on a real server, on
+2026-12-24. The migration's steps and the way back haven't, so read each line of a first one.
 
 **The order:** the landlord; then the client's instance: the check on a copy of its record, the migration, the
 instance, and Change Manager. The Warden names the instance that goes first. It's watched there, and then the
@@ -66,6 +66,13 @@ Remove its container, and run the kit. Its state and its secrets are on its volu
 ```sh
 docker ps --all --filter name=landlord- --format '{{.Names}} {{.Image}}'
 docker stop --time 60 <landlord> && docker rm <landlord>
+```
+
+Wait until Coolify's page for the service `sds-landlord` no longer says it's running, which takes up to a minute or
+two. Until then Coolify refuses to start it, and the kit stops at `landlord` with `Coolify answered 400, not 200`:
+nothing is wrong, so wait and run the kit again. Then:
+
+```sh
 .venv/bin/python deploy/server/kit.py <settings file>
 ```
 
