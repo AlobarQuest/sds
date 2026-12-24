@@ -38,9 +38,25 @@ typed back. Anything but exactly that id deletes nothing.
 
 It deletes those rows in one transaction as the owner role: it locks `record.entries`, checks that
 the work isn't held and its rows are still the ones shown, turns the guard
-(`record.refuse_change`) off for that transaction alone, deletes, turns the guard back on, always, and checks that it refuses a change before the
-transaction ends. Any other outcome undoes the whole transaction. After it commits, it checks the
+(`record.refuse_change`) off for that transaction alone, deletes, turns the guard back on, always, and
+checks that it refuses a change. Then, in the same transaction, it adds the entry below. Any other outcome
+undoes the whole transaction, so nothing is deleted and no entry is added. After it commits, it checks the
 guard again.
+
+## What it leaves in the record
+
+One entry for each deletion, `WorkDeleted`, by the Warden: when the work was deleted (`deleted_at`), and how
+many entries went (`entries`). It names nothing of the work, its id included, since an id can hold content, so
+keep the id yourself if you'll need it. The entries are under one name for the client, `works deleted: ["<client>"]`,
+with the client's name from the settings file. They're the record's own, as its backups are: no page or list shows them
+as work, and the runner passes over them. To read them:
+
+```sql
+SELECT name AS deleted_at, body->>'entries' AS entries FROM record.entries
+ WHERE kind = 'WorkDeleted' ORDER BY number;
+```
+
+A work deleted by a release from before SDS wrote this entry has none.
 
 ## How to read its answer
 
@@ -48,7 +64,7 @@ The last line, and the exit code:
 
 | Exit | Last line starts with | What it means |
 |---|---|---|
-| 0 | `passed:` | The rows are deleted, and the guard refuses a change again. |
-| 1 | `failed:` | Nothing is deleted: no rows of that work, a wrong id typed, a work that's held (lift its hold first), rows that changed after they were shown, a step that failed (`error` names its type), or a guard that didn't refuse again. Or, rarely, `the rows are deleted, but the guard doesn't refuse a change`: turn it back on by hand at once (`ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change`). |
+| 0 | `passed:` | The rows are deleted, the entry that says so is added, and the guard refuses a change again. |
+| 1 | `failed:` | Nothing is deleted: no rows of that work, a wrong id typed, a work that's held (lift its hold first), rows that changed after they were shown, a step that failed, such as the entry not being added (`error` names its type), or a guard that didn't refuse again. Or, rarely, `the rows are deleted, but the guard doesn't refuse a change`: turn it back on by hand at once (`ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change`). |
 | 2 | `the command refuses to start` | Its settings file, or its password file, can't be read. Nothing was asked of the database. |
 | 3 | `couldn't check:` | The record's database didn't answer, or it ended the transaction (a lost connection, a lock wait, a shutdown), or whether the work is held can't be read, and nothing is deleted. Run the command again: it shows the rows that are still there, or says it holds none. |

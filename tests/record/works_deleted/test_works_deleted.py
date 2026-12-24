@@ -1,5 +1,5 @@
 """The entry that says a work was deleted: who did, when, and how many entries, and nothing of what
-was deleted. It's read, and nothing writes one yet."""
+was deleted. What a deletion writes is in `tests/record/delete_work/test_the_entry.py`."""
 
 import json
 from dataclasses import replace
@@ -11,7 +11,6 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.place import where_it_stands
 from sds.record.rows import row_of
 from sds.record.samples import CLIENT, INSTANCE, MODEL, MODULE, NOON, WEST, every_kind
-from sds.record.work_deletion import Deleted, delete_shown, shown
 from sds.record.works_deleted import WorkDeleted, works_deleted_work
 
 WORK = works_deleted_work("client-1")
@@ -55,17 +54,3 @@ def test_two_deletions_are_two_entries_and_neither_moves_through_the_flow(record
     assert record.entries(name) == (first, second)
     assert where_it_stands(name, record.entries(name)) is None
     assert not _moves(name)
-
-
-def test_a_deletion_writes_none_yet(new_database):
-    """The last release has to read the kind before one is written (rule 29)."""
-    database = new_database().in_service()
-    for entry in every_kind("work-a"):
-        if type(entry).__name__ in ("Requested", "Moved"):
-            database.record().add(entry)
-    engine = database.engine("owner")
-    with engine.connect() as connection:
-        held = shown(connection, "work-a")
-    assert delete_shown(engine, held).answer is Deleted.PASSED
-    assert database.record().entries(works_deleted_work("client-1")) == ()
-    assert database.rows("work-a") == []

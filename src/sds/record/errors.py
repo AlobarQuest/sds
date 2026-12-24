@@ -54,7 +54,15 @@ class RefusedOnboardingError(RecordError):
 
 
 class NotAddedError(RecordError):
-    """The database refused the entry, or gave no answer. Adding it again is safe either way."""
+    """The database refused the entry, or gave no answer. Adding it again is safe either way.
+
+    `no_answer` is whether the database is known to have ended the transaction, as on a lost
+    connection, a lock wait, or a shutdown.
+    """
+
+    def __init__(self, message: str, *, no_answer: bool = False) -> None:
+        super().__init__(message)
+        self.no_answer = no_answer
 
 
 class NotACopyError(RecordError):

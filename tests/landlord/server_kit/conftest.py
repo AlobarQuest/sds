@@ -21,7 +21,7 @@ from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
 from kit_instance import stop_switch
 from kit_landlord import HEALTHS_ANSWER
-from kit_record import NO_BUCKET
+from kit_record import NO_BUCKET, RIGHTS
 from kit_run import Kit, couldnt_check
 from kit_server import Details, Network, Ran, Server
 from put_back import main as put_back
@@ -138,6 +138,10 @@ class FakeServer(Server):
         self.rule = False
         self.roles = False
         self.migrated = False
+        # What the running role may do past reading and adding, and whether the record is one
+        # release ahead of the instance's image.
+        self.rights_beyond: list[str] = []
+        self.one_ahead = False
         self.commands: list[tuple[list[str], str | None]] = []
         # Each command run in a container.
         self.executed: list[list[str]] = []
@@ -393,6 +397,9 @@ class FakeServer(Server):
                 return self._psql(psql, given or "")
             case ["docker", "exec", "-i", _, _, "-", *arguments]:
                 return self._ask_change_manager(arguments)
+            case ["docker", "run", *_, "-c", script, "--settings", _]:
+                assert script == RIGHTS
+                return self._rights()
             case ["docker", "run", *_]:
                 return self._migrate()
         raise AssertionError(f"a command the fake doesn't know: {command}")
@@ -429,7 +436,13 @@ class FakeServer(Server):
             return Ran(3, "")
         self.migrated = True
         self.changes.append("migrate")
-        return Ran(0, "")
+        return Ran(1 if self.rights_beyond else 0, "")
+
+    def _rights(self):
+        if "rights" in self.failing:
+            return Ran(3, "")
+        said = {"rights": self.rights_beyond, "one_ahead": self.one_ahead}
+        return Ran(0, json.dumps(said) + "\n")
 
     def _ask_change_manager(self, arguments):
         given = dict(zip(arguments[::2], arguments[1::2], strict=True))

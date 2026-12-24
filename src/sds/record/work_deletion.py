@@ -2,11 +2,13 @@
 this; `sds.record.delete_work`, the command the Warden runs, is its one caller.
 
 `shown` reads what the record holds of a work, for the command to say before it deletes (rule 25).
-`delete` deletes exactly those rows in one transaction, as the record's owner, with the guard,
+`delete_shown` deletes exactly those rows in one transaction, as the record's owner, with the guard,
 `record.refuse_change`, turned off on `record.entries` for that transaction alone, and back on,
-always, before it ends. It undoes the whole transaction, deleting nothing, when the work is held,
-when the rows aren't the ones shown, or when the guard doesn't refuse a change again; and after it
-commits, it checks the guard again.
+always, before it ends. Then, with the guard on, that transaction adds one entry saying that the
+Warden deleted a work, when, and how many entries (`sds.record.works_deleted`), through the record's
+one path. It undoes the whole transaction, deleting nothing and adding nothing, when the work is
+held, when the rows aren't the ones shown, when the guard doesn't refuse a change again, or when the
+entry can't be added; and after it commits, it checks the guard again.
 
 A held work's rows are what keeps SDS from trying its change again (rule 36), so they stay until the
 Warden lifts the hold: a `Held` whose round has no `Lifted`, whatever became of the work since. It's
@@ -15,18 +17,25 @@ read once the transaction holds the lock, so a hold added after the rows were sh
 Entries about a member are never touched: their table's guard stays on throughout.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Final, NoReturn
 
 from sqlalchemy import Connection, Engine, delete, func, select, text
 from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Held, Lifted
-from sds.record.errors import UnreadableEntryError
+from sds.orchestrator.stages import Stage
+from sds.record.errors import NotAddedError, UnreadableEntryError
+from sds.record.postgres_record import add_within
 from sds.record.rows import WORK_ROWS
 from sds.record.table import ENTRIES
+from sds.record.works_deleted import WorkDeleted, works_deleted_work
 
+THE_WARDEN: Final = Actor(ActorKind.WARDEN, "the Warden")
 # PostgreSQL's code for `integrity_constraint_violation`, which the guard raises.
 REFUSED: Final = "23000"
 GUARD_OFF: Final = "ALTER TABLE record.entries DISABLE TRIGGER refuse_change"
@@ -86,6 +95,7 @@ HELD: Final = "the work is held, so nothing is deleted until you lift its hold"
 HOLD_UNREAD: Final = "whether the work is held can't be read, so nothing is deleted"
 CHANGED: Final = "the work's rows changed after they were shown"
 NOT_REFUSING: Final = "the guard doesn't refuse a change again, so nothing is deleted"
+NOT_SAID: Final = "the deletion's entry wasn't added, so nothing is deleted"
 # A lost connection, a lock wait, or a shutdown: a commit cut off may or may not have ended, so
 # running the command again tells.
 NO_CONNECTION: Final = "the record's database ended the transaction; run the command again to see"
@@ -106,8 +116,14 @@ def shown(connection: Connection, work: str) -> Shown:
     return Shown(work, *(first or (None, None)), kinds=kinds)
 
 
-def delete_shown(engine: Engine, held: Shown) -> Deletion:
-    """Deletes the rows `held` names, and only those, as `engine`'s role, which owns the record."""
+def delete_shown(
+    engine: Engine,
+    held: Shown,
+    client: str,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Deletion:
+    """Deletes the rows `held` names, and only those, as `engine`'s role, which owns the record, and
+    adds the entry that says so. `client` is whose record it is."""
     try:
         with engine.begin() as connection:
             connection.execute(text("LOCK TABLE record.entries IN ACCESS EXCLUSIVE MODE"))
@@ -116,10 +132,12 @@ def delete_shown(engine: Engine, held: Shown) -> Deletion:
             if shown(connection, held.work) != held:
                 raise _UndoneError(Deletion(Deleted.FAILED, CHANGED))
             connection.execute(text(GUARD_OFF))
-            _delete_rows(connection, held.work)
+            entries = _delete_rows(connection, held.work)
             connection.execute(text(GUARD_ON))
             if not guard_refuses(connection):
                 raise _UndoneError(Deletion(Deleted.FAILED, NOT_REFUSING))
+            if not add_within(connection, _said(client, entries, now())):
+                raise _UndoneError(Deletion(Deleted.FAILED, NOT_SAID))
     except _UndoneError as undone:
         # Not swallowed: the transaction is undone, and what undid it is the answer.
         return undone.deletion
@@ -127,7 +145,10 @@ def delete_shown(engine: Engine, held: Shown) -> Deletion:
         # Not swallowed: a transaction the database ended is couldn't check.
         return Deletion(Deleted.COULDNT_CHECK, NO_CONNECTION, type(error).__name__)
     except Exception as error:
-        # Not swallowed: a step that fails undoes the transaction, and is named by its type alone.
+        # Not swallowed: as above when the database ended it as the entry was added; and else a step
+        # that fails undoes the transaction, and is named by its type alone.
+        if isinstance(error, NotAddedError) and error.no_answer:
+            return Deletion(Deleted.COULDNT_CHECK, NO_CONNECTION, type(error).__name__)
         return Deletion(Deleted.FAILED, STEP_FAILED, type(error).__name__)
     return _checked_after(engine)
 
@@ -163,8 +184,22 @@ def guard_refuses(connection: Connection) -> bool:
     return False
 
 
-def _delete_rows(connection: Connection, work: str) -> None:
-    connection.execute(delete(ENTRIES).where(ENTRIES.c.work == work))
+def _delete_rows(connection: Connection, work: str) -> int:
+    """How many it deleted."""
+    return connection.execute(delete(ENTRIES).where(ENTRIES.c.work == work)).rowcount
+
+
+def _said(client: str, entries: int, at: datetime) -> WorkDeleted:
+    """It names nothing of the work, its id included, since an id can hold content."""
+    return WorkDeleted(
+        work=works_deleted_work(client),
+        stage=Stage.INTAKE,
+        round=1,
+        by=THE_WARDEN,
+        at=at,
+        deleted_at=at,
+        entries=entries,
+    )
 
 
 def _checked_after(engine: Engine) -> Deletion:
