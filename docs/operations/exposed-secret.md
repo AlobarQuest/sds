@@ -98,7 +98,8 @@ message. The old one is revoked last, but at once.
   .venv/bin/python deploy/server/kit.py <settings file>
   ```
 
-  If the settings give it a Bitwarden ID, [store the new one there](server-run.md#the-instances-landlord-credential).
+  The put-back pass doesn't do this: it leaves [a credential the landlord doesn't
+  know](server-run.md#the-instances-landlord-credential), and says so until the kit has run.
 - **`model_secret`** is the client's: they make a new key at their model's vendor, put it in the same Bitwarden
   secret, and revoke the old one.
 

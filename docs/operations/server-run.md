@@ -53,7 +53,6 @@ done yet stops, names the step, and goes on from there when it's run again.
    | `secrets.landlord_heartbeat_address`, optional | The landlord's | [The landlord's heartbeat](#the-landlords-health-and-heartbeat)'s ping address, whole |
    | `secrets.landlord_release_heartbeat_address`, optional | The landlord's | [The running release's heartbeat](releases.md#the-alert)'s ping address, whole, another one |
    | `secrets.instance_heartbeat_address`, optional | The landlord's | [The instance's heartbeat](#the-instances-health-and-heartbeat)'s ping address, whole, another one |
-   | `secrets.landlord_credential`, optional | The landlord's | [The instance's landlord credential](#the-instances-landlord-credential) |
    | `access_key_id` and `secret_access_key` in `backups.client` and in `backups.landlord`, optional | The landlord's | One half each of [a bucket's R2 credential](landlord-backups.md) |
    | `secrets.record_owner_password` | SDS's for the client | 20 to 200 letters and digits, nothing else |
    | `instance.record_password_secret` | SDS's for the client | The same shape, another value |
@@ -168,14 +167,16 @@ out.
 | The landlord | Its place on the client's landlord network, the GitHub App's key, Coolify's token, its two heartbeats' addresses, and each R2 credential | Nothing |
 | Change Manager | Its settings. The instance puts [its credential](#change-managers-credential) back | Its settings |
 
-- **It never creates, deploys, resizes, or issues anything,** and never replaces a file that's there, but for
+- **It never creates, deploys, or resizes anything,** and never replaces a file that's there, but for
   [the Warden's stop](#the-wardens-stop). That's still the kit's, or a person's.
+- **It issues one thing:** a new [landlord credential](#the-instances-landlord-credential), for an instance that
+  holds none.
 - **It leaves a container alone, and says so,** when it's missing, stopped, of another image or other limits
   than the settings file gives, on another client's network, or one of two. It leaves a landlord alone whose
   list is missing or doesn't hold the client.
-- **Each secret is read from Bitwarden when its file is missing,** with the kit's token, so
+- **Every other secret is read from Bitwarden when its file is missing,** with the kit's token, so
   `secrets.kit_token_file` stays on the server. No other copy is kept. While Bitwarden can't be reached, those
-  files wait, what needs no secret goes back, and the next pass tries again.
+  files wait, what needs nothing from Bitwarden goes back, and the next pass tries again.
 - **It runs from this repository's folder and the settings file the kit was last run with.** Leave both where
   they are, or run the kit again from the new place.
 
@@ -186,8 +187,8 @@ out.
 ```
 
 It prints one JSON line, and so does each of the timer's: `journalctl -u sds-put-back.service`. `said` is `put
-back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; and `reason` names
-each thing it couldn't do, and why. It exits 0 for passed, 1 for failed, and 3 for couldn't check. A pass may
+back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; `made` names a credential it had the landlord make
+new, and `removed` a copy of it that it removed; and `reason` names each thing it couldn't do, and why. It exits 0 for passed, 1 for failed, and 3 for couldn't check. A pass may
 take two minutes. It gives way while the kit runs, and a run of the kit waits up to three minutes for a pass.
 
 **To hold it,** as [a restore](restore.md) does:
@@ -235,14 +236,23 @@ was clear, and clear it again.
 
 ## The instance's landlord credential
 
-The landlord makes this credential and keeps only its hash. `secrets.landlord_credential` is optional, and
-left out by default. Without it, a pass can't put the credential back in a replaced instance: it says `the
-settings give no Bitwarden ID for it: run the kit`, and a run of the kit has the landlord make a new one.
+The landlord makes this credential and keeps only its hash, so a replaced instance can't get the same one back.
+The put-back pass has the landlord make a new one for that client and places it, with no person there, also while
+[the Warden's stop](#the-wardens-stop) is set. The old one stops working at once, and no copy is kept anywhere. The
+pass's line gives the `client`, and names the credential in `made`, never its value or its hash.
 
-When it's given, it's the ID of a secret in the landlord's project that holds the credential. A pass and the
-kit place that one while the landlord knows its hash. When the landlord knows another, a pass says
-`Bitwarden's isn't the one the landlord knows` and places nothing, a run of the kit makes a new one, and its
-`person` says that the ID holds another credential than the instance's.
+| What the pass finds | What it does |
+|---|---|
+| The instance holds none | Has the landlord make one, places it, and removes the first copy from the landlord's container |
+| It holds the one the landlord knows | Nothing |
+| It holds one the landlord doesn't know | Leaves it, and says so: run the kit, which replaces it |
+| The landlord is missing, stopped, or one the pass leaves alone | Makes nothing, and answers couldn't check |
+
+A pass that's cut off leaves the first copy at `/var/lib/sds-landlord/<client>.first-credential`, in the
+landlord's container. The next pass, or the kit, places that same one while the landlord knows it, and then removes
+it, so a place that keeps failing doesn't make a new credential each minute. A copy that can't be removed is said,
+and tried again. The pass never touches one that a person
+[had the landlord make](exposed-secret.md#rotating-the-ones-only-the-warden-can); the kit removes it.
 
 ## What the landlord runs with
 

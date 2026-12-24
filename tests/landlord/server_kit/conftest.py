@@ -4,9 +4,12 @@ fake Coolify, whose replies are Coolify 4.7.13's. Nothing here reaches a server,
 address, and secret is made up."""
 
 import base64
+import io
 import json
 import re
+import tempfile
 import tomllib
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
@@ -28,7 +31,8 @@ from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.client_list import good_clients
 from sds.landlord.clients import ListError
-from sds.landlord.credentials import hash_of, new_credential
+from sds.landlord.credential_times import times_beside
+from sds.landlord.issue_credential import main as issue_credential
 from sds.landlord.vendors import Container, Executed, PathKind, VendorFailed
 
 KIT = Path(__file__).parents[3] / "deploy" / "server"
@@ -49,7 +53,6 @@ OPTIONAL_IDS = "".join(
         (
             "landlord_heartbeat_address",
             "instance_heartbeat_address",
-            "landlord_credential",
             "landlord_release_heartbeat_address",
         )
     )
@@ -85,7 +88,6 @@ SECRETS = {
     "landlord_heartbeat_address": "https://beats.example.test/ping/made-up-landlord",
     "landlord_release_heartbeat_address": "https://beats.example.test/ping/made-up-release",
     "instance_heartbeat_address": "https://beats.example.test/ping/made-up-instance",
-    "landlord_credential": new_credential().reveal(),
 }
 
 
@@ -136,6 +138,10 @@ class FakeServer(Server):
         self.roles = False
         self.migrated = False
         self.commands: list[tuple[list[str], str | None]] = []
+        # Each command run in a container.
+        self.executed: list[list[str]] = []
+        # What the landlord's command that issues a credential said.
+        self.issued_said = ""
         self.coolify: FakeCoolify | None = None
         self.unhealthy: set[str] = set()
         # Whether the landlord's last probe found a rule missing, or couldn't check.
@@ -266,7 +272,10 @@ class FakeServer(Server):
         self.changes.append(f"write {name} {folder}/{file}")
 
     def execute(self, name, command, folder, timeout, cap):
-        box = self.boxes[name]
+        box = self.boxes[self._there(name)]
+        if not box.running:
+            raise VendorFailed("Docker answered 409 to POST /containers/exec")
+        self.executed.append(list(command))
         match list(command):
             case ["sh", "-c", ready] if "pg_isready" in ready:
                 code = 0
@@ -287,10 +296,12 @@ class FakeServer(Server):
                 self.changes.append(f"mkdir {name} {made}")
                 code = 0
             case ["rm", "-f", "--", removed]:
+                self._fail("rm")
                 box.files.pop(removed, None)
                 code = 0
             case [_, "-m", "sds.landlord.issue_credential", *given]:
-                code = self._issue(box, dict(zip(given[::2], given[1::2], strict=True)))
+                self._fail("issue credential")
+                return self._issue(box, given)
             case other:
                 raise AssertionError(f"a command the fake doesn't know: {other}")
         return Executed(code, b"", False)
@@ -327,14 +338,26 @@ class FakeServer(Server):
         return "passed", ""
 
     def _issue(self, box, given):
-        assert given["--to"] not in box.files
-        credential = new_credential().reveal()
-        hashes = json.loads(box.files.get(given["--hashes"], (b"{}",))[0])
-        hashes[given["--client"]] = hash_of(credential)
-        box.files[given["--hashes"]] = (json.dumps(hashes).encode(), 0o600, SDS_OWNER)
-        box.files[given["--to"]] = (credential.encode(), 0o600, SDS_OWNER)
+        """The landlord's own command, run on the container's files."""
+        paths = dict(zip(given[::2], given[1::2], strict=True))
+        kept = (paths["--hashes"], str(times_beside(Path(paths["--hashes"]))), paths["--to"])
+        with tempfile.TemporaryDirectory() as folder:
+            for path in kept:
+                if path in box.files:
+                    data, mode, _ = box.files[path]
+                    (Path(folder) / Path(path).name).write_bytes(data)
+                    (Path(folder) / Path(path).name).chmod(mode)
+            here = [str(Path(folder) / Path(each).name) if each in kept else each for each in given]
+            said = io.StringIO()
+            with redirect_stdout(said), redirect_stderr(said):
+                code = issue_credential(here)
+            for path in kept:
+                if (written := Path(folder) / Path(path).name).exists():
+                    mode = written.stat().st_mode & 0o777
+                    box.files[path] = (written.read_bytes(), mode, SDS_OWNER)
         self.changes.append("issue credential")
-        return 0
+        self.issued_said += said.getvalue()
+        return Executed(code, said.getvalue().encode(), False)
 
     def run(self, command, given=None):
         self.commands.append((list(command), given))
@@ -698,14 +721,12 @@ def world(tmp_path, capsys):
 
 @pytest.fixture
 def whole(tmp_path, capsys, changed_settings):
-    """A server the kit has run on with every optional setting given, where a person has stored the
-    landlord credential it made and cleared the Warden's stop."""
+    """A server the kit has run on with every optional setting given, where a person has cleared the
+    Warden's stop."""
     made = world_for(tmp_path, capsys, changed_settings(optional=True))
     made.coolify.person_adds_destinations()
     made.server.persons_files = {}
     assert made.run()[0] == 0
-    files = made.server.boxes["testclient-instance"].files
-    made.bitwarden.held["landlord_credential"] = files["/run/sds/landlord-credential"][0].decode()
     assert made.person_says("clear") == 0
     assert made.run()[2] == []
     made.bitwarden.asked.clear()

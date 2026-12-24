@@ -66,6 +66,7 @@ def test_rule_23_each_placed_secret_is_its_containers_users_alone(world):
 def test_rule_23_the_credentials_first_copy_is_removed(world):
     world.run()
     [landlord] = world.server.named("landlord-")
+    assert any("issue_credential" in " ".join(each) for each in world.server.executed)
     assert not any(path.endswith("-credential") for path in world.server.boxes[landlord].files)
 
 

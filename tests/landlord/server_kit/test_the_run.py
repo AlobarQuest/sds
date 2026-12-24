@@ -236,11 +236,12 @@ def test_an_instance_coolify_deploys_from_another_image_is_given_no_secret(world
     assert world.server.boxes["testclient-instance"].files == {}
 
 
-def test_a_credential_a_stopped_run_left_in_the_landlord_is_removed(world):
+@pytest.mark.parametrize("name", ["testclient-credential", "testclient.first-credential"])
+def test_a_copy_of_a_credential_left_in_the_landlord_is_removed(world, name):
     world.run()
     [landlord] = world.server.named("landlord-")
     files = world.server.boxes[landlord].files
-    left = "/var/lib/sds-landlord/testclient-credential"
+    left = f"/var/lib/sds-landlord/{name}"
     files[left] = (b"a made-up copy", 0o600, (1, 1))
     assert world.run()[0] == 0
     assert left not in files
@@ -310,8 +311,11 @@ def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_
     assert "another client" in lines[-2]["reason"]
 
 
-def test_a_run_says_when_the_stored_credential_isnt_the_instances_and_only_then(world, whole):
-    assert "landlord_credential" not in world.run()[1][-1]["person"]
-    assert "landlord_credential" not in whole.run()[1][-1].get("person", "")
-    whole.bitwarden.held["landlord_credential"] = "sdsl_" + "a" * 43
-    assert "`secrets.landlord_credential` holds another" in whole.run()[1][-1]["person"]
+@pytest.mark.parametrize("line", ['landlord_credential = "00000000-0000-4000-8000-000000000017"'])
+def test_a_settings_file_that_still_gives_a_stored_credential_is_refused_by_name(
+    changed_settings, line, capsys, tmp_path
+):
+    path = changed_settings(("[secrets]\n", f"[secrets]\n{line}\n"))
+    assert main([str(path)], kit_for=never, user=lambda: 0, lock=tmp_path / "lock") == 1
+    [refusal] = said(capsys)
+    assert refusal["problems"] == ["secrets.landlord_credential: nothing declares it"]

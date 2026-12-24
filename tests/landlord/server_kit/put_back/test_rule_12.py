@@ -1,12 +1,25 @@
 """Rules 12 and 18, the put-back pass's part: a container that isn't this client's, or isn't the one
 the settings pin, is given nothing."""
 
+import json
+
 import pytest
 
+from sds.landlord.credentials import hash_of, new_credential, read_hashes, who_is_asking
 from tests.landlord.server_kit.conftest import Box
 from tests.landlord.server_kit.put_back.test_rule_21 import INSTANCE, MANAGER, landlord_of
 
 LIST = "/var/lib/sds-landlord/clients.toml"
+HASHES = "/var/lib/sds-landlord/hashes.json"
+CREDENTIAL = "/run/sds/landlord-credential"
+NAME = "the instance's landlord-credential"
+
+
+def asking(world, credential):
+    """The client the landlord's own check takes `credential` for, by the hashes it keeps now."""
+    path = world.kit.root / "hashes.json"
+    path.write_bytes(world.server.boxes[landlord_of(world)].files[HASHES][0])
+    return who_is_asking(f"Bearer {credential}", read_hashes(path))
 
 
 def another_image(world):
@@ -75,25 +88,46 @@ def test_rule_12_a_container_that_isnt_the_one_is_given_nothing_and_said(whole, 
     assert (box.files, box.networks, changes) == (*before, [])
 
 
-def test_rule_12_a_pass_asks_coolify_nothing_and_makes_no_credential(whole):
+def test_rule_12_a_pass_asks_coolify_nothing(whole):
     for each in (INSTANCE, MANAGER, "sds-landlord"):
         whole.redeploy(each)
     whole.coolify.sent.clear()
-    code, _, changes = whole.put_back()
+    code, _, _ = whole.put_back()
     assert (code, whole.coolify.sent) == (0, [])
-    assert "issue credential" not in changes
 
 
-def test_rule_12_a_stored_credential_the_landlord_doesnt_know_is_said_and_never_placed(whole):
-    box = whole.redeploy(INSTANCE)
-    whole.bitwarden.held["landlord_credential"] = "sdsl_" + "a" * 43
-    hashes = whole.server.boxes[landlord_of(whole)].files["/var/lib/sds-landlord/hashes.json"]
+def test_rule_12_the_new_credential_is_the_clients_alone_and_ends_only_its_old_one(whole):
+    others = new_credential().reveal()
+    files = whole.server.boxes[landlord_of(whole)].files
+    hashes = json.loads(files[HASHES][0]) | {"other": hash_of(others)}
+    files[HASHES] = (json.dumps(hashes).encode(), *files[HASHES][1:])
+    old = whole.server.boxes[INSTANCE].files[CREDENTIAL][0].decode()
+    assert asking(whole, old) == "testclient"
+    new = whole.redeploy(INSTANCE)
+    code, line, _ = whole.put_back()
+    assert (code, line["client"], line["made"]) == (0, "testclient", [NAME])
+    assert NAME in line["put_back"]
+    assert asking(whole, new.files[CREDENTIAL][0].decode()) == "testclient"
+    assert asking(whole, old) is None
+    assert asking(whole, others) == "other"
+
+
+@pytest.mark.parametrize("each", [MANAGER, "sds-landlord"])
+def test_rule_12_another_part_replaced_leaves_the_credential_as_it_is(whole, each):
+    before = whole.server.boxes[INSTANCE].files[CREDENTIAL]
+    whole.redeploy(each)
     code, line, changes = whole.put_back()
-    assert code == 1 and "isn't the one the landlord knows" in line["reason"]
-    assert "/run/sds/landlord-credential" not in box.files
-    assert "issue credential" not in changes
-    after = whole.server.boxes[landlord_of(whole)].files["/var/lib/sds-landlord/hashes.json"]
-    assert after == hashes
+    assert (code, line["made"]) == (0, []) and "issue credential" not in changes
+    assert whole.server.boxes[INSTANCE].files[CREDENTIAL] == before
+
+
+def test_rule_12_a_credential_a_person_had_made_is_neither_placed_nor_removed_by_a_pass(whole):
+    files = whole.server.boxes[landlord_of(whole)].files
+    path = "/var/lib/sds-landlord/testclient-credential"
+    files[path] = persons = (b"a made-up copy", 0o600, (1, 1))
+    new = whole.redeploy(INSTANCE)
+    assert whole.put_back()[0] == 0
+    assert files[path] == persons and new.files[CREDENTIAL][0] != persons[0]
 
 
 def test_rule_12_a_placed_credential_the_landlord_doesnt_know_is_said_and_left(whole):
@@ -102,21 +136,6 @@ def test_rule_12_a_placed_credential_the_landlord_doesnt_know_is_said_and_left(w
     code, line, changes = whole.put_back()
     assert (code, changes) == (1, []) and "isn't the one the landlord knows" in line["reason"]
     assert files["/run/sds/landlord-credential"] == stale
-
-
-def test_rule_12_with_no_id_for_the_credential_a_pass_says_the_kit_has_to_be_run(world):
-    world.run()
-    world.redeploy(INSTANCE)
-    code, line, _ = world.put_back()
-    assert code == 3 and "no Bitwarden ID for it: run the kit" in line["reason"]
-
-
-def test_rule_12_the_kit_places_the_stored_credential_rather_than_make_another(whole):
-    before = whole.server.boxes[INSTANCE].files["/run/sds/landlord-credential"]
-    box = whole.redeploy(INSTANCE)
-    code, _, changes = whole.run()
-    assert (code, box.files["/run/sds/landlord-credential"]) == (0, before)
-    assert "issue credential" not in changes
 
 
 def test_rule_12_a_container_that_takes_the_name_during_a_pass_is_given_no_secret(whole):

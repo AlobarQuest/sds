@@ -16,7 +16,6 @@ from kit_derived import COOLIFY_TOKEN, GITHUB_APP_KEY
 from kit_run import a_persons_step, couldnt_check, failed
 from kit_settings import KitSettings
 
-from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.heartbeat import ADDRESS
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import Read, read
@@ -24,7 +23,6 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.places import (
     BITWARDEN_TOKEN_FILE,
     HEARTBEAT_ADDRESS_FILE,
-    LANDLORD_CREDENTIAL_FILE,
 )
 from sds.landlord.backup_settings import LANDLORD, STORAGE_CREDENTIAL
 from sds.landlord.settings import DEFAULT_RELEASE_HEARTBEAT_FILE
@@ -40,7 +38,6 @@ IN_THE_LANDLORDS_PROJECT: Final = (
     "landlord_heartbeat_address",
     "landlord_release_heartbeat_address",
     "instance_heartbeat_address",
-    "landlord_credential",
 )
 PASSWORDS: Final = ("record_owner_password", "record_password")
 # What a password may hold: psql takes each whole, with nothing to quote.
@@ -65,9 +62,6 @@ class PlacedSecret:
 
 
 INSTANCES_TOKEN: Final = PlacedSecret(BITWARDEN_TOKEN_FILE.name, ("instance_token",))
-INSTANCES_CREDENTIAL: Final = PlacedSecret(
-    LANDLORD_CREDENTIAL_FILE.name, ("landlord_credential",), LANDLORD_CREDENTIAL
-)
 INSTANCES_HEARTBEAT: Final = PlacedSecret(
     HEARTBEAT_ADDRESS_FILE.name, ("instance_heartbeat_address",), ADDRESS
 )

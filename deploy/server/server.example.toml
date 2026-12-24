@@ -76,12 +76,11 @@ coolify_token = "00000000-0000-4000-8000-000000000011"
 github_app_key = "00000000-0000-4000-8000-000000000012"
 instance_token = "00000000-0000-4000-8000-000000000013"
 record_owner_password = "00000000-0000-4000-8000-000000000014"
-# Optional: each heartbeat's ping address, and the instance's landlord credential, which the landlord
-# makes. `docs/operations/server-run.md` says what happens without each.
+# Optional: each heartbeat's ping address. `docs/operations/server-run.md` says what happens without
+# each.
 # landlord_heartbeat_address = "00000000-0000-4000-8000-000000000015"
 # landlord_release_heartbeat_address = "00000000-0000-4000-8000-000000000022"
 # instance_heartbeat_address = "00000000-0000-4000-8000-000000000016"
-# landlord_credential = "00000000-0000-4000-8000-000000000017"
 
 # The most the client may use of the server: SDS's four containers, Make's launches, and its
 # members' apps, databases, and migrations.
