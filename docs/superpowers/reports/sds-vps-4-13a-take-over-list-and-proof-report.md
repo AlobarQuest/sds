@@ -6,7 +6,7 @@ Outcome: done
 
 ## Checks
 
-- `make check`: @RESULT@
+- `make check`: `all checks: passed`: 24,882 tests collected, 24,882 passed, 134 of them new in `tests/landlord/take_over/`. It ran on the last commit of code; only this line was written after it. Two earlier runs failed: one found a second home for compact JSON, now removed; the other a restore test that compared rows in no fixed order, now ordered by number.
 - `code-standards risk`: `normal`. `/code-review` gave eight findings: six are fixed, one in part (an extension that has to be loaded at the start is now couldn't check, not failed), and one is documented (first concern).
 - The release `361ee305`, run on a state folder with this command's files in it: it reads its clients, and makes and restores a state copy.
 
@@ -44,7 +44,7 @@ The shapes of Coolify's real replies; the image's digest and the throwaway conta
 - 25: it names the container before it makes and removes it, and removes only its own.
 - 30: every reply of Coolify, Docker, the database, and the bucket is checked before it's used.
 - 11: doesn't apply: nothing goes in the record. The kept file names the client and the time, not who ran it.
-- 28: doesn't apply: it writes nothing to the record or the `created` journal.
+- 28: doesn't apply: it writes nothing to the record.
 - 12: a backup goes to its own client's bucket, with that client's credential.
 - 18: it runs at the landlord alone; what another client holds is refused.
 - 19: doesn't apply: no app gets a way to its instance.
