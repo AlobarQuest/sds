@@ -216,7 +216,9 @@ except e.HTTPError as error: print(error.read().decode())"
    While only one of the two is the new release, Change Manager's pages may say that the works couldn't be read, and
    nothing can be answered there. They never show a wrong list. It ends once both are the new release.
 5. **Resume the put-back pass, and clear the stop** once you've looked at the instance, unless the stop was set
-   before the release for another reason:
+   before the release for another reason. After the resume, wait two minutes for a pass to finish: until one
+   has, `last put-back pass` fails, since none could finish during the pause. Clear the stop only once every step
+   of the check passed:
 
    ```sh
    .venv/bin/python deploy/server/put_back.py --resume
