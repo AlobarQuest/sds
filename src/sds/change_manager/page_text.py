@@ -165,6 +165,18 @@ BRANCH_CATCHES_UP: Final = (
     "The app's default branch doesn't have the rollback yet. SDS releases nothing else for this app"
     " until it does, or until the Warden lifts the hold on this change."
 )
+MERGED_NOT_LIVE: Final = "When this work was closed, its change was merged but not live."
+MERGE_COULDNT_CHECK: Final = (
+    "SDS couldn't check whether this work's change was merged when the work was closed, so it may"
+    " be merged but not live."
+)
+SETTINGS_NOT_DEPLOYED: Final = (
+    "When this work was closed, these settings were changed but not deployed:"
+)
+SETTINGS_COULDNT_CHECK: Final = (
+    "SDS couldn't check whether this work had changed a setting when the work was closed, so one"
+    " may be changed but not deployed."
+)
 NOT_IN_THE_FLOW: Final = "It hasn't reached a stage yet."
 WHAT_HAPPENED: Final = "What happened"
 NOTHING_HAPPENED: Final = "Nothing yet."

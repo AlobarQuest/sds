@@ -179,6 +179,10 @@ def client():
 
 @pytest.fixture
 def world(client):
+    return world_of(client)
+
+
+def world_of(client: Client) -> World:
     vault = Vault(client, main={SECRET: OLD})
     change_manager = ChangeManager(placed=OLD)
     instance = Instance(ChangeManagerCredential([OLD.fingerprint]))

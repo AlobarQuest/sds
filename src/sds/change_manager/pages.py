@@ -214,10 +214,12 @@ def entries_shown(work: Work) -> str:
 
 def place_shown(place: Place | None) -> str:
     """Where the work stands, or fixed text for work that hasn't reached a stage. After a rollback
-    the default branch doesn't hold yet, it says which version runs."""
+    the default branch doesn't hold yet, it says which version runs, and for closed work what the
+    close left behind."""
     if place is None:
         return f"<p>{text.NOT_IN_THE_FLOW}</p>"
-    return _rolled_back(place.runs_while_the_branch_catches_up) + _columns(
+    said = _rolled_back(place.runs_while_the_branch_catches_up) + _left_behind(place)
+    return said + _columns(
         {
             "stage": place.stage,
             "round": place.round,
@@ -236,6 +238,22 @@ def _rolled_back(commit: str | None) -> str:
         f"<p>{text.ROLLED_BACK_TO} <code>{escaped(commit)}</code></p>"
         f"<p>{text.BRANCH_CATCHES_UP}</p>"
     )
+
+
+def _left_behind(place: Place) -> str:
+    """What the instance says a close left merged or changed and not live, or that SDS couldn't
+    check; nothing when it left nothing."""
+    said = []
+    if place.merged_but_not_deployed is None:
+        said.append(text.MERGE_COULDNT_CHECK)
+    elif place.merged_but_not_deployed:
+        said.append(text.MERGED_NOT_LIVE)
+    settings = place.setting_changed_but_not_deployed
+    if settings is None:
+        said.append(text.SETTINGS_COULDNT_CHECK)
+    elif settings:
+        said.append(f"{text.SETTINGS_NOT_DEPLOYED} {', '.join(settings)}.")
+    return "".join(f"<p>{escaped(each)}</p>" for each in said)
 
 
 def _acceptance(work: Work) -> str:
