@@ -32,24 +32,26 @@ works. A step that raises, or a work the alarm can't read, is logged and alerted
 the other works go on. Every alert goes through the wiring's `AlertBook`
 (`sds.instance.alert_book`): one that couldn't be sent is tried again in every pass, and one whose
 condition is still open is sent again only after the set time. So the runner tells the book what
-each part of a pass found open: a part that was looked at whole closes what it no longer finds, and
-one that couldn't be, such as a step under the stop, closes nothing. A condition is found again
-after a restart, but for one: a version that expired at Decide, since the next step ends its work.
-So that step waits until alert-hub has the alert, and a runner that finds an expired version whose
-work hasn't ended raises it first. A report that couldn't check, or that Intake refused, is an
-alert, and so are a known vulnerability in a member's dependency that SDS doesn't fix (house
-rule 7), an app that's down, one whose restarts are past their limit (house rule 4), and a
-member whose last good backup is older than a night (house rule 5). An app's alert is resolved once
-the app is back. Each telling of an exposed credential SDS can't rotate is an alert when the Warden
-is told too, and so is a client's own secret past its rotation age. An exposed secret SDS rotates is
-an alert from the report until its rotation ends. Change Manager's credential that
-isn't put back, or whose check doesn't pass in time, is an alert that stays open until the check
-passes. So is a night the instance's own record wasn't backed up, until a backup is stored. Each
-alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its key
-is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is one
-JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which can hold
-a secret (Code Brain 5, 8). An error that says why in SDS's own words (`sds.orchestrator.says_why`),
-raised by a pass, a reporter, a read, or a step, is named with those reasons too.
+each part of a pass found open: a part that was looked at whole closes what it no longer finds,
+whose alert the book resolves, and one that couldn't be, such as a step under the stop, closes
+nothing. An expiry happened once, so the book isn't told of it, and it stays open for a person to
+close. A condition is found again after a restart, but for one: a version that expired at Decide,
+since the next step ends its work. So that step waits until alert-hub has the alert, and a runner
+that finds an expired version whose work hasn't ended raises it first. A report that couldn't check,
+or that Intake refused, is an alert, and so are a known vulnerability in a member's dependency that
+SDS doesn't fix (house rule 7), an app that's down, one whose restarts are past their limit (house
+rule 4), and a member whose last good backup is older than a night (house rule 5). An app's alert is
+resolved once the app is back. Each telling of an exposed credential SDS can't rotate is an alert
+when the Warden is told too, and so is a client's own secret past its rotation age. An exposed
+secret SDS rotates is an alert from the report until its rotation ends with the new value in use,
+which resolves it, also after a restart. Change Manager's credential that isn't put back, or whose
+check doesn't pass in time, is an alert that stays open until the check passes. So is a night the
+instance's own record wasn't backed up, until a backup is stored. Each alert is one of
+`runner_alerts.RunnerAlert`'s, and its message names the work or the member; its key is the same for
+the same condition, so alert-hub counts it again as a repeat. Every log line is one JSON object on
+stdout (Code Brain 3), and names an error by its type, never its text, which can hold a secret (Code
+Brain 5, 8). An error that says why in SDS's own words (`sds.orchestrator.says_why`), raised by a
+pass, a reporter, a read, or a step, is named with those reasons too.
 """
 
 import threading
@@ -153,6 +155,8 @@ class Runner:
         # The works this runner stepped that it isn't done with: each may have an alert open, or a
         # reply still to keep, whether or not it has ended since.
         self._not_done_with: set[str] = set()
+        # The dependency that each alert of the npm lane's this runner raised is about, by its key.
+        self._dependencies: dict[str, str] = {}
 
     def run(self, ending: threading.Event) -> None:
         self._ending = ending
@@ -284,11 +288,15 @@ class Runner:
         """Tell the book which of the work's conditions are open, and raise what the alarm couldn't
         raise itself: a work it couldn't check, or an alert it had no key for. Some conditions are
         read from the record, and the others are what a step said: one that raised, or that the stop
-        held, says nothing of the condition an earlier one gave. Whether the book now knows all
-        that's open of the work."""
+        held, says nothing of the condition an earlier one gave. While a change is held, each time
+        it was raised stays open. Whether the book now knows all that's open of the work."""
         keyed = [(answer.key, answer.condition) for answer in answers if answer.key is not None]
         stands = [key for key, condition in keyed if condition in FROM_THE_RECORD]
-        said = [key for key, condition in keyed if condition not in FROM_THE_RECORD]
+        said = [
+            key
+            for key, condition in keyed
+            if condition not in FROM_THE_RECORD and condition is not Condition.EXPIRED
+        ]
         unraised = [
             answer
             for answer in answers
@@ -297,7 +305,8 @@ class Runner:
         whole = not unraised
         self._wired.sender.now_open(("stands", work), stands, whole=whole)
         whole = whole and step is not None and step.kind is not StepKind.HELD
-        self._wired.sender.now_open(("said", work), said, whole=whole)
+        still_held = step is not None and step.kind is StepKind.CHANGE_HELD
+        self._wired.sender.now_open(("said", work), said, whole=whole and not still_held)
         key = alarm_key(self._wired.instance, work)
         for answer in unraised:
             message = f"The work alarm has no answer for {work}: {answer.reason}."
@@ -439,10 +448,15 @@ class Runner:
         """Raise what a run of the lane reported, and tell the book what's open of each subject the
         run looked at whole. A run that reported anything had its lists read, so nothing it raises
         before them, such as an error of its own, is open. An exposure's alerts are about no other
-        subject, so only its lane's own `Looked` says it looked at every notice."""
+        subject, so only its lane's own `Looked` says it looked at every notice. A subject with a
+        report that couldn't check wasn't looked at whole, and none was when what couldn't be
+        checked may be any subject's. Of a member's npm dependencies, only the alerts of those that
+        couldn't be checked stay as they were."""
         raised: dict[Hashable, list[str]] = {}
         exposures = any(isinstance(report, ExposureReport) for report in reports)
         looked: set[Hashable] = {None} if reports and not exposures else set()
+        unsure: set[Hashable] = set()
+        unchecked: dict[Hashable, set[str]] = {}
         for report in reports:
             if isinstance(report, Looked):
                 looked.add(report.subject)
@@ -452,9 +466,19 @@ class Runner:
                 raised.setdefault(subject, []).append(key)
             if _looked_whole(report):
                 looked.add(subject)
+            if _couldnt_check(report):
+                unsure.add(subject)
+            if isinstance(report, NpmReport):
+                unchecked.setdefault(subject, set()).update(report.unchecked)
+        looked = set() if None in unsure else looked - unsure
         for subject in looked | raised.keys():
-            keys = raised.get(subject, [])
-            self._wired.sender.now_open((lane.name, subject), keys, whole=subject in looked)
+            names = unchecked.get(subject, set())
+            self._wired.sender.now_open(
+                (lane.name, subject),
+                raised.get(subject, []),
+                whole=subject in looked,
+                unchecked=[key for key, name in self._dependencies.items() if name in names],
+            )
 
     def _raised_by(self, report: Report) -> tuple[Hashable, str | None]:
         """What the report is about, and the key of the alert it raised, or None for none."""
@@ -491,11 +515,14 @@ class Runner:
             return None
         who = "the client's members" if report.member is None else report.member.name
         about = report.dependency or "the member's dependencies"
-        return self._not_stored(
+        key = self._not_stored(
             report_key(self._wired.instance, report.member, report.dependency),
             answer.taken,
             f"The npm report on {about}, for {who}: {answer.reason}",
         )
+        if report.dependency is not None:
+            self._dependencies[key] = report.dependency
+        return key
 
     def _vulnerability_reported(self, report: KnownVulnerability) -> str:
         """A known vulnerability SDS doesn't fix is an alert, keyed by the member, the dependency,
@@ -511,6 +538,7 @@ class Runner:
             f" {report.member.name} installs. Its seriousness: {report.seriousness}. {why}"
         )
         key = vulnerability_key(self._wired.instance, report.member, name, version)
+        self._dependencies[key] = name
         return self._alert(key, RunnerAlert.KNOWN_VULNERABILITY, message)
 
     def _restart_reported(self, report: RestartReport) -> str | None:
@@ -593,7 +621,7 @@ class Runner:
     ) -> tuple[Hashable, str | None]:
         if isinstance(report, ExposureReport):
             return None, self._exposure_reported(report)
-        return report.secret, self._exposed_rotation_reported(report)
+        return report.work, self._exposed_rotation_reported(report)
 
     def _exposure_reported(self, report: ExposureReport) -> str | None:
         """A telling is logged: the lane has already raised it to the Warden when the Warden is
@@ -611,15 +639,22 @@ class Runner:
         return None
 
     def _exposed_rotation_reported(self, report: ExposedRotationReport) -> str | None:
-        """An exposed secret whose rotation is open is an alert until it ends, keyed by the work."""
-        if report.work is None:
+        """An exposed secret whose rotation is open is an alert, keyed by the work, and
+        resolved once the rotation is over."""
+        key = exposed_rotation_key(self._wired.instance, report.work)
+        alert = RunnerAlert.EXPOSED_AND_ROTATING
+        if report.over:
+            message = (
+                f"SDS's own secret {report.secret} was exposed, and its rotation ended with the new"
+                f" value in use. The work is {report.work}."
+            )
+            send_alert(self._wired.sender, key, alert, message, RESOLVED)
             return None
         does = "SDS rotates it at once"
         if report.waits:
             does = f"SDS isn't rotating it now: {report.waits}"
         message = f"SDS's own secret {report.secret} is exposed. {does}. The work is {report.work}."
-        key = exposed_rotation_key(self._wired.instance, report.work)
-        return self._alert(key, RunnerAlert.EXPOSED_AND_ROTATING, message)
+        return self._alert(key, alert, message)
 
     def _client_age_reported(self, report: ClientAgeReport) -> str | None:
         """A secret SDS doesn't rotate that's past its age is an alert, and so is one whose age
@@ -717,13 +752,30 @@ def _moves(work: str) -> bool:
 
 
 def _looked_whole(report: Report) -> bool:
-    """Whether the report says all that's open of its subject. Change Manager's credential's alerts
-    stay open until its check passes, and a missed night when the record can't be read."""
+    """Whether the report says all that's open of its subject, when nothing of it couldn't check.
+    Change Manager's credential's alerts stay open until its check passes, those of the record's own
+    backup until one is stored, those of a secret's age until its age is known, and an exposed
+    secret's until its rotation is over."""
     if isinstance(report, CredentialReport):
         return report.works
     if isinstance(report, RecordBackupReport):
-        return report.night is not Night.UNREAD
-    return isinstance(report, RotationReport | ClientAgeReport | ExposedRotationReport)
+        return report.night is Night.GOOD
+    if isinstance(report, RotationReport):
+        return report.past or report.answer is None
+    if isinstance(report, ExposedRotationReport):
+        return report.over
+    return isinstance(report, ClientAgeReport)
+
+
+def _couldnt_check(report: Report) -> bool:
+    """Whether the report says that something of its subject couldn't be checked, for a lane whose
+    `looked` doesn't leave such a subject out itself, as the npm lane's and the exposed
+    credentials' do. The npm lane's reports name the dependencies that couldn't be."""
+    if isinstance(report, ClientAgeReport):
+        return report.answer is CheckAnswer.COULDNT_CHECK
+    if isinstance(report, RotationReport | RestartReport | BackupReport):
+        return report.answer is not None and report.answer.taken is Taken.COULDNT_CHECK
+    return False
 
 
 def _is_the_ending(error: Exception) -> bool:

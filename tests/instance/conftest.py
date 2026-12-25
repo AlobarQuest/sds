@@ -112,22 +112,23 @@ class NeverAsked:
 
 @dataclass
 class MadeUpAlertHub:
-    """Stands where the HTTPS sender stands. Gives `reply` to every request; an exception in
-    `raises` is raised in place of it."""
+    """Stands where the HTTPS sender stands. Takes every alert, or gives `reply` when a test sets
+    one; an exception in `raises` is raised in place of either."""
 
-    reply: Reply = field(
-        default_factory=lambda: Reply(
-            202, json.dumps({"status": "accepted", "id": ALERT_ID, "outcome": "created"}).encode()
-        )
-    )
+    reply: Reply | None = None
     raises: Exception | None = None
     sent: list[dict] = field(default_factory=list)
 
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
-        self.sent.append(json.loads(body))
+        alert = json.loads(body)
+        self.sent.append(alert)
         if self.raises is not None:
             raise self.raises
-        return self.reply
+        if self.reply is not None:
+            return self.reply
+        outcome = "resolved" if alert["status"] == "resolved" else "created"
+        taken = {"status": "accepted", "id": ALERT_ID, "outcome": outcome}
+        return Reply(202, json.dumps(taken).encode())
 
 
 class Setup:

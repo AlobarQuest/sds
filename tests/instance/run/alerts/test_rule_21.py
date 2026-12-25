@@ -246,7 +246,7 @@ def test_rule_21_a_condition_that_closed_and_opened_again_in_one_pass_is_sent_at
     passes(replace(quiet, orchestrator=InTurn(quiet.orchestrator, None))).run(3)
 
     sent = [alert for alert in hub.sent if alert["title"].startswith("Work refused")]
-    assert len(sent) == 2
+    assert [alert["status"] for alert in sent] == ["firing", "resolved", "firing"]
 
 
 class RefusesAsWritten:

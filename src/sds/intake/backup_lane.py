@@ -120,7 +120,9 @@ class BackupLane:
     `off` names the members house rule 5 is turned off for; `at` is the backup's time, in minutes
     after midnight, UTC; `grace` is the time past a day before a missed night is raised. `looked`
     holds what the last run looked at whole: each member whose backups it could check, and None for
-    the members' list and the record."""
+    the members' list and the record. `_missed` holds the members whose missed night was raised and
+    isn't made good. One of those with no database ready isn't looked at whole: a night with nothing
+    backed up makes no other good."""
 
     members: Callable[[], object]
     databases: ReadsDatabases
@@ -133,6 +135,7 @@ class BackupLane:
     _last: datetime | None = field(default=None, init=False)
     _due: datetime | None = field(default=None, init=False)
     looked: set[MemberName | None] = field(default_factory=set, init=False)
+    _missed: set[MemberName] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[BackupReport | BackupMissed, ...]:
         """One report for each fact reported, each missed night, and each couldn't check."""
@@ -175,11 +178,15 @@ class BackupLane:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
             return [BackupReport(member, couldnt_check(why))]
-        self.looked.add(member)
         reports: list[BackupReport | BackupMissed] = []
         since = standing.last_good or standing.first
-        if databases.ready and since is not None and is_missed(since, now, self.grace):
+        if since is None or not is_missed(since, now, self.grace):
+            self._missed.discard(member)
+        elif databases.ready:
+            self._missed.add(member)
             reports.append(BackupMissed(member, since))
+        if databases.ready or member not in self._missed:
+            self.looked.add(member)
         if standing.unread:
             why = couldnt_check(unread_reason(standing.unread))
             return [*reports, BackupReport(member, why)]

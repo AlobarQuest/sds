@@ -168,7 +168,8 @@ def test_a_linked_dependency_is_named_as_skipped_and_the_rest_are_checked(
     assert (skipped.dependency, skipped.answer.taken) == ("shared", Taken.COULDNT_CHECK)
     assert "skipped" in skipped.answer.reason
     assert patch.answer.taken is Taken.STORED
-    # What's skipped can't be checked by a later look either, so it keeps no other alert open.
+    # Its report names it, so what was told of it stays open, and it keeps no other alert open.
+    assert skipped.unchecked == {"shared"}
     assert NAMED in reporter.looked
 
 
@@ -196,6 +197,7 @@ def test_nested_dependencies_that_couldnt_be_checked_are_named_in_one_report(
     for named in ("odd", "bare", "in the lock file: 2"):
         assert named in told.answer.reason
     assert "zz-not-a-version" not in told.answer.reason
+    assert told.unchecked == {"deep", "deeper", "odd", "bare"}
 
 
 def test_a_fix_that_couldnt_be_read_is_couldnt_check_and_the_vulnerability_is_still_told(
@@ -217,5 +219,15 @@ def test_a_look_whose_advisories_couldnt_all_be_read_isnt_whole(reporter, depend
     assert reporter.looked == {None}
 
     del registry.vulnerabilities["deep"]
+    reporter.report(NOW + EVERY)
+    assert reporter.looked == {None, NAMED}
+
+
+def test_a_look_whose_newer_releases_couldnt_all_be_read_isnt_whole(reporter, registry):
+    latest = registry.versions.pop("left-pad")
+    reporter.report(NOW)
+    assert reporter.looked == {None}
+
+    registry.versions["left-pad"] = latest
     reporter.report(NOW + EVERY)
     assert reporter.looked == {None, NAMED}

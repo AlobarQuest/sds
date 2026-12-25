@@ -124,6 +124,9 @@ class AppBack:
     app: str
 
 
+# What SDS does when whether the app's restarts are past their limit wasn't asked.
+LIMIT_NOT_ASKED: Final = frozenset({Then.ACTING, Then.RESTART_OPEN, Then.COULDNT_CHECK})
+
 type LaneReport = RestartReport | AppDown | AppBack
 
 
@@ -150,7 +153,11 @@ class RestartLane:
     many restarts brought each one's app back, when it was last down. After the instance starts both
     are empty, so an app that's down then, and that a restart ever brought back, notifies again:
     twice is better than never. `looked` holds what the last run looked at whole: each member whose
-    app it could check, and None for the members' list."""
+    app it could check, and, for one that's down, its restarts' limit too; and None for the
+    members' list. An app that was down when it was last known, and that the footprint no longer
+    names, isn't looked at. `_unread` holds each member with work that couldn't be read when it was
+    last read, and None for work that may be anyone's: each run reads it again, and reports it until
+    it can be read, also once the app is back."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -166,7 +173,7 @@ class RestartLane:
     limits: TimeLimits
     _last: datetime | None = field(default=None, init=False)
     _unsure_since: dict[MemberName | None, datetime] = field(default_factory=dict, init=False)
-    _unread_of_anyone: tuple[UnreadWork, ...] = field(default=(), init=False)
+    _unread: set[MemberName | None] = field(default_factory=set, init=False)
     _up: set[MemberName] = field(default_factory=set, init=False)
     _came_back: dict[MemberName, int] = field(default_factory=dict, init=False)
     looked: set[MemberName | None] = field(default_factory=set, init=False)
@@ -190,13 +197,9 @@ class RestartLane:
             return self._unsure(None, f"the client's members: {type(error).__name__}", now)
         self._sure(None)
         reports: list[LaneReport] = []
-        self._unread_of_anyone = ()
         for member in members:
             reports += self._member(member, listed, now)
-        if self._unread_of_anyone:
-            why = couldnt_check(unread_reason(self._unread_of_anyone))
-            reports.append(RestartReport(None, why))
-        return tuple(reports)
+        return (*reports, *self._still_unread(None))
 
     def _member(self, member: MemberName, listed: object, now: datetime) -> tuple[LaneReport, ...]:
         try:
@@ -206,7 +209,9 @@ class RestartLane:
             return self._unsure(member, f"its footprint: {type(error).__name__}", now)
         if not isinstance(part, Deploys):
             self._sure(member)
-            return ()
+            if member in self._came_back and member not in self._up:
+                self.looked.discard(member)
+            return self._still_unread(member)
         try:
             health = self._read(part)
         except Exception as error:
@@ -217,10 +222,9 @@ class RestartLane:
         if health is not Answer.FAILED:
             if health is Answer.PASSED:
                 self._sure(member)
-                if member in self._up:
-                    return ()
+                back = () if member in self._up else (AppBack(member, part.app),)
                 self._up.add(member)
-                return (AppBack(member, part.app),)
+                return (*back, *self._still_unread(member))
             return self._unsure(member, f"the health of the app {part.app}", now)
         return self._down(member, part.app, listed, now)
 
@@ -236,10 +240,15 @@ class RestartLane:
             # Not swallowed: the app is reported down, and its work as couldn't check, naming the
             # error's type. Its text can hold a row's.
             unsure = self._unsure(member, f"the record of work: {type(error).__name__}", now)
+            if unsure:
+                self._unread.add(member)
             return (AppDown(member, app, Then.COULDNT_CHECK), *unsure)
         self._sure(member)
-        self._unread_of_anyone = standing.unread_of_anyone
+        self._was_read(member, standing.unread)
+        self._was_read(None, standing.unread_of_anyone)
         then = self._then(member, standing, now)
+        if then in LIMIT_NOT_ASKED:
+            self.looked.discard(member)
         known = self._came_back.get(member, 0)
         self._came_back[member] = max(standing.came_back, known)
         back = (AppBack(member, app),) if standing.came_back > known else ()
@@ -315,6 +324,32 @@ class RestartLane:
         if now - since <= self.couldnt_check_after:
             return ()
         return (RestartReport(member, couldnt_check(f"{what} couldn't be checked")),)
+
+    def _was_read(self, whose: MemberName | None, unread: Sequence[UnreadWork]) -> None:
+        if unread:
+            self._unread.add(whose)
+        else:
+            self._unread.discard(whose)
+
+    def _still_unread(self, whose: MemberName | None) -> tuple[RestartReport, ...]:
+        """Couldn't check, while the work that couldn't be read when it was last read still can't.
+        Nothing is read when it could be."""
+        if whose not in self._unread:
+            return ()
+        try:
+            found = self.works.gists(RESTARTS).values()
+        except Exception as error:
+            # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
+            why = f"the record of work: {type(error).__name__} couldn't be checked"
+            return (RestartReport(whose, couldnt_check(why)),)
+        unread = [
+            each
+            for each in found
+            if isinstance(each, UnreadWork)
+            and (each.is_anyones if whose is None else each.member == whose)
+        ]
+        self._was_read(whose, unread)
+        return (RestartReport(whose, couldnt_check(unread_reason(unread))),) if unread else ()
 
     def _standing(self, member: MemberName, now: datetime) -> _Standing:
         """The member's work, as the record holds it. Raises when the record can't be read."""

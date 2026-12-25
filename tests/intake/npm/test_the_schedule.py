@@ -123,3 +123,19 @@ def test_it_says_whom_it_looked_at_whole_so_a_condition_thats_gone_closes(report
 
     reporter.report(NOW + EVERY + PASS)
     assert reporter.looked == {None}
+
+
+@pytest.mark.parametrize("held", range(2, 5))
+def test_a_run_the_stop_cut_short_didnt_look_at_the_member_whole(reporter, held):
+    """The stop is set at one of the run's asks, and clear again at the next."""
+    asks = []
+
+    class Blinks:
+        def ask(self, stage):
+            asks.append(stage)
+            return Switch.STOPPED if len(asks) == held else Switch.CLEAR
+
+    reporter.stop = Blinks()
+    reporter.report(NOW)
+    assert len(asks) >= held
+    assert reporter.looked == {None}

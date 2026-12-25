@@ -10,7 +10,7 @@ next one.
 
 While Update is off for a member, by its onboarding in force, nothing of the member's is read or
 reported, a known vulnerability included. Whether it's on that can't be read is couldn't check, and
-nothing is read.
+nothing is read. Neither is a look at the member, so what was told of it before stays open.
 
 For each other member whose footprint names npm, it reads what the member's lock file installs, and
 asks the npm registry module for the latest release of each dependency the member's manifest names.
@@ -97,9 +97,13 @@ class NpmReporter:
     `every` is the time between two reads of a member's dependencies.
     `stop` is the Warden's stop, asked at Intake before each dependency is read, before each batch
     of advisories is, and again before each fact is reported: anything but clear ends the report,
-    and admits no further fact (rule 35).
+    and admits no further fact (rule 35), also when the stop is clear again before the run ends.
     `looked` holds what the last run looked at whole: each member whose dependencies it read, and
-    the registry answered for (`npm_vulnerabilities`), and None for the npm members' list."""
+    the registry answered for, its newer releases and its known vulnerabilities
+    (`npm_vulnerabilities`), and None for the npm members' list. A dependency the registry can't be
+    asked about doesn't keep its member out: its report says so (`NpmReport.unchecked`). One that
+    can't be named does, since it may be any of them. A member whose Update is off isn't looked at.
+    `_held` says that the stop ended the run."""
 
     dependencies: NpmDependencies
     registry: ReadsTheRegistry
@@ -109,12 +113,13 @@ class NpmReporter:
     stop: WardensStop
     every: timedelta
     looked: set[MemberName | None] = field(default_factory=set, init=False)
+    _held: bool = field(default=False, init=False)
 
     def report(self, now: datetime) -> tuple[NpmReport | KnownVulnerability, ...]:
         """One report for each newer release, each known vulnerability, and each read that
         couldn't check; none for a dependency at its latest release with no known vulnerability,
         nor for a member whose dependencies aren't due to be read."""
-        self.looked = set()
+        self.looked, self._held = set(), False
         try:
             npm_members = tuple(self.dependencies.npm_members())
             members = self.members()
@@ -130,7 +135,8 @@ class NpmReporter:
         return tuple(reports)
 
     def _may_act(self) -> bool:
-        return read_stop(self.stop, Stage.INTAKE).switch is Switch.CLEAR
+        self._held = self._held or read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR
+        return not self._held
 
     def _member(
         self, member: MemberName, members: object, now: datetime
@@ -140,10 +146,7 @@ class NpmReporter:
             if update.answer is FeatureIs.COULDNT_CHECK:
                 why = f"whether Update is on for the member couldn't be read: {update.reason}"
                 return [NpmReport(member, None, couldnt_check(why))]
-            if update.answer is FeatureIs.OFF:
-                self.looked.add(member)
-                return []
-            if not self._due(member, now):
+            if update.answer is FeatureIs.OFF or not self._due(member, now):
                 return []
             started = self._read_starts(member, members, now)
         except Exception as error:
@@ -158,7 +161,7 @@ class NpmReporter:
             # Not swallowed: couldn't check for the member, naming the error's type.
             return [raised(member, None, "the member's dependencies couldn't be read", error)]
         door = partial(self._to_the_door, members=members)
-        newer = self._newer_releases(member, dependencies, door, now)
+        newer, newer_whole = self._newer_releases(member, dependencies, door, now)
         look = VulnerabilityLook(
             registry=self.registry,
             may_act=self._may_act,
@@ -168,7 +171,7 @@ class NpmReporter:
             now=now,
         )
         found = look.look(dependencies)
-        if found.whole and self._may_act():
+        if newer_whole and found.whole and self._may_act():
             self.looked.add(member)
         # A refused patch and a refused newer release would raise the one alert the runner keeps for
         # a dependency: the patch's says more, and what the client changes is the same.
@@ -209,13 +212,15 @@ class NpmReporter:
         dependencies: MembersDependencies,
         door: Callable[[ReportedFact], IntakeAnswer],
         now: datetime,
-    ) -> list[NpmReport]:
+    ) -> tuple[list[NpmReport], bool]:
         """A report for each direct dependency with a newer release, and for each that couldn't be
-        checked for one."""
+        checked for one; and whether each one asked about was answered for, and each could be
+        named."""
         installed = dependencies.installed
         reports = [
             NpmReport(member, name, couldnt_check(ALIASED)) for name in sorted(installed.aliased)
         ]
+        whole = True
         for name, version in sorted(installed.direct.items()):
             if not self._may_act():
                 break
@@ -226,13 +231,16 @@ class NpmReporter:
                 reports.append(
                     NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))
                 )
+                whole = False
                 continue
             if not can_be_asked(locked):
                 reports.append(NpmReport(member, name, couldnt_check(NOT_A_VERSION)))
                 continue
             newer = self._newer(member, locked, dependencies.refused.get(name), door, now)
-            reports += [] if newer is None else [newer]
-        return reports
+            if newer is not None:
+                reports.append(newer)
+                whole = whole and newer.answer.taken is not Taken.COULDNT_CHECK
+        return reports, whole
 
     def _newer(
         self,

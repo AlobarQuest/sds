@@ -321,3 +321,10 @@ def test_it_says_whom_it_looked_at_whole_so_a_condition_thats_gone_closes(flow):
     flow.later(minutes=5)
     flow.report()
     assert flow.lane.looked == {None, NAME}
+
+
+def test_a_down_app_whose_restarts_limit_wasnt_asked_isnt_looked_at_whole(flow):
+    flow.stands(flow.asks("the write", Stage.RELEASE), stage=Stage.RELEASE)
+    flow.report()
+    assert [down.then for down in flow.downs] == [Then.ACTING]
+    assert flow.lane.looked == {None}

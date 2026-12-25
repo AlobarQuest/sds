@@ -9,6 +9,10 @@ name always gives the same part, so the same condition always has the same key, 
 counts an alert sent again as a repeat (rule 21). What has to reach the Warden each time it's
 raised, held work and an exposure's telling, has a key for each time instead, ended in alert-hub's
 raised-again segment. The alert's title names the work; the key doesn't have to.
+
+Each alert ends in one of two ways. The book of alerts resolves one when a whole look no longer
+finds its condition (`sds.instance.alert_book`): so it is with every key here but those that say
+otherwise. The others stay open until a person closes them in alert-hub.
 """
 
 import hashlib
@@ -32,7 +36,8 @@ def key_part(text: str) -> str:
 
 @dataclass(frozen=True)
 class WorkAlerts:
-    """Meets `sds.instance.alarm.AlertSetup` for the instance named `instance`."""
+    """Meets `sds.instance.alarm.AlertSetup` for the instance named `instance`. An expired version's
+    alert and a launch left's stay open until a person closes them: each happened once."""
 
     instance: str
 
@@ -50,7 +55,8 @@ class WorkAlerts:
 class ServerErrorAlerts:
     """Meets `sds.instance.web.server_errors.ServerErrorSetup` for the instance named `instance`:
     one key for each route and exception type, so a cause that repeats is one open alert. A server
-    error is critical: a path that answers 500 can leave a client's approval unanswered."""
+    error is critical: a path that answers 500 can leave a client's approval unanswered. It happened
+    once, so its alert stays open until a person closes it."""
 
     instance: str
 
@@ -66,6 +72,7 @@ def pass_key(instance: str) -> str:
 
 
 def lock_key(instance: str) -> str:
+    """The runner's lock not taken: it stays open until a person closes it."""
     return f"sds:{key_part(instance)}:lock-not-taken"
 
 
@@ -108,7 +115,8 @@ def restart_key(instance: str, member: MemberName | None) -> str:
 
 
 def down_key(instance: str, member: MemberName) -> str:
-    """One key for each member's app that's down, resolved once the app is back."""
+    """One key for each member's app that's down, resolved once the app is back, also after a
+    restart."""
     about = json.dumps([member.client, member.name])
     return f"sds:{key_part(instance)}:app-down:{key_part(about)}"
 
@@ -136,18 +144,21 @@ def credential_key(instance: str, state: str) -> str:
 
 def exposure_key(instance: str, work: str) -> str:
     """One key for each exposure's notice: its first telling's, and what the key of any other alert
-    about the notice starts with."""
+    about the notice starts with. A telling's alert stays open until a person closes it."""
     return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
 
 
 def telling_key(instance: str, work: str, number: int) -> str:
     """One key for each telling of an exposure, by its `number` in the record, from 1: alert-hub
-    tells no one of a repeat on a key whose alert is open."""
+    tells no one of a repeat on a key whose alert is open. Each stays open until a person closes
+    it."""
     return raised_again(exposure_key(instance, work), number - 1)
 
 
 def exposed_rotation_key(instance: str, work: str) -> str:
-    """One key for each rotation of an exposed secret, open until the rotation ends."""
+    """One key for each rotation of an exposed secret, resolved once the rotation ends with the new
+    value in use, also after a restart. One that ends any other way leaves it open until a person
+    closes it, since the exposed value may still work."""
     return f"sds:{key_part(instance)}:exposed-rotation:{key_part(work)}"
 
 
