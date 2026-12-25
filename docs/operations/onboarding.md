@@ -42,10 +42,56 @@ shows it as **The app SDS would take over**. It says that approving lets SDS tak
 changed yet, and that the data stays where it is. What couldn't be checked is shown as that, with why. The fingerprint
 the client approves covers all of it.
 
-**SDS reads and shows this, and doesn't write it yet.** `sds-onboard` proposes no takeover, and its file has no place
-for one. If the record holds one the client approved, `sds-onboard` exits 2 with `the client approved taking over the
-app, and this release of SDS doesn't do that yet`, whatever the file says. It asks the landlord for nothing, the member isn't recorded as
-onboarded, and an onboarding already in force stays so.
+It also says two things SDS doesn't do: its backups are of the databases alone, never of storage, such as uploaded
+files; and approving turns no feature on: each stays as it is now until the app has been taken over.
+
+**The move isn't built yet.** Nothing here takes the app over, changes it, or creates anything beside it.
+
+To propose one:
+
+1. **Run the landlord's command** for the app and each of its databases, and copy the list it keeps:
+   [how](take-over.md).
+2. **Write the member's file** as for any onboarding. `[deploys]` and `databases` give the names the app and its
+   databases will have on the landlord's list. `[creates]` gives the networks and `change_manager`, and no app or
+   database. Add which id at the hosting each name is, for every one of them:
+
+   ```toml
+   [takes_over]
+   app = "<the app's uuid>"
+   databases = { <a database's name> = "<its uuid>" }
+   ```
+
+3. **Run `sds-onboard` with both files**, each at its path in the container:
+
+   ```sh
+   docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/settings.toml \
+     --footprint <file> --take-over <the landlord's list> --by "<the Warden's name>"
+   ```
+
+4. **Check each name and id on the page** at `approve_at`, and then the client answers.
+
+A run with the same two files adds nothing. A list that changed, or a proof that did, is proposed again, and the
+client approves it again. So is another id for a name. A list the client was asked about before, and that isn't the
+one proposed last, isn't proposed again until something in it, or in a proof, changes.
+
+| What the last line says, with exit 2 | What to do |
+|---|---|
+| `the landlord's list is refused`, and why | The file isn't as the landlord wrote it, is another client's, or holds a value SDS doesn't record, such as a blank name. Nothing is cut short. Correct it in Coolify, and run the landlord's command again |
+| It isn't `a plain address`, or holds a login or a password | Take the login out of the address in Coolify, change that login, and run the landlord's command again |
+| An app or a database is in one file and not in the other, or comes from another repository | Give the landlord's command and `[takes_over]` the same app and databases |
+| `the file takes over an app or a database that onboarding created` | It's SDS's already. Take it out |
+| `the client approved taking over the app, and this release of SDS doesn't do that yet` | Nothing: wait for the release that does. The landlord is asked for nothing, the member isn't recorded as onboarded, and an onboarding in force stays so |
+
+That last one is the answer to every run for the member once the client has approved, corrections included. The one
+run that goes on takes over the same app with something changed, and is proposed in place of the one approved. It
+stays so if the client refuses that one.
+
+If SDS goes back to the release before this one, don't run `sds-onboard` for such a member until it's forward again:
+that release refuses every run only while the takeover approved is the onboarding proposed last.
+
+A part the landlord couldn't read doesn't stop the proposal: the client sees it as that. A database whose backup
+passed its test restore is ready for Backups. One whose backup failed it, or couldn't be checked, isn't, and the
+page says which and why; the others' backups still come on after the move.
 
 ## What each feature being off means
 
@@ -67,7 +113,7 @@ while it's on in the onboarding in force, and a correction is how one is turned 
 - **A release that's under way finishes.** Turned off after a setting was set, a migration ran, or the deploy
   was asked, a feature is off from the next change on.
 - **Backups goes by database.** Each database onboarding created is backed up. One that existed before isn't,
-  since taking it over is the Warden's decision. The page names it as not backed up, it raises no alert, and
+  since taking it over is the Warden's decision, unless it's in a takeover with a proven backup. The page names it as not backed up, it raises no alert, and
   it never stops the others' backup. That's so too under an onboarding approved before, which had Backups off
   for the one that wasn't ready.
 - **When whether a feature is on can't be read**, nothing is done and it's couldn't check, never off.

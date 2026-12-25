@@ -3,20 +3,20 @@ client to approve: the `take_over` part of its content (rules 1 and 31).
 
 The landlord makes the list and proves the backups (`docs/operations/take-over.md`). This is the
 contract for what the client is shown of them. No area imports the landlord's code, so its shapes
-are stated here, and a test holds that a list the landlord makes fits them.
+are stated here, and a test holds that a list the landlord makes fits them. `take_over_file` reads
+the list, and makes this part of it.
 
 - A part the landlord couldn't read is `Unchecked`, with why, in its place, so it's never left out.
   The settings whose database host couldn't be read are named too.
 - A setting is given by its name alone, never its value (rule 23).
 - `list_fingerprint` is the fingerprint the landlord keeps with the whole list, which holds more
   than this, such as the networks. So the client's approval is tied to that list too.
+- `databases` are in the order of the footprint's, so each one's place gives the landlord's name it
+  would have. The proposal's fingerprint covers that order, so the client's approval does too.
 
 Each value is judged as it's made, by its type, its characters, and its length, and no refusal
-repeats one (rule 30). `take_over_content` gives the part as stored content, whose keys
-`onboarding_proposal` states.
-
-**Nothing writes this part yet.** This release reads it and shows it; the next one writes it
-(rule 29).
+repeats one (rule 30): `TakeOverError` says what's wrong in fixed words. `take_over_content` gives
+the part as stored content, whose keys `onboarding_proposal` states.
 """
 
 import re
@@ -40,6 +40,10 @@ LONGEST_REASON: Final = 65536
 MOST_ITEMS: Final = 1000
 # No control character, and nothing UTF-8 can't encode.
 PLAIN: Final = re.compile(r"[^\x00-\x1f\x7f\ud800-\udfff]+")
+
+
+class TakeOverError(ValueError):
+    """A part of a takeover isn't as it should be. The message names it, and never its value."""
 
 
 class StorageKind(Enum):
@@ -181,7 +185,7 @@ class TakeOver:
         _check(type(self.list_fingerprint) is Fingerprint, "the landlord's list's fingerprint")
         pointed = self.other_database_hosts or self.settings_whose_host_couldnt_be_checked
         if type(self.settings) is Unchecked and pointed:
-            raise ValueError("a takeover names no database host of settings that weren't read")
+            raise TakeOverError("a takeover names no database host of settings that weren't read")
 
 
 def take_over_content(given: TakeOver) -> dict[str, object]:
@@ -214,9 +218,9 @@ def _content(value: object) -> object:
             raise TypeError(f"a takeover holds no {type(value).__name__}")
 
 
-def _wrong(what: str) -> ValueError:
+def _wrong(what: str) -> TakeOverError:
     """The refusal, which names what's wrong and never its value."""
-    return ValueError(f"a takeover doesn't give {what} as it should")
+    return TakeOverError(f"a takeover doesn't give {what} as it should")
 
 
 def _check(is_right: bool, what: str) -> None:
@@ -225,9 +229,12 @@ def _check(is_right: bool, what: str) -> None:
 
 
 def _check_text(value: object, longest: int, what: str) -> None:
+    if type(value) is str and value.strip() == "":
+        raise TakeOverError(f"a takeover gives {what} blank")
     if type(value) is not str or PLAIN.fullmatch(value) is None:
         raise _wrong(what)
-    _check(value.strip() != "" and len(value) <= longest, what)
+    if len(value) > longest:
+        raise TakeOverError(f"a takeover gives {what} in more than {longest} characters")
 
 
 def _check_text_or_unchecked(value: object, what: str) -> None:
@@ -238,7 +245,8 @@ def _check_text_or_unchecked(value: object, what: str) -> None:
 def _check_items(value: object, kind: type, what: str) -> None:
     if type(value) is not tuple or not all(type(each) is kind for each in value):
         raise _wrong(what)
-    _check(len(value) <= MOST_ITEMS, what)
+    if len(value) > MOST_ITEMS:
+        raise TakeOverError(f"a takeover gives {what} as more than {MOST_ITEMS} items")
 
 
 def _check_setting_names(value: object) -> None:

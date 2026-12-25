@@ -228,8 +228,14 @@ NOTHING_MISSING: Final = "Nothing is missing."
 ONBOARDING_READINESS: Final = "Each feature's readiness"
 NO_READINESS: Final = "No feature's readiness was checked."
 ON_ONCE_APPROVED: Final = "It's on once you approve."
+ON_ONCE_TAKEN_OVER: Final = (
+    "It's on once SDS has taken the app over. Until then, it stays as it is now."
+)
 OFF_ONCE_APPROVED: Final = "It's off."
 NOT_BACKED_UP: Final = "Not backed up, since SDS didn't create it and hasn't taken it over"
+NOT_BACKED_UP_ONCE_TAKEN_OVER: Final = (
+    "Not backed up once SDS has taken the app over, since its backup isn't proven to restore"
+)
 ONBOARDING_YOUR_ANSWER: Final = "Your answer"
 ANSWERED_BY: Final = "Answered by"
 NO_SUCH_ONBOARDING: Final = "There's no onboarding waiting for that member."
@@ -253,6 +259,13 @@ TAKE_OVER: Final = "The app SDS would take over"
 TAKE_OVER_SAID: Final = (
     "This app already runs. If you approve, you let SDS take it over. Nothing has changed yet, and"
     " the app's data stays where it is."
+)
+EXISTING_ARE_TAKEN_OVER: Final = (
+    "An app or a database listed here as one that exists is one SDS would take over."
+)
+STORAGE_NOT_BACKED_UP: Final = (
+    "SDS's backups are of the app's databases alone. They don't cover its storage, such as uploaded"
+    " files."
 )
 TAKE_OVER_LABELS: Final = MappingProxyType(
     {

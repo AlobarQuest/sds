@@ -20,9 +20,15 @@
    every create again, which is safe: the landlord answers a name it already created for the
    client with that resource, and creates nothing second (B7).
 
-   While the one approved last takes over an existing app (`take_over`), every run is refused
-   first, whatever the file says: nothing is asked of the landlord, proposed, or recorded as
-   onboarded, because this release doesn't take an app over. No code proposes one yet either.
+A file can take over an app that already runs, with the list the landlord keeps of what that would
+take (`take_over_file`). The proposal then holds that list, with each backup's proof, so a changed
+one is proposed again. It creates nothing.
+
+This release doesn't take an app over. So once the client has approved a proposal that does, a run
+is refused first: nothing is asked of the landlord, proposed, or recorded as onboarded. The one run
+that goes on takes over the same app with something changed, which is proposed in place of the one
+approved. That stays so whatever the client answers it, so no run creates an app or a database
+beside the one that runs.
 
 Run for a member that's onboarded, it corrects the onboarding by the same steps:
 
@@ -79,9 +85,12 @@ from sds.members_and_directives.readiness_checks import (
     DOWN,
     NOT_DEPLOYED,
     NOT_YET,
+    PROOF_FAILED,
+    PROOF_UNCHECKED,
     Readers,
     readiness_of,
 )
+from sds.members_and_directives.take_over_proposed import TakeOver
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
 from sds.modules.github.repository_token import NO_TOKEN
 from sds.orchestrator.entries import Answer, ConflictError
@@ -91,11 +100,11 @@ from sds.record.member_parts import Onboarded
 from sds.record.member_record import MemberRecord
 from sds.record.onboarding_approval import (
     answer_to,
-    approved,
     asked_before,
     latest_proposed,
     replaced_now,
     says_what_it_creates,
+    take_over_approved,
 )
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.onboarding_in_force import (
@@ -112,11 +121,14 @@ PROPOSED_BEFORE: Final = (
 )
 PROPOSED_BY_ANOTHER: Final = "this onboarding is proposed on the record by another name"
 # Why something couldn't be read that says how it is, not that a read failed.
-KNOWN_UNREAD: Final = frozenset({NOT_YET, NOT_DEPLOYED, TAKING_IT_OVER})
+KNOWN_UNREAD: Final = frozenset(
+    {NOT_YET, NOT_DEPLOYED, TAKING_IT_OVER, PROOF_FAILED, PROOF_UNCHECKED}
+)
 NOT_TAKEN_OVER: Final = (
     "the client approved taking over the app, and this release of SDS doesn't do that yet: nothing"
     " is created, and nothing is recorded as onboarded"
 )
+CREATED_BEFORE: Final = "the file takes over an app or a database that onboarding created"
 NOT_APPROVED: Final = "the record refuses onboarding's entry: the client hasn't approved it"
 
 
@@ -161,10 +173,15 @@ class Onboarding:
 
 
 def onboard(
-    footprint: Onboarded, creates: Creates, checks_hold_secrets: bool, parts: Onboarding
+    footprint: Onboarded,
+    creates: Creates,
+    checks_hold_secrets: bool,
+    parts: Onboarding,
+    take_over: TakeOver | None = None,
 ) -> Outcome:
-    """The next step of onboarding `footprint`'s member, which the file gives with `creates` and
-    `checks_hold_secrets`. What it adds is by `footprint`'s actor, at its time."""
+    """The next step of onboarding `footprint`'s member, which the file gives with `creates`,
+    `checks_hold_secrets`, and what it takes over, if anything. What it adds is by `footprint`'s
+    actor, at its time."""
     try:
         entries = parts.record.entries(footprint.member)
         came = came_in_force(entries)
@@ -178,6 +195,7 @@ def onboard(
         creates=creates.without(created),
         created=created,
         checks_hold_secrets=checks_hold_secrets,
+        take_over=take_over,
         entries=entries,
         force=came[-1] if came else None,
         parts=parts,
@@ -200,6 +218,7 @@ class _Run:
     creates: Creates
     created: frozenset[str]
     checks_hold_secrets: bool
+    take_over: TakeOver | None
     entries: Sequence[MemberEntry]
     force: InForce | None
     parts: Onboarding
@@ -210,11 +229,27 @@ class _Run:
         force = self.force
         return force is None or force.onboarded.footprint() != self.footprint.footprint()
 
+    @property
+    def names(self) -> frozenset[str]:
+        """The landlord's names of the footprint's app and databases."""
+        at = self.footprint.deploys
+        return frozenset({*(() if at is None else (at.app,)), *self.footprint.databases})
+
+    @property
+    def proofs(self) -> dict[str, CheckAnswer]:
+        """The answer of the backup of each database it takes over, by the landlord's name."""
+        if self.take_over is None:
+            return {}
+        taken = zip(self.footprint.databases, self.take_over.databases, strict=True)
+        return {name: database.backup.answer for name, database in taken}
+
 
 def _next_step(run: _Run) -> Outcome:
-    agreed = approved(run.entries)
-    if agreed is not None and agreed.take_over is not None:
+    agreed = take_over_approved(run.entries)
+    if agreed is not None and not _changes_the_takeover(agreed, run):
         return Outcome(Step.REFUSED, NOT_TAKEN_OVER)
+    if run.take_over is not None and run.names & run.created:
+        return Outcome(Step.REFUSED, CREATED_BEFORE)
     proposed = latest_proposed(run.entries)
     came_already = run.force is not None and run.force.proposed == proposed
     if proposed is not None and not came_already and _for_the_file(proposed, run):
@@ -229,10 +264,20 @@ def _next_step(run: _Run) -> Outcome:
     return _propose(run)
 
 
+def _changes_the_takeover(agreed: OnboardingProposed, run: _Run) -> bool:
+    """Whether the run takes over the same app as `agreed`, the takeover the client approved, with
+    something changed."""
+    was, now = agreed.take_over, run.take_over
+    if was is None or now is None or was.app.uuid != now.app.uuid:
+        return False
+    return not _for_the_file(agreed, run)
+
+
 def _for_the_file(proposed: OnboardingProposed, run: _Run) -> bool:
-    """Whether `proposed` holds the file's footprint, creates just what this run does, with the
-    same branch, port, and limits, and says the checks hold a production secret just when the file
-    does. One that doesn't give those is compared by the names of what it creates."""
+    """Whether `proposed` holds the file's footprint, takes over just what this run does, creates
+    just what this run does, with the same branch, port, and limits, and says the checks hold a
+    production secret just when the file does. One that doesn't give those is compared by the names
+    of what it creates."""
     said = any(item.what == SECRETS_ITEM for _, item in proposed.missing)
     if proposed.creates is None:
         creates_the_same = created_by(proposed) == run.creates.names
@@ -241,6 +286,7 @@ def _for_the_file(proposed: OnboardingProposed, run: _Run) -> bool:
     return (
         said is run.checks_hold_secrets
         and proposed.footprint() == run.footprint.footprint()
+        and proposed.take_over == run.take_over
         and creates_the_same
     )
 
@@ -255,10 +301,10 @@ def _propose(run: _Run) -> Outcome:
     if readers is None:
         return _couldnt(NO_TOKEN)
     readiness = readiness_of(
-        footprint, creates.names, run.checks_hold_secrets, readers, run.created
+        footprint, creates.names, run.checks_hold_secrets, readers, run.created, run.proofs
     )
     proposal = OnboardingProposed.of(
-        footprint, readiness, creates.to_create, replaced_now(run.entries)
+        footprint, readiness, creates.to_create, replaced_now(run.entries), run.take_over
     )
     stops = _nothing_to_propose(run, proposal, readiness)
     if stops is not None:
@@ -307,7 +353,8 @@ def _nothing_to_propose(
     if unsure:
         names = ", ".join(feature.value for feature in unsure)
         return _couldnt(f"nothing is proposed: {names} can't be checked now")
-    changes = run.changes_the_footprint or bool(run.creates.names)
+    takes_over = run.take_over is not None and run.take_over != force.proposed.take_over
+    changes = run.changes_the_footprint or takes_over or bool(run.creates.names)
     unchanged = not changes and (before, lacked) == (now, _lacks_from_outside(proposal))
     return Outcome(Step.ALREADY_ONBOARDED) if unchanged else None
 

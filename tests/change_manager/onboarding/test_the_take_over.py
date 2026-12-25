@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.change_manager import page_text
 from sds.change_manager.answer_form import FINGERPRINT
 from sds.change_manager.caller import Onboarding
 from sds.change_manager.onboarding_pages import onboarding_shown
@@ -18,7 +19,7 @@ from tests.change_manager.onboarding.conftest import MEMBER, PAGE, answers, post
 from tests.change_manager.test_pages import Page
 from tests.record.onboarding.take_over.conftest import proposed_of
 
-WHOLE, UNCHECKED = (replace(proposed_of(body), member=MEMBER) for body in take_overs_proposed())
+WHOLE, UNCHECKED = take_overs_proposed(MEMBER)
 MARKUP = '<script>alert("x")</script>'
 
 
@@ -40,14 +41,18 @@ def test_the_page_says_what_would_be_taken_over(shown):
     for said in (
         "This app already runs. If you approve, you let SDS take it over. Nothing has changed yet,"
         " and the app's data stays where it is.",
+        "SDS's backups are of the app's databases alone. They don't cover its storage, such as"
+        " uploaded files.",
+        "Update: Ready. It's on once SDS has taken the app over. Until then, it stays"
+        " as it is now.",
         "The app Example shop (at the hosting: app-uuid-1)",
         "Where its code comes from example-owner/example-app, from the branch main",
         "Its domains https://app.example.test",
         "Its settings, by name only CACHE_URL, DATABASE_URL, OLD_DB_HOST",
         "Volume uploads, which the app sees at /app/uploads",
         "File, which the app sees at /app/app.conf, on the server at /data/app.conf",
-        "database-uuid-1: PostgreSQL. Version: 16.4. Its backup was restored in a test, and every"
-        " table had all its rows.",
+        "database-resource-1 (at the hosting: database-uuid-1): PostgreSQL. Version: 16.4. Its"
+        " backup was restored in a test, and every table had all its rows.",
         "cache.example.test, named by CACHE_URL",
         "Which database these settings point to, if any, couldn't be checked: OLD_DB_HOST.",
         f"as SDS keeps it sha256:{'ab' * 32}",
@@ -73,6 +78,10 @@ def test_each_part_that_couldnt_be_checked_is_on_the_page_with_why(shown):
     assert "was restored in a test" not in text
 
 
+def test_a_takeover_never_says_a_feature_is_on_once_approved(shown):
+    assert page_text.ON_ONCE_APPROVED not in shown(WHOLE)
+
+
 def test_a_host_that_couldnt_be_checked_is_never_shown_as_none(shown):
     content = json.loads(encoding_of(WHOLE.content()))
     content["take_over"]["other_database_hosts"] = []
@@ -92,7 +101,10 @@ def test_a_backup_that_failed_its_test_restore_says_so(shown):
 
 
 def test_an_onboarding_that_takes_nothing_over_says_nothing_of_it(shown):
-    assert "take over" not in shown(replace(WHOLE, take_over=None))
+    text = shown(replace(WHOLE, take_over=None))
+    assert "take over" not in text
+    assert "storage" not in text
+    assert page_text.ON_ONCE_APPROVED in text
 
 
 def test_the_clients_answer_names_the_fingerprint_of_the_takeover_shown(

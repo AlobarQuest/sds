@@ -10,7 +10,7 @@ last again: the one proposed last is the last one added. The Warden runs onboard
 Warden's. Each feature's readiness is there once, and what's missing names only those features. One
 written before a proposal said what it creates, what couldn't be read, and the onboarding it
 replaces says none of the three. `take_over` is what a takeover of an existing app would take, or
-None: the last release doesn't read it, so nothing in SDS writes it yet (rule 29).
+None. One that takes over an app creates nothing, and takes over each of the footprint's databases.
 
 `OnboardingAnswered` is the client's answer to one proposal: approve or refuse, with a reason if
 they give one. Only a person at the client gives it (rules 7 and 31). Its name is the fingerprint
@@ -96,8 +96,10 @@ class OnboardingProposed(FootprintEntry):
             raise ValueError("an onboarding proposed holds what it takes over, or nothing")
         if self.deploys is None:
             raise ValueError("an onboarding proposed takes over an app only for one that deploys")
-        if self.creates is not None and self.creates.app is not None:
-            raise ValueError("an onboarding proposed creates an app or takes one over, never both")
+        if self.creates is not None and (self.creates.app is not None or self.creates.databases):
+            raise ValueError("an onboarding proposed that takes over an app creates nothing")
+        if len(self.take_over.databases) != len(self.databases):
+            raise ValueError("an onboarding proposed takes over each of the footprint's databases")
 
     @classmethod
     def of(
@@ -106,10 +108,11 @@ class OnboardingProposed(FootprintEntry):
         readiness: Readiness,
         creates: ToCreate,
         replaces: Fingerprint | None,
+        take_over: TakeOver | None = None,
     ) -> Self:
         """The proposal of `onboarded`'s footprint, with what the readiness checks found, what it
-        creates, and the proposal in force that it replaces, if any, for its member, by its actor,
-        at its time."""
+        creates, the proposal in force that it replaces, if any, and what it takes over, if
+        anything, for its member, by its actor, at its time."""
         footprint = {name: getattr(onboarded, name) for name in FOOTPRINT_FIELDS}
         missing, answers = proposed_of(readiness)
         return cls(
@@ -121,6 +124,7 @@ class OnboardingProposed(FootprintEntry):
             creates=creates,
             unread=unread_of(readiness),
             replaces=replaces,
+            take_over=take_over,
             **footprint,
         )
 
