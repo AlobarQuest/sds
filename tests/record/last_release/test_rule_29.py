@@ -125,9 +125,9 @@ def test_rule_29_the_last_release_reads_each_part_an_onboarding_proposed_writes(
 
 
 def test_rule_29_no_code_writes_what_an_onboarding_takes_over():
-    """The last release refuses an onboarding proposed with a `take_over` part, so the part is read
-    a release before it's written. Only its reader makes one."""
-    assert "take_over" not in the_last_release().reads["OnboardingProposed"]
+    """The last release reads a `take_over` part, and nothing writes one yet. Only its reader makes
+    one."""
+    assert "take_over" in the_last_release().reads["OnboardingProposed"]
     assert "take_over" not in written()["OnboardingProposed"]
     assert "take_over" in read()["OnboardingProposed"]
     makes = {
