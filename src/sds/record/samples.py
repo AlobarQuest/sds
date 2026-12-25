@@ -26,6 +26,17 @@ from sds.members_and_directives.readiness import (
     ReadyFor,
     Unread,
 )
+from sds.members_and_directives.take_over_proposed import (
+    BackupProof,
+    OtherHost,
+    StorageKind,
+    TakenApp,
+    TakenDatabase,
+    TakenSource,
+    TakenStorage,
+    TakeOver,
+    Unchecked,
+)
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -374,8 +385,8 @@ def with_every_part(work: str, member: MemberName) -> tuple[Entry | MemberEntry,
     """The parts that no entry of `every_kind` or `about_member` holds, each filled in an entry
     here: a version with a dependency, an advisory, and a setting; a candidate with a commit; an ask
     of a person that passes on a reply; a footprint with migrations; an onboarding that creates an
-    app and a database and replaces another; and one refused with a reason. They're samples of
-    what's written, not one work's story."""
+    app and a database and replaces another; two that take over an app; and one refused with a
+    reason. They're samples of what's written, not one work's story."""
     said = replied(work, "ask", Reply(CLIENT, "yes"))
     ask = PersonCall(
         name="ask again", ask="?", passes=(said.key,), of=ActorKind.PERSON_AT_THE_CLIENT
@@ -409,6 +420,7 @@ def with_every_part(work: str, member: MemberName) -> tuple[Entry | MemberEntry,
         entry,
         proposed,
         onboarding_correction(member),
+        *take_overs_proposed(member),
         replace(approved, answer=Answer.REFUSE, reason="not now"),
     )
 
@@ -646,65 +658,52 @@ def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, Onboard
     return approval_of(onboarded(member))
 
 
-def take_overs_proposed() -> tuple[dict[str, object], ...]:
-    """The bodies of two onboardings proposed that take over an app that already runs: one whose
-    parts were all read, and one with each part that can be unchecked. This code reads them and
-    doesn't write them yet, so they're in no sample above (`last_release.READ_AHEAD`)."""
-    entry = replace(onboarded(MemberName("client", "member")), databases=("database-resource-1",))
-    content = approval_of(entry)[0].content()
-    unchecked = {"couldnt_check": "the hosting answered 502"}
-    whole = {
-        "app": {"uuid": "app-uuid-1", "name": "Example shop"},
-        "source": {"repository": "example-owner/example-app", "branch": "main"},
-        "domains": ["https://app.example.test"],
-        "settings": ["CACHE_URL", "DATABASE_URL", "OLD_DB_HOST"],
-        "other_database_hosts": [{"host": "cache.example.test", "settings": ["CACHE_URL"]}],
-        "settings_whose_host_couldnt_be_checked": ["OLD_DB_HOST"],
-        "storage": [
-            {
-                "kind": "volume",
-                "name": "uploads",
-                "mount_path": "/app/uploads",
-                "host_path": None,
-            },
-            {
-                "kind": "file",
-                "name": "",
-                "mount_path": "/app/app.conf",
-                "host_path": "/data/app.conf",
-            },
-        ],
-        "databases": [
-            {
-                "uuid": "database-uuid-1",
-                "engine": "PostgreSQL",
-                "version": "16.4",
-                "backup": {"answer": "passed", "reason": ""},
-            }
-        ],
-        "list_fingerprint": "ab" * 32,
-    }
-    unread = whole | {
-        "app": {"uuid": "app-uuid-1", "name": unchecked},
-        "source": unchecked,
-        "domains": unchecked,
-        "settings": unchecked,
-        "other_database_hosts": [],
-        "settings_whose_host_couldnt_be_checked": [],
-        "storage": unchecked,
-        "databases": [
-            {
-                "uuid": "database-uuid-1",
-                "engine": "PostgreSQL",
-                "version": unchecked,
-                "backup": {
-                    "answer": "couldn't check",
-                    "reason": "the database couldn't be read, so it isn't backed up",
-                },
-            }
-        ],
-    }
-    return content | {"take_over": whole}, content | {"take_over": unread}
+def take_overs_proposed(member: MemberName) -> tuple[OnboardingProposed, OnboardingProposed]:
+    """Two onboardings proposed that take over an app that already runs: one whose parts were all
+    read, and one with each part that can be unchecked."""
+    entry = replace(onboarded(member), databases=("database-resource-1",))
+    unchecked = Unchecked("the hosting answered 502")
+    database = TakenDatabase(
+        uuid="database-uuid-1",
+        engine="PostgreSQL",
+        version="16.4",
+        backup=BackupProof(CheckAnswer.PASSED, ""),
+    )
+    volume = TakenStorage(
+        kind=StorageKind.VOLUME, name="uploads", mount_path="/app/uploads", host_path=None
+    )
+    file = TakenStorage(
+        kind=StorageKind.FILE, name="", mount_path="/app/app.conf", host_path="/data/app.conf"
+    )
+    whole = TakeOver(
+        app=TakenApp(uuid="app-uuid-1", name="Example shop"),
+        source=TakenSource(repository="example-owner/example-app", branch="main"),
+        domains=("https://app.example.test",),
+        settings=("CACHE_URL", "DATABASE_URL", "OLD_DB_HOST"),
+        other_database_hosts=(OtherHost(host="cache.example.test", settings=("CACHE_URL",)),),
+        settings_whose_host_couldnt_be_checked=("OLD_DB_HOST",),
+        storage=(volume, file),
+        databases=(database,),
+        list_fingerprint=Fingerprint("ab" * 32),
+    )
+    why = "the database couldn't be read, so it isn't backed up"
+    unproven = BackupProof(CheckAnswer.COULDNT_CHECK, why)
+    unread = replace(
+        whole,
+        app=replace(whole.app, name=unchecked),
+        source=unchecked,
+        domains=unchecked,
+        settings=unchecked,
+        other_database_hosts=(),
+        settings_whose_host_couldnt_be_checked=(),
+        storage=unchecked,
+        databases=(replace(database, version=unchecked, backup=unproven),),
+    )
+    nothing = ToCreate(app=None, databases=())
+    return (
+        OnboardingProposed.of(entry, READINESS, nothing, None, whole),
+        OnboardingProposed.of(entry, READINESS, nothing, None, unread),
+    )
 
 
 def approval_of(entry: Onboarded) -> tuple[OnboardingProposed, OnboardingAnswered]:

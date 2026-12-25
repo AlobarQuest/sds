@@ -11,6 +11,10 @@ checks, proposes the onboarding, and stops; the Warden runs it again once the cl
 Change Manager. A second run does no harm (rule 21). Run for a member that's onboarded, it proposes
 what changed, by the same steps.
 
+To propose taking over an app that already runs, the Warden also gives `--take-over <file>`, the
+landlord's kept list of what that would take, and the footprint file names the same app and
+databases by their ids at the hosting (`sds.members_and_directives.take_over_file`).
+
 To see which checks run on the branches SDS pushes, the first run pushes one branch to the member's
 repository at its default branch's head, waits for its checks, up to 30 minutes, and deletes it
 (`sds.modules.github.pushed_checks`). It logs the branch's name before it pushes it and before it
@@ -67,8 +71,10 @@ from sds.members_and_directives.onboarding_file import (
     checks_hold_secrets_from,
     creates_from,
     onboarding_from,
+    takes_over_from,
 )
 from sds.members_and_directives.readiness_checks import Readers
+from sds.members_and_directives.take_over_file import take_over_from
 from sds.modules.github.branch_deleter import GitHubBranchDeleter
 from sds.modules.github.onboarding_brancher import GitHubOnboardingBrancher
 from sds.modules.github.pushed_checks import PushedChecks
@@ -176,13 +182,16 @@ def main(
     )
     parser.add_argument("--settings", type=Path, required=True, help="the instance's settings")
     parser.add_argument("--footprint", type=Path, required=True, help="the footprint's file")
+    parser.add_argument("--take-over", type=Path, help="the landlord's list of what's taken over")
     parser.add_argument("--by", required=True, help="the name of the Warden running it")
     arguments = parser.parse_args(argv)
     configure_logging()
     try:
         settings = read_the_instances_settings(arguments.settings)
         configure_logging(settings.value_of(INSTANCE_NAME))
-        text = arguments.footprint.read_text()
+        text = _text_of(arguments.footprint, "the footprint file")
+        listed = arguments.take_over
+        kept = None if listed is None else _text_of(listed, "the landlord's list")
         by = Actor(ActorKind.WARDEN, arguments.by)
         footprint = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())
         creates = creates_from(
@@ -192,13 +201,9 @@ def main(
             settings.value_of(CHANGE_MANAGER_HOST),
         )
         checks_hold_secrets = checks_hold_secrets_from(text)
+        take_over = take_over_from(kept, takes_over_from(text, footprint, creates), footprint)
     except SettingsRefusedError as refusal:
         LOG.error("onboarding is refused: the settings", problems=list(refusal.problems))
-        return REFUSED
-    except (OSError, UnicodeError) as error:
-        # Not swallowed: refused, logged by the error's type alone.
-        why = f"the footprint file can't be read: {type(error).__name__}"
-        LOG.error(Step.REFUSED.value, reason=why)
         return REFUSED
     except ValueError as error:
         # Not swallowed: refused, logged by the file's own words, which repeat no value, or by the
@@ -206,7 +211,7 @@ def main(
         why = str(error) if type(error) is OnboardingFileError else type(error).__name__
         LOG.error(Step.REFUSED.value, reason=why)
         return REFUSED
-    outcome = onboard(footprint, creates, checks_hold_secrets, parts_of(settings, now))
+    outcome = onboard(footprint, creates, checks_hold_secrets, parts_of(settings, now), take_over)
     said = {
         "member": footprint.member.name,
         "by": by.name,
@@ -214,6 +219,14 @@ def main(
     }
     _log(outcome, said, footprint.member.name, settings.value_of(CHANGE_MANAGER_HOST))
     return EXIT_CODES[outcome.step]
+
+
+def _text_of(path: Path, what: str) -> str:
+    try:
+        return path.read_text()
+    except (OSError, UnicodeError) as error:
+        # Not swallowed: refused, named by the error's type alone.
+        raise OnboardingFileError(f"{what} can't be read: {type(error).__name__}") from None
 
 
 def _log(outcome: Outcome, said: dict[str, object], member: str, change_manager_host: str) -> None:

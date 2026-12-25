@@ -131,3 +131,8 @@ def test_rule_30_a_takeover_that_doesnt_fit_its_proposal_is_refused(body):
         proposed_of(body | {"creates": {"app": app, "databases": []}})
     with pytest.raises(UnreadableEntryError):
         proposed_of(body | {"footprint": body["footprint"] | {"deploys": None}})
+    database = {"name": "database-resource-1", "cpu_millicores": 250, "memory_mib": 256}
+    with pytest.raises(UnreadableEntryError):
+        proposed_of(body | {"creates": {"app": None, "databases": [database]}})
+    with pytest.raises(UnreadableEntryError):
+        proposed_of(body | {"footprint": body["footprint"] | {"databases": []}})

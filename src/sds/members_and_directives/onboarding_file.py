@@ -32,6 +32,14 @@ The file names the member, its footprint, and what onboarding creates, and nothi
     app = { branch = "main", port = 3000, cpu_millicores = 500, memory_mib = 256 }
     databases = { database-resource-1 = { cpu_millicores = 250, memory_mib = 256 } }
 
+    [takes_over]                         # only to take over an app that already runs
+    app = "app-uuid-1"                   # the hosting's id of the app `[deploys]` names
+    databases = { database-resource-1 = "database-uuid-1" }  # and of each of its databases
+
+In `[takes_over]`, `databases` gives every database the footprint names, each its own id, and is
+left out for an app with none. Such a file creates no app or database. The landlord's kept list is
+given with it, and has to hold the same ids (`take_over_file`).
+
 In `[creates]`, `app` is only for an app onboarding creates, by the name `[deploys]` gives it, from
 the repository `resource` names; `databases` names, among the footprint's, those it creates. Each is
 optional: an app or database the footprint names that onboarding doesn't create already exists. One
@@ -78,6 +86,7 @@ MIGRATIONS: Final = "migrations"
 MIGRATIONS_KEYS: Final = frozenset({"command", "path", "databases"})
 APP_AT: Final = tuple(each.name for each in fields(AppAt))
 CREATES: Final = "creates"
+TAKES_OVER: Final = "takes_over"
 NETWORKS: Final = ("instance_network", "apps_network")
 CHANGE_MANAGER: Final = "change_manager"
 APP: Final = "app"
@@ -134,6 +143,15 @@ class Creates:
         return replace(self, app=app, databases=databases)
 
 
+@dataclass(frozen=True)
+class TakesOver:
+    """The hosting's ids of the app the footprint names, and of its databases, in the footprint's
+    order."""
+
+    app: str
+    databases: tuple[str, ...]
+
+
 def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarded:
     """Onboarding's entry, by the command run by `by`, for `client`'s member the file names. It
     names no feature on: the command names them once the landlord has created what it asks."""
@@ -142,12 +160,9 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
     except tomllib.TOMLDecodeError:
         # Not swallowed: refused in fixed words, since the parse's message can repeat the text.
         raise OnboardingFileError("the file isn't TOML") from None
-    _exactly(
-        given,
-        {*TEXTS, NPM, CHECKS_HOLD_SECRETS, COMMANDS, DATABASES, DEPLOYS, MIGRATIONS, CREATES},
-        {*TEXTS, NPM, CHECKS_HOLD_SECRETS},
-        "the file",
-    )
+    required = {*TEXTS, NPM, CHECKS_HOLD_SECRETS}
+    optional = {COMMANDS, DATABASES, DEPLOYS, MIGRATIONS, CREATES, TAKES_OVER}
+    _exactly(given, required | optional, required, "the file")
     texts = {key: _text(given[key], key) for key in TEXTS}
     npm = _flag(given[NPM], NPM)
     _flag(given[CHECKS_HOLD_SECRETS], CHECKS_HOLD_SECRETS)
@@ -180,6 +195,29 @@ def checks_hold_secrets_from(text: str) -> bool:
     """The Warden's answer, in the file whose text `onboarding_from` took: whether any workflow
     that runs on a pushed branch holds a production secret."""
     return _flag(tomllib.loads(text).get(CHECKS_HOLD_SECRETS), CHECKS_HOLD_SECRETS)
+
+
+def takes_over_from(text: str, footprint: Onboarded, creates: Creates) -> TakesOver | None:
+    """The ids the file's `[takes_over]` gives for `footprint`'s app and databases, or None when it
+    has none. `footprint` and `creates` are what the same text gives."""
+    given = tomllib.loads(text)
+    if TAKES_OVER not in given:
+        return None
+    what = f"the file's {TAKES_OVER}"
+    table = _table(given[TAKES_OVER], what)
+    _exactly(table, {APP, DATABASES}, {APP}, what)
+    if footprint.deploys is None:
+        raise OnboardingFileError(f"{what} has an app, but the footprint names none")
+    if creates.names:
+        raise OnboardingFileError(f"{what} takes over an app, so {CREATES} can't create anything")
+    ids = _table(table.get(DATABASES, {}), f"{what}.{DATABASES}")
+    if set(ids) != set(footprint.databases):
+        raise OnboardingFileError(f"{what} doesn't name just the footprint's databases")
+    app = _text(table[APP], f"{TAKES_OVER}.{APP}")
+    databases = tuple(_text(ids[name], f"{TAKES_OVER}.{DATABASES}") for name in footprint.databases)
+    if len({app, *databases}) != 1 + len(databases):
+        raise OnboardingFileError(f"{what} gives an id twice")
+    return TakesOver(app, databases)
 
 
 def _exactly(given: dict[str, object], allowed: set[str], required: set[str], what: str) -> None:

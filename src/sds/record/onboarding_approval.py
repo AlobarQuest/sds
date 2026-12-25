@@ -24,6 +24,7 @@ The member's record refuses three entries, inside the member's lock, after its r
 **An approved takeover is applied by nothing yet.** Once the client approves an onboarding that
 takes over an existing app (`take_over`), the record still refuses both of the last two: the member
 is onboarded only once the app has been taken over, and this release has no code that does it.
+`take_over_approved` gives that onboarding, and still does once another is proposed after it.
 """
 
 from collections.abc import Sequence
@@ -67,6 +68,25 @@ def approved(entries: Sequence[MemberEntry]) -> OnboardingProposed | None:
         return None
     answer = answer_to(entries, proposed)
     return proposed if answer is not None and answer.answer is Answer.APPROVE else None
+
+
+def take_over_approved(entries: Sequence[MemberEntry]) -> OnboardingProposed | None:
+    """The last onboarding the client approved, when it takes over an app and isn't in force;
+    otherwise None. One proposed after it changes nothing here until the client approves it."""
+    agreed = {
+        entry.fingerprint
+        for entry in entries
+        if type(entry) is OnboardingAnswered and entry.answer is Answer.APPROVE
+    }
+    proposed = [
+        entry
+        for entry in entries
+        if type(entry) is OnboardingProposed and entry.fingerprint in agreed
+    ]
+    if not proposed or proposed[-1].take_over is None:
+        return None
+    force = in_force(entries)
+    return None if force is not None and force.proposed == proposed[-1] else proposed[-1]
 
 
 def replaced_now(entries: Sequence[MemberEntry]) -> Fingerprint | None:

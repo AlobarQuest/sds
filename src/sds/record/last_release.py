@@ -47,16 +47,14 @@ from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.migrate import last_migration, number_of
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import rows_for
-from sds.record.samples import about_member, every_kind, take_overs_proposed, with_every_part
+from sds.record.samples import about_member, every_kind, with_every_part
 
 CHECK: Final = "the last release reads what this code writes"
 LIST: Final = Path(__file__).with_name("last_release.toml")
 CODE: Final = Path(__file__).parents[1]
 READERS: Final = ("record/bodies.py", "record/samples.py")
 MEMBER: Final = MemberName("client", "member")
-READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = tuple(
-    (OnboardingProposed.__name__, body) for body in take_overs_proposed()
-)
+READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = ()
 
 Fields = Mapping[str, frozenset[str]]
 

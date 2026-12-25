@@ -80,13 +80,13 @@ def onboarding_shown(onboarding: Onboarding) -> str:
     if "replaces" in content:
         replaces = f"<p>{text.ONBOARDING_REPLACES} {_fingerprint(content['replaces'])}</p>"
     if "take_over" in content:
-        takes_over = f"<h3>{text.TAKE_OVER}</h3>{_take_over(content['take_over'])}"
+        takes_over = f"<h3>{text.TAKE_OVER}</h3>{_take_over(content)}"
     fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
     return (
         f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>{replaces}"
         f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
         f"{takes_over}"
-        f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content['missing'])}"
+        f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content)}"
         f"<h3>{text.ONBOARDING_READINESS}</h3>"
         f"{_readiness(content)}{_not_backed_up(content)}"
     )
@@ -185,7 +185,9 @@ def _migrations(migrations: object) -> str:
     )
 
 
-def _missing(missing: list[Mapping[str, Any]]) -> str:
+def _missing(content: Mapping[str, Any]) -> str:
+    """What's missing, and for a takeover, what the ones that exist are."""
+    missing = content["missing"]
     if not missing:
         return f"<p>{text.NOTHING_MISSING}</p>"
     items = "".join(
@@ -193,21 +195,23 @@ def _missing(missing: list[Mapping[str, Any]]) -> str:
         f"{_said(text.ADDED_BY_TEXT.get(each['added_by'], each['added_by']))}</li>"
         for each in missing
     )
-    return f"<ul>{items}</ul>"
+    taken = f"<p>{text.EXISTING_ARE_TAKEN_OVER}</p>" if "take_over" in content else ""
+    return f"<ul>{items}</ul>{taken}"
 
 
 def _readiness(content: Mapping[str, Any]) -> str:
-    """Each feature's answer, whether it's on once the client approves, and each thing that couldn't
-    be read for it, and why."""
+    """Each feature's answer, whether it's on once the client approves, or once the app is taken
+    over, and each thing that couldn't be read for it, and why."""
     readiness, unread = content["readiness"], content.get("unread", [])
     if not readiness:
         return f"<p>{text.NO_READINESS}</p>"
     footprint = {**content["footprint"], "databases": _databases(content)}
     on = [feature.value for feature in features_on({**content, "footprint": footprint})]
+    comes_on = text.ON_ONCE_TAKEN_OVER if "take_over" in content else text.ON_ONCE_APPROVED
     items = "".join(
         f"<li>{_said(each['feature'])}: "
         f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}. "
-        f"{text.ON_ONCE_APPROVED if each['feature'] in on else text.OFF_ONCE_APPROVED}"
+        f"{comes_on if each['feature'] in on else text.OFF_ONCE_APPROVED}"
         f"{_why([item for item in unread if item['feature'] == each['feature']])}</li>"
         for each in readiness
     )
@@ -219,7 +223,9 @@ def _not_backed_up(content: Mapping[str, Any]) -> str:
     names = databases_not_ready(_databases(content), content["missing"])
     if not names:
         return ""
-    return f"<p>{text.NOT_BACKED_UP}: {_names(list(names))}.</p>"
+    takes_over = "take_over" in content
+    said = text.NOT_BACKED_UP_ONCE_TAKEN_OVER if takes_over else text.NOT_BACKED_UP
+    return f"<p>{said}: {_names(list(names))}.</p>"
 
 
 def _databases(content: Mapping[str, Any]) -> list[str]:
@@ -257,22 +263,29 @@ def _creates(creates: Mapping[str, Any], footprint: Mapping[str, Any]) -> str:
     return f"<ul>{''.join(f'<li>{item}</li>' for item in items)}</ul>"
 
 
-def _take_over(given: Mapping[str, Any]) -> str:
+def _take_over(content: Mapping[str, Any]) -> str:
     """What a takeover would take, in plain words. Each part that couldn't be checked says so, and
-    why, in its place."""
+    why, in its place. Each database is shown by the footprint's name in the same place, which is
+    the name it would have; a list with more or fewer names shows none."""
+    given = content["take_over"]
     app, labels = given["app"], text.TAKE_OVER_LABELS
+    databases, names = given["databases"], _databases(content)
+    if len(names) != len(databases):
+        names = [""] * len(databases)
+    named = list(zip(names, databases, strict=True))
     rows = {
         labels["app"]: f"{_checked(app['name'], _said)} ({text.HOSTINGS_ID} {_said(app['uuid'])})",
         labels["source"]: _checked(given["source"], _source),
         labels["domains"]: _checked(given["domains"], _names),
         labels["settings"]: _checked(given["settings"], _names),
         labels["storage"]: _checked(given["storage"], lambda each: _listed(each, _storage)),
-        labels["databases"]: _listed(given["databases"], _taken_database),
+        labels["databases"]: _listed(named, lambda each: _taken_database(*each)),
         labels["other_database_hosts"]: _other_hosts(given),
         labels["list_fingerprint"]: _fingerprint(given["list_fingerprint"]),
     }
     shown = "".join(f"<dt>{label}</dt><dd>{said}</dd>" for label, said in rows.items())
-    return f"<p>{text.TAKE_OVER_SAID}</p><dl>{shown}</dl>"
+    said = f"<p>{text.TAKE_OVER_SAID}</p><p>{text.STORAGE_NOT_BACKED_UP}</p>"
+    return f"{said}<dl>{shown}</dl>"
 
 
 def _checked(part: Any, show: Callable[[Any], str]) -> str:
@@ -282,7 +295,7 @@ def _checked(part: Any, show: Callable[[Any], str]) -> str:
     return show(part)
 
 
-def _listed(items: list[Mapping[str, Any]], show: Callable[[Mapping[str, Any]], str]) -> str:
+def _listed[T](items: list[T], show: Callable[[T], str]) -> str:
     if not items:
         return text.NONE
     return f"<ul>{''.join(f'<li>{show(each)}</li>' for each in items)}</ul>"
@@ -300,14 +313,16 @@ def _storage(storage: Mapping[str, Any]) -> str:
     return f"{kind}{name}, {text.SEEN_AT} {_said(storage['mount_path'])}{on_the_server}"
 
 
-def _taken_database(database: Mapping[str, Any]) -> str:
-    """The database, and whether its backup was restored in a test."""
+def _taken_database(name: str, database: Mapping[str, Any]) -> str:
+    """The database, by the name it would have and its id, and whether its backup was restored in a
+    test."""
     backup = database["backup"]
     answer, reason = backup["answer"], backup["reason"]
     said = _said(text.BACKUP_TEXT.get(str(answer), answer))
     why = "" if reason == "" else f" {_said(reason)}."
     return (
-        f"{_said(database['uuid'])}: {_said(database['engine'])}. {text.VERSION_OF_IT}: "
+        f"{_said(name)} ({text.HOSTINGS_ID} {_said(database['uuid'])}): "
+        f"{_said(database['engine'])}. {text.VERSION_OF_IT}: "
         f"{_checked(database['version'], lambda version: f'{_said(version)}.')} {said}{why}"
     )
 

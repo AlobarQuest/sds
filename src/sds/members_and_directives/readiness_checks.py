@@ -31,13 +31,19 @@ is couldn't check, never passed. So at a member's first onboarding Backups passe
 database, and Deploy never passes. Nothing here asks the landlord. Every other missing item is added
 outside SDS.
 
+`proofs` gives each database a takeover would take, by the landlord's name, and the answer of its
+backup's test restore. One that passed is ready for Backups. Any other isn't, and says why. It's
+missing in the words an existing database is, which `onboarding_proposal.databases_not_ready` finds
+it by, so it never keeps the others' backups off.
+
 What GitHub and the app return is checked by their modules before it gets here (rule 30); the
 redirect's read gives a check's `Result`. GitHub's
 couldn't check holds its HTTP status into `Unread`.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final, Protocol
 
 from sds.checks.result import Answer, Result
@@ -80,6 +86,9 @@ HTTPS: Final = "the app's HTTPS"
 NOT_YET: Final = "it isn't there until onboarding creates it"
 NOT_DEPLOYED: Final = "the app onboarding created reports no running commit yet"
 DOWN: Final = "the app was deployed, and reports no running commit now"
+PROOF_FAILED: Final = "its backup failed a test restore"
+PROOF_UNCHECKED: Final = "whether its backup restores couldn't be checked"
+NO_PROOFS: Final[Mapping[str, Answer]] = MappingProxyType({})
 
 
 class ReadsTheRepository(ReadsNpmsFiles, Protocol):
@@ -113,6 +122,7 @@ def readiness_of(
     checks_hold_secrets: bool,
     readers: Readers,
     created: frozenset[str] = frozenset(),
+    proofs: Mapping[str, Answer] = NO_PROOFS,
 ) -> Readiness:
     """Each feature's readiness for the member `footprint` is onboarding's entry for.
     `checks_hold_secrets` is the Warden's answer in the onboarding file."""
@@ -127,7 +137,7 @@ def readiness_of(
     if footprint.deploys is not None:
         deploy = _deploy(footprint.deploys, creates, created, readers, head, protection)
         features.append(_feature(ReadyFor.DEPLOY, deploy))
-    backups = [_backup(name, creates, created) for name in footprint.databases]
+    backups = [_backup(name, creates, created, proofs) for name in footprint.databases]
     features.append(_feature(ReadyFor.BACKUPS, backups))
     if footprint.deploys is not None:
         features.append(_feature(ReadyFor.MIGRATIONS, [_migrations(footprint)]))
@@ -193,11 +203,19 @@ def _behind(protection: Protection | Found) -> Found:
     return lacks(BEHIND_ITEM) if loose else PASSED
 
 
-def _backup(name: str, creates: frozenset[str], created: frozenset[str]) -> Found:
+def _backup(
+    name: str, creates: frozenset[str], created: frozenset[str], proofs: Mapping[str, Answer]
+) -> Found:
     if name in creates:
         asked = f"whether the database {name} is on the landlord's list"
         return Found(Missing(database_item(name), AddedBy.ONBOARDING), Unread(asked, NOT_YET))
-    return PASSED if name in created else _already_there(database_item(name))
+    if name in created or proofs.get(name) is Answer.PASSED:
+        return PASSED
+    there = _already_there(database_item(name))
+    if name not in proofs:
+        return there
+    why = PROOF_FAILED if proofs[name] is Answer.FAILED else PROOF_UNCHECKED
+    return Found(there.missing, Unread(f"whether {database_item(name)} can be backed up", why))
 
 
 def _already_there(what: str) -> Found:

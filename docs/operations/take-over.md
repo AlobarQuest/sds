@@ -8,6 +8,9 @@ it on the server; no instance can start it.
 the database, and the app keeps running as it is. Nothing here puts the app on a client's list, changes
 its networks, or asks the client to approve anything.
 
+`sds-onboard` then proposes what this lists to the client:
+[how](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs).
+
 It hasn't run against a real server yet. The tests run it against real PostgreSQL, with a fake Coolify,
 a fake Docker, and a fake bucket.
 
@@ -91,6 +94,15 @@ uploaded files.
 The list, its fingerprint, and each database's proof are kept in the landlord's state, in
 `take-overs/<client>.<the app's uuid>.json`. A run that finishes the list and proofs replaces the file. One
 that's refused or interrupted leaves it as it was. It goes into the nightly copy of the landlord's state.
+
+`sds-onboard` takes that file as it is. Copy it out, on the server, as root:
+
+```sh
+docker exec <landlord> cat "<SDS_LANDLORD_STATE>/take-overs/<client>.<the app's uuid>.json" > <file>
+```
+
+It holds no setting's value. Run this command again when the app has changed, or a backup's proof is old: the client
+approves the list as it was at this run.
 
 The backup stays in the client's bucket. A later run for the same database deletes the ones older than
 `SDS_LANDLORD_BACKUP_RETENTION_DAYS`, naming each first.
