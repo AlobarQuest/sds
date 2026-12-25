@@ -1,7 +1,6 @@
 """D-153, at Make, Verify, and Release: a stop on work that had ended there is lifted by the
 Warden's retry, and the work goes on to Watch and report without its stage run again; or the
-Warden's second close ends the work where it stands. Both are read, and neither act adds one yet
-(`test_rule_29.py`)."""
+Warden's second close ends the work where it stands."""
 
 from dataclasses import replace
 

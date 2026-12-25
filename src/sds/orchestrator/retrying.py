@@ -30,10 +30,10 @@ has nothing to retry (D-156 change 4). Each is refused as not stuck or waiting, 
 words, since the model gives none of them a retry. Closed or cancelled work is refused even when a
 stuck entry stands there, since the record alone takes a retry of it.
 
-The Warden may retry work that's closed or cancelled, and that SDS stopped at Watch and report where
-it stands (D-153): the retry names the stop and lifts it, and the stage runs again (`stop_to_lift`).
-A retry that lifts a stop at an earlier stage is read, and refused here until the last release reads
-it too (rule 29, `stop_the_warden_may_act_on`). Once the Warden has closed the work a second time, a
+The Warden may retry work that's closed or cancelled, and that SDS stopped where it stands, at Make
+or later (D-153): the retry names the stop and lifts it (`stop_to_lift`). At Watch and report the
+stage runs again; at an earlier stage the work goes on to Watch and report, and the stage where it
+stopped doesn't run again. Once the Warden has closed the work a second time, a
 retry is refused as closed, even when the first end was a cancel. Retrying any other stopped work
 isn't built yet, and it's refused in those words, not refused for good, even when the work is stuck
 too.
@@ -64,7 +64,7 @@ from sds.orchestrator.entries import (
     stages_said,
 )
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import Place, stop_the_warden_may_act_on
+from sds.orchestrator.place import Place, stop_on_ended_work
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import (
     WAITS_AT,
@@ -155,6 +155,6 @@ def _refusal_at_propose(
 
 def stop_to_lift(place: Place) -> Stopped | None:
     """The stop the Warden's retry lifts, where a retry can name it (`names_a_stop_at`): the stop on
-    ended work (`stop_the_warden_may_act_on`, D-153)."""
-    stop = stop_the_warden_may_act_on(place)
+    ended work (`stop_on_ended_work`, D-153)."""
+    stop = stop_on_ended_work(place)
     return stop if stop is not None and names_a_stop_at(stop.stage, stop.name) else None

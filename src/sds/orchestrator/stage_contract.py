@@ -80,6 +80,11 @@ LEFT_NOT_MAKES_LINE = (
 LEFT_NOT_A_WHY = "it said a launch was left without why: refused, or couldn't check"
 
 
+# What a branch SDS wrote is, in a line.
+ROUND_BRANCH = "round branch"
+ROLLBACKS_BRANCH = "rollback's branch"
+
+
 @dataclass(frozen=True)
 class RoundBranch:
     """A branch SDS wrote that this work's record names, for its `round`: `branch`, named for the
@@ -90,7 +95,7 @@ class RoundBranch:
     round: int
     branch: str
     commit: str
-    what: str = "round branch"
+    what: str = ROUND_BRANCH
 
 
 @dataclass(frozen=True)
@@ -332,7 +337,7 @@ def _reverts_branch(ask: str, replied: Replied) -> RoundBranch | None:
         return None
     if commit is None:
         return None
-    return RoundBranch(replied.round, rollback.branch, commit, "rollback's branch")
+    return RoundBranch(replied.round, rollback.branch, commit, ROLLBACKS_BRANCH)
 
 
 def _launch(ask: str, replied: Replied) -> str | None:

@@ -1,6 +1,5 @@
 """The Warden's second close of closed or cancelled work that no stop shows on, at Watch and report:
-it takes the number the next stop there would have, and ends the work there. It's read, and the act
-doesn't add it yet (`test_rule_29.py`)."""
+it takes the number the next stop there would have, and ends the work there."""
 
 import pytest
 

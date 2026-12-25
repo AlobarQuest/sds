@@ -89,7 +89,9 @@ def test_a_closed_and_cancelled_place_names_the_close_first(flow):
 
 
 def test_a_cancelled_and_stopped_place_names_the_cancel_first(flow):
-    place = stuck_at_release(flow, cancelled=cancel(flow), stopped=stop(flow))
+    """The stop is one no retry can name there: the second at its place."""
+    second = replace(stop(flow), number=2)
+    place = stuck_at_release(flow, cancelled=cancel(flow), stopped=second)
     assert refusal_to_retry(place, None, (), MOST_TRIES) is CantRetry.CANCELLED
 
 

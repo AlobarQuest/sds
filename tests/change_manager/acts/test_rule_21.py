@@ -6,9 +6,12 @@ from sds.orchestrator.entries import Cancelled, Retried
 from sds.orchestrator.stages import Stage
 from tests.change_manager.acts.test_from_the_page_to_the_record import (
     ENTRY,
+    ended_then_late,
+    ended_then_stopped,
     failed_drafts,
     held,
     late,
+    stopped,
     stuck,
     under_way,
 )
@@ -23,8 +26,20 @@ from tests.orchestrator.stuck.conftest import add_refusal, stuck_entry
         ("retry", stuck),
         ("retry", failed_drafts),
         ("lift", held),
+        ("close", lambda: ended_then_stopped(Stage.VERIFY, "cancelled")),
+        ("retry", lambda: ended_then_stopped(Stage.VERIFY, "cancelled")),
+        ("close", lambda: ended_then_late("cancelled")),
     ],
-    ids=["close before Make", "close", "retry", "retry at Propose", "lift"],
+    ids=[
+        "close before Make",
+        "close",
+        "retry",
+        "retry at Propose",
+        "lift",
+        "close of ended work that stopped",
+        "retry of ended work that stopped",
+        "close of ended work that's late",
+    ],
 )
 def test_rule_21_a_wardens_act_sent_twice_adds_one_entry(act, make, people):
     flow = make()
@@ -47,8 +62,9 @@ def test_rule_21_an_old_retry_form_doesnt_act_on_work_stuck_again_in_the_same_ro
     assert warden.does("retry").status_code == 303
 
 
-def test_rule_21_a_cancel_sent_twice_adds_one_entry(people):
-    flow = under_way(Stage.MAKE)
+@pytest.mark.parametrize("make", [under_way, stopped])
+def test_rule_21_a_cancel_sent_twice_adds_one_entry(make, people):
+    flow = make(Stage.MAKE)
     client, _warden = people(flow)
     action = client.forms()["cancel"]["action"]
     assert [client.post(action).status_code for _ in range(2)] == [303, 409]

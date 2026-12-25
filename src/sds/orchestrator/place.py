@@ -267,13 +267,6 @@ def stop_on_ended_work(place: Place) -> Stopped | None:
     return stopped if (stopped.stage, stopped.round) == (place.stage, place.round) else None
 
 
-def stop_the_warden_may_act_on(place: Place) -> Stopped | None:
-    """`stop_on_ended_work`, at Watch and report alone. The last release can't read a retry or a
-    second close that names a stop at an earlier stage, so the Warden's acts add neither until it
-    does (rule 29)."""
-    return stop_on_ended_work(place) if place.stage is Stage.WATCH_AND_REPORT else None
-
-
 def stop_a_second_close_names(place: Place) -> int | None:
     """The number a second close that counts here names, or None when none counts (D-153): the stop
     on ended work (`stop_on_ended_work`); or, at Watch and report, where ended work may wait past

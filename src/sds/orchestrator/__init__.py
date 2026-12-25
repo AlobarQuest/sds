@@ -44,23 +44,24 @@ A cancel is an entry that names the person at the client who made it, at the sta
 stands. The client may cancel work they asked for, or work they or a directive approved, until
 Release starts; never work a house rule approved. Work cancelled before Make goes no further, and
 it isn't waiting, so it's never past its limit. Work cancelled at Make or later goes on to Watch and
-report, which deletes its round branches (D-148), and only there is it held to a limit. The path
-gives one of three answers: stored, refused with its refusal by name, or couldn't check with a
-reason.
+report, which deletes its round branches (D-148), and only there is it held to a limit. A cancel of
+work SDS stopped lifts the stop. The path gives one of three answers: stored, refused with its
+refusal by name, or couldn't check with a reason.
 
 A close is an entry that names the Warden who made it, at the stage where the work stands, and it's
 the only entry the close adds (rule 7). The Warden may close a request that came to them, or work
-that SDS raised as stuck, or work SDS stopped at Make or later, until it's cancelled or closed;
-closing work stopped before Make isn't built. Such a close lifts the stops before it (D-150). The
+that SDS raised as stuck, or unfinished work at any stage that SDS stopped or that's past its time
+limit, until it's cancelled or closed. A close lifts the stops before it (D-150). The
 first of a cancel and a close in the record wins. Work closed before Make goes no further, and it's
 never past its limit; work closed at Make or later goes on to Watch and report as cancelled work
 does. The close path gives the same three answers as the cancel path.
 
-Work closed or cancelled that SDS then stopped at Watch and report may be retried by the Warden,
-which lifts the stop and runs the stage again, or closed by the Warden a second time (D-153). The
-second close is Watch and report's account, naming each round branch left; it ends the work where it
-stands, with no stage run and no call placed, it's never past its limit, and no retry or close after
-it is taken.
+Work closed or cancelled that SDS then stopped, at Make or later, may be retried by the Warden,
+which lifts the stop: Watch and report runs again, and work stopped at an earlier stage goes on to
+it, without running that stage again. Or the Warden closes it a second time (D-153), which they may
+also do once it's past Watch and report's time limit with no stop. The second close is Watch and
+report's account, naming each branch left; it ends the work where it stands, with no stage run and
+no call placed, it's never past its limit, and no retry or close after it is taken.
 
 Each station is told the work's name outside the record with its call: its id and its first entry's
 time (`work_name`). Every name SDS makes from a work for something outside the record, a launch, an

@@ -1,6 +1,5 @@
 """The client's cancel counts after a stop, until Release starts, and lifts the stop, as the
-Warden's close does (D-150). It's read, and the act refuses stopped work until the last release
-reads it too (`test_rule_29.py`)."""
+Warden's close does (D-150)."""
 
 import pytest
 

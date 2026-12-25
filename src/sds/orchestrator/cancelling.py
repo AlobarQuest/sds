@@ -1,7 +1,8 @@
 """Who may cancel a work, read from where it stands and nothing else (D-109).
 
-The client may cancel their own work until Release starts: work they asked for, or work they or a
-directive approved at Decide. For held work, Release starts again only when the retry's Release
+The client may cancel their own work until Release starts, whether or not SDS stopped it: work they
+asked for, or work they or a directive approved at Decide. A cancel of stopped work lifts the stop
+(`Place.cancelled`). For held work, Release starts again only when the retry's Release
 starts, so the client may cancel it from the hold at Watch and report, and once the conveyor has
 moved it to Make after the Warden's lift, until the retry's Release starts (D-156,
 `Place.release_started`). Between the lift and that move, while the work still stands at Watch and
@@ -9,9 +10,8 @@ report, the client's say there is over, and the cancel is refused as the hold li
 approved the work. Work a house rule approved isn't theirs to cancel (rule 8). Work that came in
 because something happened, with no approval at Decide, isn't theirs to cancel either: they refuse
 it at Decide (HQ decision D-114). Nor is work the Warden closed: the first of a cancel and a close
-in the record wins. The record reads a cancel of stopped work as ending it (`Place.cancelled`), and
-it's refused here until the last release reads it so too (rule 29). A fact that this needs and that
-can't be read is couldn't check, never a refusal and never a pass.
+in the record wins. A fact that this needs and that can't be read is couldn't check, never a refusal
+and never a pass.
 """
 
 from dataclasses import dataclass
@@ -23,7 +23,6 @@ from sds.orchestrator.place import THE_CLIENTS, Place
 
 class CantCancel(Enum):
     FINISHED = "the work is finished"
-    STOPPED = "the work is stopped"
     CANCELLED = "the work is already cancelled"
     CLOSED = "the Warden closed the work"
     RELEASE_STARTED = "the work's Release has started"
@@ -65,8 +64,6 @@ def _refusal_once_ended(place: Place) -> CantCancel | None:
         return CantCancel.CANCELLED
     if place.closed is not None:
         return CantCancel.CLOSED
-    if place.stopped is not None:
-        return CantCancel.STOPPED
     if place.finished:
         return CantCancel.FINISHED
     if place.release_started:
