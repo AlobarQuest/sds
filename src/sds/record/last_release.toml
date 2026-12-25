@@ -1,6 +1,6 @@
 # What the last release reads from a record. `sds.record.last_release` writes it, never a
 # person, and `docs/operations/release-of-sds.md` says when.
-commit = "361ee30599a037fd468634c1280194f79f4eddc0"
+commit = "21f11273a4e841f1d46bbb3ad742e521090f853a"
 migration = "0002_member_entries"
 
 [reads]
@@ -212,6 +212,38 @@ OnboardingProposed = [
     "readiness.answer",
     "readiness.feature",
     "replaces",
+    "take_over",
+    "take_over.app",
+    "take_over.app.name",
+    "take_over.app.name.couldnt_check",
+    "take_over.app.uuid",
+    "take_over.databases",
+    "take_over.databases.backup",
+    "take_over.databases.backup.answer",
+    "take_over.databases.backup.reason",
+    "take_over.databases.engine",
+    "take_over.databases.uuid",
+    "take_over.databases.version",
+    "take_over.databases.version.couldnt_check",
+    "take_over.domains",
+    "take_over.domains.couldnt_check",
+    "take_over.list_fingerprint",
+    "take_over.other_database_hosts",
+    "take_over.other_database_hosts.host",
+    "take_over.other_database_hosts.settings",
+    "take_over.settings",
+    "take_over.settings.couldnt_check",
+    "take_over.settings_whose_host_couldnt_be_checked",
+    "take_over.source",
+    "take_over.source.branch",
+    "take_over.source.couldnt_check",
+    "take_over.source.repository",
+    "take_over.storage",
+    "take_over.storage.couldnt_check",
+    "take_over.storage.host_path",
+    "take_over.storage.kind",
+    "take_over.storage.mount_path",
+    "take_over.storage.name",
     "unread",
     "unread.feature",
     "unread.reason",
