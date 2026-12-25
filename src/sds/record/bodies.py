@@ -75,7 +75,17 @@ from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMay
 from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import FieldError, Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
-from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
+from sds.record.member_parts import (
+    AppAt,
+    DirectiveChanged,
+    DirectiveSet,
+    HouseRuleSwitched,
+    HowOnboarded,
+    Onboarded,
+    VersionLimitChanged,
+    VersionLimitSet,
+    subject_and_number,
+)
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.record_backups import RecordBackedUp
 from sds.record.take_over_body import take_over_of
@@ -771,6 +781,43 @@ def _version_limit_set(common: MemberCommon, name: str, fields: Fields) -> Membe
     return VersionLimitSet(**common, dependency=name, below=fields.text("below"))
 
 
+def _directive_changed_body(entry: DirectiveChanged) -> dict[str, object]:
+    return {"on": entry.on}
+
+
+def _directive_changed(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    """Its kind of change and its number are the row's name, as each change's subject and number
+    are."""
+    kind, number = subject_and_number(name)
+    return DirectiveChanged(**common, kind=kind, number=number, on=fields.take("on", bool))
+
+
+def _version_limit_changed_body(entry: VersionLimitChanged) -> dict[str, object]:
+    return {"below": entry.below}
+
+
+def _version_limit_changed(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    dependency, number = subject_and_number(name)
+    return VersionLimitChanged(
+        **common, dependency=dependency, number=number, below=fields.text_or_none("below")
+    )
+
+
+def _house_rule_switched_body(entry: HouseRuleSwitched) -> dict[str, object]:
+    return {"on": entry.on, "reason": entry.reason}
+
+
+def _house_rule_switched(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    rule, number = subject_and_number(name)
+    return HouseRuleSwitched(
+        **common,
+        rule=int(rule),
+        number=number,
+        on=fields.take("on", bool),
+        reason=fields.text("reason"),
+    )
+
+
 MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {
     Reported: Kind(_reported_body, _reported),
     Onboarded: Kind(_onboarded_body, _onboarded),
@@ -778,4 +825,7 @@ MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {
     OnboardingAnswered: Kind(_onboarding_answered_body, _onboarding_answered),
     DirectiveSet: Kind(_no_member_body, _directive_set),
     VersionLimitSet: Kind(_version_limit_set_body, _version_limit_set),
+    DirectiveChanged: Kind(_directive_changed_body, _directive_changed),
+    VersionLimitChanged: Kind(_version_limit_changed_body, _version_limit_changed),
+    HouseRuleSwitched: Kind(_house_rule_switched_body, _house_rule_switched),
 }

@@ -1,5 +1,6 @@
-"""The entries that hold a member's parts: onboarding's first entry, and the client's directives and
-version limits (D-102; rules 7, 11). Each is added through the record's one path and never changed.
+"""The entries that hold a member's parts: onboarding's first entry, the client's directives and
+version limits, and the Warden's switch of a house rule (D-102; rules 7, 8, 11). Each is added
+through the record's one path and never changed.
 
 `Onboarded` is onboarding's entry. It holds the member's footprint (`FootprintEntry`): its GitHub
 repository, the landlord's name for it, whether the footprint names npm, the commands it picks for a
@@ -14,7 +15,14 @@ is in force in its place (`sds.record.onboarding_in_force`).
 
 `DirectiveSet` is a directive for one declared kind of change, and `VersionLimitSet` a version limit
 for one dependency; only a person at the client sets either. Each is named by its kind or its
-dependency.
+dependency, so a member has one for each, which is its subject's first change.
+
+Each later change is an entry of its own (rule 28), a `Change`: `DirectiveChanged` turns a directive
+on or off, and `VersionLimitChanged` sets a version limit or removes it, each only by a person at
+the client; `HouseRuleSwitched` turns house rule 4 or 5 off or on for the member, only by the
+Warden. A change is named by its subject and its number, counted from 1 for each subject, an entry
+of the first two kinds included. So the same change sent twice is one entry, and two people who each
+send the next change conflict. Which change is in force is `sds.record.changes_in_force`'s to say.
 
 Each entry is checked as it's made, by the same checks the part it gives out makes, so an entry
 the record holds always gives its part. A refusal names the fact that's wrong, never its value.
@@ -24,6 +32,7 @@ from dataclasses import asdict, dataclass, fields
 from enum import Enum
 from typing import Final
 
+from sds.members_and_directives.declared import require_a_name
 from sds.members_and_directives.directives import Directive
 from sds.members_and_directives.footprint import (
     Databases,
@@ -33,6 +42,7 @@ from sds.members_and_directives.footprint import (
     Migrations,
     ReleasePart,
 )
+from sds.members_and_directives.house_rules import TurnedOff
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.people import Client, Member
 from sds.members_and_directives.readiness import ReadyFor
@@ -44,6 +54,8 @@ from sds.record.member_entries import MemberEntry
 ONBOARDING: Final = "onboarding"
 # A `Client` needs an identification method; an entry checks its part for a client it names only.
 CHECKED_AT_ADD: Final = "the member's record, as an entry is made"
+# What stands between a change's subject and its number, in its name.
+_NUMBERED: Final = ", change "
 
 
 class HowOnboarded(Enum):
@@ -222,6 +234,109 @@ class VersionLimitSet(MemberEntry):
 
     def limit(self, member: Member) -> VersionLimit:
         return VersionLimit(member=member, dependency=self.dependency, below=self.below)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Change(MemberEntry):
+    """A change to one subject for the member: change `number` of it. `subject` is its text in the
+    entry's name."""
+
+    number: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a change is numbered from 1")
+
+    @property
+    def subject(self) -> str:
+        raise NotImplementedError
+
+    @property
+    def name(self) -> str:
+        return f"{self.subject}{_NUMBERED}{self.number}"
+
+
+def subject_and_number(name: str) -> tuple[str, int]:
+    """The two that make a change's name. Raises `ValueError` for a name with no number."""
+    subject, _, number = name.rpartition(_NUMBERED)
+    return subject, int(number)
+
+
+@dataclass(frozen=True, kw_only=True)
+class DirectiveChanged(Change):
+    """The directive for the declared kind of change `kind` names, turned on or off (rule 7)."""
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    kind: str
+    on: bool
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_on(self.on)
+        self.directive(_checked(self))
+
+    @property
+    def subject(self) -> str:
+        return self.kind
+
+    def directive(self, member: Member) -> Directive:
+        return Directive(member, self.kind, KINDS_OF_CHANGE)
+
+
+@dataclass(frozen=True, kw_only=True)
+class VersionLimitChanged(Change):
+    """The version limit of `dependency`: no version at or past `below`, or no limit when it's
+    None (D-137)."""
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    dependency: str
+    below: str | None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        require_a_name("a version limit's dependency", self.dependency)
+        self.limit(_checked(self))
+
+    @property
+    def subject(self) -> str:
+        return self.dependency
+
+    def limit(self, member: Member) -> VersionLimit | None:
+        if self.below is None:
+            return None
+        return VersionLimit(member=member, dependency=self.dependency, below=self.below)
+
+
+@dataclass(frozen=True, kw_only=True)
+class HouseRuleSwitched(Change):
+    """House rule `rule` turned off for the member, or on again, and why. Only one that can be
+    turned off is ever switched (`house_rules.TurnedOff`)."""
+
+    by_whom = frozenset({ActorKind.WARDEN})
+
+    rule: int
+    on: bool
+    reason: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_on(self.on)
+        # It refuses a rule that isn't one, or that can't be turned off.
+        TurnedOff(_checked(self), self.rule)
+        if type(self.reason) is not str or not self.reason.strip():
+            raise ValueError("a house rule's switch says why")
+
+    @property
+    def subject(self) -> str:
+        return str(self.rule)
+
+
+def _check_on(on: object) -> None:
+    if type(on) is not bool:
+        raise ValueError("a switch is on or off")
 
 
 def _checked(entry: MemberEntry) -> Member:

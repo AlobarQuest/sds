@@ -33,7 +33,14 @@ from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.member_entries import Reported
-from sds.record.member_parts import ONBOARDING, HowOnboarded, VersionLimitSet
+from sds.record.member_parts import (
+    ONBOARDING,
+    Change,
+    HouseRuleSwitched,
+    HowOnboarded,
+    VersionLimitChanged,
+    VersionLimitSet,
+)
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import MEMBER_ROWS, row_of
 from sds.record.samples import (
@@ -197,8 +204,8 @@ def _checked_when_made(entry, text):
 def _checked_when_made_about_member(entry, text):
     """Whether the entry itself refuses any other text in place of `text`: a member's part is
     checked as it's made, all but its member's names, its actor's, what an onboarding proposed says
-    is missing, unread, or the branch of the app it creates, and a version limit's dependency, which
-    is any name."""
+    is missing, unread, or the branch of the app it creates, a version limit's dependency, which is
+    any name, and why a house rule is switched."""
     if type(entry) is Reported:
         return False
     free = (entry.member.client, entry.member.name, entry.by.name)
@@ -206,7 +213,11 @@ def _checked_when_made_about_member(entry, text):
         free += tuple(texts_of((*entry.missing, *entry.readiness, *(entry.unread or ()))))
         app = None if entry.creates is None else entry.creates.app
         free += () if app is None else (app.branch,)
-    return text not in free and not (type(entry) is VersionLimitSet and text == entry.dependency)
+    if isinstance(entry, VersionLimitSet | VersionLimitChanged):
+        free += (entry.dependency,)
+    if type(entry) is HouseRuleSwitched:
+        free += (entry.reason,)
+    return text not in free
 
 
 def test_rule_23_an_entry_with_no_secret_is_added(either, work):
@@ -294,7 +305,7 @@ def test_rule_23_every_string_a_member_row_holds_is_one_these_tests_put_a_secret
     for entry in about_member(member):
         row = MEMBER_ROWS.row_of(entry)
         given = {*texts_of(entry), *hexes_of(entry), row["zone"], *keys_of(row)}
-        if type(entry) is OnboardingProposed:
+        if isinstance(entry, OnboardingProposed | Change):
             given.add(entry.name)
         free = set(texts_in(row)) - given - FIXED
         assert free == set(), entry.name

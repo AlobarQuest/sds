@@ -6,9 +6,9 @@ repository, and whether it names npm are those of the onboarding in force: the l
 approved and the Warden put in force (`sds.record.onboarding_in_force`), never one only proposed.
 Which features are on for it are that onboarding's too: `feature` says so for one, its Release part
 names those that are off, and its databases name those that aren't ready to be backed up.
-Its directives and version limits are the entries the client set; none set is a read that passed and
-found none. A house rule covers what `HOUSE_RULE_KINDS` says it does, and none is turned off:
-nothing in the record turns one off yet.
+Its directives, its version limits, and the house rules turned off for it are the newest change of
+each (`sds.record.changes_in_force`); none set is a read that passed and found none. A house rule
+covers what `HOUSE_RULE_KINDS` says it does, unless it's turned off for the member.
 
 A record that can't be read, a member with no onboarding entry, and another client's member are
 each couldn't check: `Unread` where the contract gives one, or `MemberUnreadError`, and never an
@@ -24,12 +24,14 @@ from sds.instance.member_stations import MemberRepository
 from sds.members_and_directives.coverage import Known, Unread
 from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.footprint import Databases, Deploys, MakePart, ReleasePart
+from sds.members_and_directives.house_rules import TurnedOff
 from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.members_and_directives.readiness import ReadyFor
 from sds.members_and_directives.version_limits import VersionLimit
+from sds.record.changes_in_force import directives_on, limits_set, rules_turned_off
 from sds.record.member_entries import MemberEntry, MemberName
-from sds.record.member_parts import DirectiveSet, Onboarded, VersionLimitSet
+from sds.record.member_parts import Onboarded
 from sds.record.member_record import MemberList, MemberRecord
 from sds.record.onboarding_in_force import InForce, in_force
 
@@ -70,16 +72,19 @@ class MembersOnTheRecord:
             if client != self._client.name:
                 raise MemberUnreadError("the member is another client's")
             found, _, entries = self._onboarded(MemberName(client=client, name=member))
-            directives = tuple(e.directive(found) for e in entries if type(e) is DirectiveSet)
+            directives = directives_on(entries, found)
+            turned_off = tuple(TurnedOff(found, rule) for rule in rules_turned_off(entries))
         except (MemberUnreadError, ValueError) as error:
             # Not swallowed: what's known is unread, with its reason. A directive the record holds
             # for a kind no longer declared is a `ValueError`, named by its type.
             return Unread(_why(error))
-        return found, Known(directives=directives, house_rule_kinds=HOUSE_RULE_KINDS, turned_off=())
+        return found, Known(
+            directives=directives, house_rule_kinds=HOUSE_RULE_KINDS, turned_off=turned_off
+        )
 
     def limits(self, member: MemberName) -> tuple[Member, tuple[VersionLimit, ...]]:
         found, _, entries = self._onboarded(member)
-        return found, tuple(e.limit(found) for e in entries if type(e) is VersionLimitSet)
+        return found, limits_set(entries, found)
 
     def release_part(self, member: MemberName) -> tuple[Member, ReleasePart]:
         found, force, _ = self._in_force(member)

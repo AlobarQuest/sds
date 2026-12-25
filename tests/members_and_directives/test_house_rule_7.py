@@ -31,7 +31,7 @@ from sds.members_and_directives.kinds_of_change import (
     WITHIN_ITS_MAJOR_VERSION,
 )
 from sds.members_and_directives.people import Client, Member, Portfolio
-from sds.members_and_directives.version_limits import VersionLimit
+from sds.members_and_directives.version_limits import ReadsVersionLimits, VersionLimit
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.installed import Installed, LockedDependency
 from sds.modules.npm_registry.advisories import NO_ADVISORY, Vulnerability
@@ -137,7 +137,7 @@ class HouseRule7Flow(Flow):
         assert isinstance(report, NpmReport)
         assert report.answer.taken is Taken.STORED
         self.work = report.answer.work
-        self.version_limits = Limits(limits)
+        self.version_limits: ReadsVersionLimits = Limits(limits)
         self.held = held
         self.decide = DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=Reads(known))
 
