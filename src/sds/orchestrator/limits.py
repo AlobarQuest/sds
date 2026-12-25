@@ -13,12 +13,16 @@ from sds.orchestrator.stages import Stage
 @dataclass(frozen=True)
 class PastLimit:
     """The work has waited at the stage for longer than its limit. It's an alert. `since` is when
-    the limit counted from: the arrival, or the Warden's last retry that counts (D-135)."""
+    the limit counted from: the arrival, or the Warden's last retry that counts (D-135).
+    `past_since_the_close` is whether it's also that long since the Warden closed the work at this
+    stage and round, or they didn't close it there: until then, a close may be that one, sent again
+    (`sds.orchestrator.closing`)."""
 
     work: str
     stage: Stage
     since: datetime
     limit: timedelta
+    past_since_the_close: bool = True
 
 
 class TimeLimits:
@@ -62,4 +66,10 @@ class TimeLimits:
         limit = self.of(place.stage)
         if now - since <= limit:
             return None
-        return PastLimit(place.work, place.stage, since, limit)
+        closed = place.closed
+        closed_here = closed is not None and (closed.stage, closed.round) == (
+            place.stage,
+            place.round,
+        )
+        since_the_close = closed is None or not closed_here or now - closed.at > limit
+        return PastLimit(place.work, place.stage, since, limit, since_the_close)

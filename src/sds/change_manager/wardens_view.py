@@ -47,7 +47,7 @@ from starlette.concurrency import run_in_threadpool
 
 from sds.change_manager import act_text
 from sds.change_manager import page_text as text
-from sds.change_manager.act_forms import WARDENS_FORMS, is_confirmed
+from sds.change_manager.act_forms import WARDENS_FORMS, is_confirmed, wardens_forms
 from sds.change_manager.caller import Caller, Exposure, ReadAnswer, Work
 from sds.change_manager.onboarding_pages import wardens_onboarding
 from sds.change_manager.page_routes import NONE_BY_THE_NAME, page_asked
@@ -301,11 +301,9 @@ def _acts(work: Work) -> str:
     link = link_under(WARDENS_WORKS_PATH, work.work)
     if link is None or work.place is None:
         return ""
-    place = work.place
     forms = "".join(
         form.shown(escaped(_act_path(link, len(work.entries), form.act)))
-        for form in WARDENS_FORMS
-        if form.act in place.may_do
+        for form in wardens_forms(work.place)
     )
     return f"<h2>{act_text.WARDENS_ACTS}</h2>{forms}" if forms else ""
 

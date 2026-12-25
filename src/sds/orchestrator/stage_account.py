@@ -38,8 +38,10 @@ there says.
   report's own line, naming each round branch, stays its own (D-152).
 
 The Warden's second close of ended work, at Make or later, is Watch and report's account (D-153): it
-names each round branch SDS left (`sds.watch_and_report.branches.branches_left`), by the name SDS
-gave it, or says that none was left.
+names each branch SDS left (`sds.watch_and_report.branches.branches_left`), by the name SDS gave it,
+and each it may have left (`branches_maybe_left`), since the record doesn't say what a write of it
+did, as when work ended at Make before the write's reply. Only with neither does it say that none
+was left.
 
 Work ended before Make keeps no account: nothing was made, and its close or cancel says enough.
 """
@@ -60,7 +62,7 @@ from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.release.settings_not_deployed import settings_set_but_not_deployed_at
 from sds.watch_and_report.app_back import RUNS_UNKNOWN, STILL_RUNNING
-from sds.watch_and_report.branches import all_branches, branches_left
+from sds.watch_and_report.branches import all_branches, branches_left, branches_maybe_left
 from sds.watch_and_report.health_after import FailedHealth, health_failed
 from sds.watch_and_report.read_again import is_a_read, merged_commit_of
 from sds.watch_and_report.revert import Stands, check_its_place, rollback_asked, stands
@@ -89,6 +91,7 @@ READ: Final = "Watch and report read that the app runs the commit {commit}"
 READ_COULDNT_CHECK: Final = "Watch and report couldn't check the running commit"
 
 BRANCH_LEFT: Final = "Watch and report left the {what} {branch}"
+BRANCH_MAYBE_LEFT: Final = "Watch and report may have left the {what} {branch}"
 NO_BRANCH_LEFT: Final = "Watch and report left no round branch"
 BRANCH_GONE: Final = "Watch and report deleted the {what} {branch}, or found it gone"
 
@@ -151,10 +154,16 @@ def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
 
 def account_of_the_second_close(place: Place, entries: Sequence[Entry]) -> str:
     """Watch and report's account for the Warden's second close, from `entries`, its record: each
-    round branch left, or that none was (D-153)."""
+    branch left, and each that may have been, or that none was (D-153)."""
     given = _given(place, entries)
-    left = [BRANCH_LEFT.format(what=each.what, branch=each.branch) for each in branches_left(given)]
-    return "; ".join(left) if left else NO_BRANCH_LEFT
+    said = [
+        *(BRANCH_LEFT.format(what=each.what, branch=each.branch) for each in branches_left(given)),
+        *(
+            BRANCH_MAYBE_LEFT.format(what=what, branch=branch)
+            for what, branch in branches_maybe_left(given)
+        ),
+    ]
+    return "; ".join(said) if said else NO_BRANCH_LEFT
 
 
 def _rollback(place: Place, given: Given) -> str:

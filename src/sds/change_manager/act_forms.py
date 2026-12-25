@@ -4,15 +4,18 @@ Each act has a form of its own, shown only when the read says the person may do 
 (`sds.change_manager.reading.Place.may_do`), with a box the person ticks to confirm it. The box is
 checked again when the form arrives (`is_confirmed`), since a browser needn't hold to `required`. A
 form names the work, and the Warden's how many entries its record held too, in its address, and
-holds nothing else.
+holds nothing else. What a close or a retry says it does depends on whether the work had ended
+(`wardens_forms`).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from sds.change_manager import act_text as text
 from sds.change_manager.answer_form import fields_of
+from sds.change_manager.reading import Place
 from sds.instance.web.wire import CANCEL, CLOSE, LIFT, RETRY
+from sds.orchestrator.stages import Stage
 
 CONFIRM: Final = "confirm"
 CONFIRMED: Final = "yes"
@@ -46,6 +49,22 @@ WARDENS_FORMS: Final = (
     ActForm(LIFT, text.LIFT_SAYS, text.LIFT_CONFIRMS, text.LIFT_BUTTON),
     ActForm(CLOSE, text.CLOSE_SAYS, text.CLOSE_CONFIRMS, text.CLOSE_BUTTON),
 )
+
+
+def wardens_forms(place: Place) -> tuple[ActForm, ...]:
+    """The form of each act the read says the Warden may do to the work now, saying what the act
+    does where the work stands. Work already closed or cancelled ends for good at a close; stopped
+    before Watch and report, a retry takes it there and runs no step again."""
+    says: dict[str, str] = {}
+    if place.closed or place.cancelled:
+        says[CLOSE] = text.CLOSE_ENDED_SAYS
+        if place.stage != Stage.WATCH_AND_REPORT.value:
+            says[RETRY] = text.RETRY_ENDED_SAYS
+    return tuple(
+        replace(form, says=says.get(form.act, form.says))
+        for form in WARDENS_FORMS
+        if form.act in place.may_do
+    )
 
 
 def is_confirmed(body: bytes) -> bool:

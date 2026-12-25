@@ -3,9 +3,7 @@ it (rule 21).
 
 `ANSWERS` says, for each kind of step the conveyor gives, which `WAYS` stand for work left there, so
 a new kind fails here until it has an answer; a new stage, or a new stage where work is stuck, is
-taken from the code's own lists. `NOT_YET` names the ways whose close is read and not added yet,
-since the last release can't read it (rule 29): each comes off when its close is turned on, and one
-that's closable while it's listed fails.
+taken from the code's own lists.
 """
 
 from datetime import timedelta
@@ -14,7 +12,7 @@ import pytest
 
 from sds.instance.web.may_do import TheWardenMay
 from sds.instance.web.wire import CLOSE
-from sds.intake.answers import STORED, Refusal, Taken
+from sds.intake.answers import STORED
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import FROM_MAKE, STUCK_AT, Closed, Lifted
 from sds.orchestrator.stages import Stage
@@ -126,17 +124,6 @@ WAYS = {
     "cancelled, then late": (ended_then_late("cancelled"), (LATE_AT,)),
 }
 
-# Ways whose close is read and refused until the last release reads it too (rule 29).
-NOT_YET = {
-    ("closed, then stopped", Stage.MAKE),
-    ("closed, then stopped", Stage.VERIFY),
-    ("closed, then stopped", Stage.RELEASE),
-    ("cancelled, then stopped", Stage.MAKE),
-    ("cancelled, then stopped", Stage.VERIFY),
-    ("closed, then late", LATE_AT),
-    ("cancelled, then late", LATE_AT),
-}
-
 GOES_ON = "a later step goes on by itself, and past its limit it's late"
 OVER = "the work is over, or was ended before Make, where nothing is left to end"
 ANSWERS = {
@@ -163,7 +150,6 @@ def test_rule_21_every_kind_of_step_has_an_answer_for_work_left_there():
     assert set(ANSWERS) == set(StepKind)
     named = {way for ways in ANSWERS.values() if isinstance(ways, tuple) for way in ways}
     assert named == set(WAYS)
-    assert set(EACH) >= NOT_YET
 
 
 @pytest.mark.parametrize(
@@ -176,15 +162,9 @@ def test_rule_21_the_warden_closes_work_left_unfinished_in_every_way(way, stage,
     assert place_of(flow).stage is stage
     may = TheWardenMay(flow.limits, lambda: flow.now, draft_tries=flow.draft_tries)
     offered = CLOSE in may(place_of(flow), flow.record.entries(flow.work))
-    before = list(flow.record.kept)
 
     answer = close(arrival(work=flow.work, at=flow.now), record=flow.record)
 
-    if (way, stage) in NOT_YET:
-        assert not offered
-        assert (answer.taken, answer.refusal) == (Taken.REFUSED, Refusal.CANT_CLOSE)
-        assert flow.record.kept == before
-        return
     assert offered
     assert answer == STORED
     assert isinstance(flow.record.kept[-1], Closed)

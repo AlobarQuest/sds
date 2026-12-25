@@ -3,10 +3,10 @@ every try, Make on work that SDS raised as stuck there (D-165), Verify on work w
 its time limit (D-135 and D-145, read for Verify), Release on work that SDS raised as stuck there,
 or on work waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and
 Watch and report on work SDS raised as stuck there after a failed health check, because a step of
-the rollback was refused, failed, or couldn't be checked (D-158, D-162), on work waiting there past
-its time limit on a failed health check after the release that SDS couldn't say was failing before
-the merge, for a candidate with no statement (D-157 A), or on work closed or cancelled that SDS
-stopped there (D-153).
+the rollback was refused, failed, or couldn't be checked (D-158, D-162), or on work waiting there
+past its time limit on a failed health check after the release that SDS couldn't say was failing
+before the merge, for a candidate with no statement (D-157 A). The Warden also retries work closed
+or cancelled that SDS stopped at Make or later, which lifts the stop (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only

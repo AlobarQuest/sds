@@ -190,7 +190,7 @@ def test_a_cancel_that_loses_the_race_to_release_is_refused_and_kept_with_no_eff
 
 def test_a_cancel_that_a_stop_came_in_before_is_stored_and_ends_the_work(flow, cancel):
     """The conveyor stops the work between the path's read and its add. The record reads the work as
-    cancelled, so the answer says so. A cancel sent once the work is stopped is refused."""
+    cancelled, so the answer says so."""
     flow.run_to(Stage.MAKE)
     stopped = Stopped(
         work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
@@ -210,16 +210,16 @@ def test_a_cancel_that_a_stop_came_in_before_is_stored_and_ends_the_work(flow, c
 
 
 def test_a_cancel_of_work_already_stopped_is_refused_and_adds_nothing(flow, cancel):
-    """Until the last release reads a cancel after a stop as this one does (rule 29)."""
-    flow.run_to(Stage.MAKE)
+    """Once Release has started. Before that, it's stored."""
+    flow.run_to(Stage.RELEASE)
     flow.record.add(
         Stopped(
-            work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="x"
+            work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="x"
         )
     )
     answer = cancel()
     assert answer.refusal is Refusal.CANT_CANCEL
-    assert CantCancel.STOPPED.value in answer.reason
+    assert CantCancel.RELEASE_STARTED.value in answer.reason
     assert flow.of(Cancelled) == []
 
 

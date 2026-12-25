@@ -34,20 +34,21 @@ record wins.
 A close of work SDS stopped lifts the stop (D-150), so stopped work from Make on goes on to Watch
 and report as other closed work does.
 
-The Warden may close a second time work that's closed or cancelled, and that SDS stopped at Watch
-and report where it stands (D-153, `stop_the_warden_may_act_on`): the second close ends the work
-there, and the stage doesn't run again. A second close of work stopped at an earlier stage, or late
-at Watch and report with no stop, is read (`sds.orchestrator.place.stop_a_second_close_names`), and
-refused here until the last release reads it too (rule 29). Any other close of closed or cancelled
-work is refused, and after the second close a third is refused as closed, even when the first end
-was a cancel. Every fact this reads is in `Place` or the `PastLimit` the act's caller gives, so
-there's no couldn't check here.
+The Warden may close a second time work that's closed or cancelled, and that SDS stopped where it
+stands, at Make or later, or that's past Watch and report's time limit with no stop (D-153,
+`sds.orchestrator.place.stop_a_second_close_names`): the second close ends the work there, and no
+stage runs again. A first close made at Watch and report gets that stage's time limit to take effect
+(`PastLimit.past_since_the_close`), so that close sent again is refused as closed. Ended work at an
+earlier stage with no stop goes on by itself, and any other close of closed or cancelled work is
+refused; after the second close a third is refused as closed, even when the first end was a cancel.
+Every fact this reads is in `Place` or the `PastLimit` the act's caller gives, so there's no
+couldn't check here.
 """
 
 from enum import Enum
 
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import Place, stop_the_warden_may_act_on
+from sds.orchestrator.place import Place, stop_a_second_close_names
 
 
 class CantClose(Enum):
@@ -60,7 +61,9 @@ class CantClose(Enum):
 def refusal_to_close(place: Place, past: PastLimit | None) -> CantClose | None:
     """None: the Warden may close the work. `past` is whether the work is past its limit at the
     close's time."""
-    if stop_the_warden_may_act_on(place) is not None:
+    ended_and_late = past is not None and past.past_since_the_close
+    waits = place.stopped is not None or ended_and_late
+    if waits and stop_a_second_close_names(place) is not None:
         return None
     if place.closed_by_the_warden:
         return CantClose.CLOSED

@@ -30,9 +30,20 @@ CLOSE_SAYS: Final = (
     "Close it: the work ends, and no release of it starts after that. Held work ends once you lift"
     " its hold."
 )
+# Of work already closed or cancelled, which only its stop or its time limit holds.
+CLOSE_ENDED_SAYS: Final = (
+    "Close it for good: the work, already closed or cancelled, ends where it stands, and SDS does"
+    " no more for it, such as deleting its branches or finishing a rollback. The record then names"
+    " each branch SDS left or may have left. A hold on its change stays until you lift it."
+)
 CLOSE_CONFIRMS: Final = "Yes, close this work"
 CLOSE_BUTTON: Final = "Close the work"
 RETRY_SAYS: Final = "Retry it: SDS tries the step again where the work stands."
+# Of work already closed or cancelled that stopped before Watch and report.
+RETRY_ENDED_SAYS: Final = (
+    "Retry it: SDS lifts the stop, and the work, already closed or cancelled, goes on to Watch and"
+    " report. The step where it stopped doesn't run again."
+)
 RETRY_CONFIRMS: Final = "Yes, retry this work"
 RETRY_BUTTON: Final = "Retry the work"
 LIFT_SAYS: Final = (

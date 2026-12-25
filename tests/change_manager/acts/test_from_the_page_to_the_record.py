@@ -15,6 +15,7 @@ from tests.change_manager.test_pages import Page
 from tests.decide.conftest import WHO_ANSWERED
 from tests.orchestrator.close.conftest import WHO_CLOSED
 from tests.orchestrator.conftest import InMemoryRecord
+from tests.orchestrator.ended_after_make.conftest import ENDED_AT, ended_at
 from tests.orchestrator.lift.conftest import held_work
 from tests.orchestrator.stuck.conftest import add_refusal, stuck_entry
 from tests.orchestrator.watch_and_report.conftest import Watching
@@ -63,6 +64,31 @@ def failed_drafts(*more):
     return flow
 
 
+def ended(stage, how):
+    return ended_at(stage, how).flow
+
+
+def ended_then_stopped(stage, how):
+    flow = ended(stage, how)
+    flow.record.add(
+        Stopped(
+            work=flow.work, stage=stage, round=1, at=flow.now, by=flow.instance, reason="made up"
+        )
+    )
+    return flow
+
+
+def ended_at_the_last_stage(how):
+    """Ended at Verify, and gone on to Watch and report."""
+    return ended_at(Stage.VERIFY, how).run_to(Stage.WATCH_AND_REPORT)
+
+
+def ended_then_late(how):
+    flow = ended_at_the_last_stage(how)
+    flow.now += PAST
+    return flow
+
+
 # Each work with the acts its page has for the Warden.
 WORKS = {
     **{f"under way at {stage.value}": (lambda at=stage: under_way(at), []) for stage in Stage},
@@ -71,6 +97,25 @@ WORKS = {
     "stuck": (stuck, ["close", "retry"]),
     "held": (held, ["close", "lift"]),
     "its drafts failed": (failed_drafts, ["close", "retry"]),
+    **{
+        f"{how} at {stage.value}": (lambda at=stage, by=how: ended(at, by), [])
+        for stage, how in ENDED_AT
+    },
+    **{
+        f"{how} at {stage.value}, then stopped": (
+            lambda at=stage, by=how: ended_then_stopped(at, by),
+            ["close", "retry"],
+        )
+        for stage, how in ENDED_AT
+    },
+    **{
+        f"{how}, at Watch and report": (lambda by=how: ended_at_the_last_stage(by), [])
+        for how in ("closed", "cancelled")
+    },
+    **{
+        f"{how}, then late": (lambda by=how: ended_then_late(by), ["close"])
+        for how in ("closed", "cancelled")
+    },
 }
 
 
@@ -143,9 +188,21 @@ def test_the_client_cancels_from_the_works_page_until_release_starts(stage, peop
     assert client.acts() == []
 
 
+@pytest.mark.parametrize("stage", [Stage.PROPOSE, Stage.DECIDE, Stage.MAKE, Stage.VERIFY])
+def test_the_client_cancels_stopped_work_from_its_page(stage, people):
+    flow = stopped(stage)
+    client, _warden = people(flow)
+    assert client.acts() == ["cancel"]
+    assert client.does("cancel").status_code == 303
+    [entry] = flow.of(Cancelled)
+    assert (entry.by, entry.stage, entry.round) == (WHO_ANSWERED, stage, 1)
+    assert client.acts() == []
+
+
+@pytest.mark.parametrize("make", [under_way, stopped])
 @pytest.mark.parametrize("stage", [Stage.RELEASE, Stage.WATCH_AND_REPORT])
-def test_once_release_starts_the_page_has_no_cancel_and_one_sent_is_refused(stage, people):
-    flow = under_way(stage)
+def test_once_release_starts_the_page_has_no_cancel_and_one_sent_is_refused(stage, make, people):
+    flow = make(stage)
     client, _warden = people(flow)
     assert client.acts() == []
     refused = client.post(f"{client.path}/cancel")

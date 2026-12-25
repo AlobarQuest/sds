@@ -91,7 +91,8 @@ def test_an_approval_that_allows_it_is_enough_when_the_door_cant_be_read(flow, a
     ("changes", "refusal"),
     [
         ({"release_started": True}, CantCancel.RELEASE_STARTED),
-        ({"stopped": "stopped"}, CantCancel.STOPPED),
+        ({"stopped": "stopped", "release_started": True}, CantCancel.RELEASE_STARTED),
+        ({"stopped": "stopped", "cancelled": "cancelled"}, CantCancel.CANCELLED),
         ({"cancelled": "cancelled"}, CantCancel.CANCELLED),
     ],
 )

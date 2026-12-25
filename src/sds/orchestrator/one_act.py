@@ -110,6 +110,12 @@ class Act:
             return None
         return f"the record doesn't read the work as {self.ended_as}"
 
+    def lost(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> IntakeAnswer | None:
+        """The answer that refuses `entry`, which the record doesn't read as stored, because
+        something came in before it: whether the person may act on the work as it now stands. None
+        when nothing there refuses it."""
+        return self.may(place, kept, entry.at)
+
 
 def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
     """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and
@@ -192,7 +198,7 @@ def _after_adding(act: Act, record: Record, entry: Entry) -> IntakeAnswer:
     unstored = act.unstored(place, entry, kept)
     if unstored is None:
         return STORED
-    lost = act.may(place, kept, entry.at)
+    lost = act.lost(place, entry, kept)
     if lost is None:
         return couldnt_check(unstored)
     return lost

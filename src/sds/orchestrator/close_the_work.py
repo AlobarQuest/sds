@@ -4,16 +4,16 @@ Make (D-165), at Release, or at Watch and report (D-158, D-162) (HQ decisions D-
 D-144, D-145, D-150, and D-152); closes held work too, inside Watch and
 report's limit or past it: work whose change SDS rolled back and holds at Watch and report, whose
 hold the Warden hasn't lifted (D-156); and closes a second time work closed or cancelled that SDS
-stopped at Watch and report (D-153).
+stopped at Make or later, or that's past Watch and report's time limit (D-153).
 
 A close arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the
 close's fields (rule 30), then the record is read, then whether the Warden may close the work at
 the close's time, against the time limits it's given (`sds.orchestrator.closing`), and then one
 entry is added: a `Closed`, at the stage and round where the work stands, naming the Warden the
-token checker names (rule 11). For a stop on ended work, it's the second close, which holds Watch
-and report's account naming each round branch left (`sds.orchestrator.stage_account`), and ends the
-work where it stands. It adds no approval, no answer, and no directive (rule 7), and
+token checker names (rule 11). For ended work, it's the second close, which holds Watch and
+report's account naming each branch left (`sds.orchestrator.stage_account`), and ends the work where
+it stands. It adds no approval, no answer, and no directive (rule 7), and
 touches nothing outside the record. The steps it shares with the client's cancel are
 `sds.orchestrator.one_act`'s.
 
@@ -22,9 +22,11 @@ can stop it, and another close can come in. Of a cancel and a close, the earlier
 record wins, so the path reads the record again after its add, or after the record refuses it as
 another close in the same place, and answers from it. A close that came after a cancel is kept
 with no effect, and is refused by name. A close after a stop counts, and lifts the stop (D-150). A
-second close names the stop it ends, and counts only when that stop shows on ended work at its place
-in the record: one that lost the race to a retry that lifted its stop is kept with no effect, and
-the second close of a later stop is a new entry. A second close sent again finds it already done.
+second close names the stop it ends, or, with no stop, the next one's number, and counts only when
+that's still so at its place in the record (`sds.orchestrator.place.stop_a_second_close_names`): one
+that lost the race to a retry that lifted its stop, or to the work's finish, is kept with no effect,
+and the second close of a later stop is a new entry. A second close sent again finds it already
+done.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -41,7 +43,7 @@ from sds.orchestrator.closing import refusal_to_close
 from sds.orchestrator.entries import Closed, Entry
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Act, Arrival, take
-from sds.orchestrator.place import Place, stop_the_warden_may_act_on
+from sds.orchestrator.place import Place, stop_a_second_close_names
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_account import account_of_the_second_close
 from sds.orchestrator.waiting import past_its_limit
@@ -70,12 +72,12 @@ def _may_close(
 
 
 class _Close(Act):
-    """A close of a stop on ended work is the second close, which names the stop it ends and which
-    `closed_again` holds."""
+    """A close of ended work is the second close, which names the stop it ends, or the next one's
+    number, and which `closed_again` holds."""
 
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Entry:
-        stop = stop_the_warden_may_act_on(place)
-        if stop is None:
+        ends_stop = stop_a_second_close_names(place)
+        if ends_stop is None:
             return super().made(place, kept, who, at)
         return Closed(
             work=place.work,
@@ -84,7 +86,7 @@ class _Close(Act):
             by=who,
             at=at,
             account=account_of_the_second_close(place, kept),
-            ends_stop=stop.number,
+            ends_stop=ends_stop,
         )
 
     def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
@@ -93,6 +95,12 @@ class _Close(Act):
         if place.closed_again == entry:
             return None
         return "the record doesn't read the work as closed a second time"
+
+    def lost(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> IntakeAnswer | None:
+        """By what ended the work first, whether or not it's late: late work that ended may be
+        closed again, which isn't what a close that lost was sent as."""
+        why = refusal_to_close(place, None)
+        return None if why is None else refused(Refusal.CANT_CLOSE, why.value)
 
 
 def _close(limits: TimeLimits) -> _Close:

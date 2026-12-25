@@ -1,8 +1,7 @@
 """Work closed or cancelled at Make or later that SDS then stopped where it stood, or that ran past
 Watch and report's time limit; and stopped work the client then cancelled.
 
-The Warden's and the client's acts refuse these until the last release reads what they'd add
-(rule 29), so the entries are added here by hand, as the acts will add them.
+The entries are added here by hand, as the acts add them; `test_the_acts.py` sends the acts.
 """
 
 from sds.orchestrator.entries import Cancelled, Closed, Retried, Stopped

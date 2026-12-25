@@ -103,6 +103,7 @@ def test_ended_work_with_no_stop_is_refused_as_ended(how):
 
 @pytest.mark.parametrize("how", ENDINGS)
 def test_ended_work_stopped_at_another_stage_is_refused_as_ended(how):
+    """The stop names Make, and the work stands at Verify."""
     ending = Ending(how)
     flow = ending.flow
     place = ending.place()
@@ -110,7 +111,7 @@ def test_ended_work_stopped_at_another_stage_is_refused_as_ended(how):
     flow.record.add(
         Stopped(
             work=flow.work,
-            stage=place.stage,
+            stage=Stage.MAKE,
             round=place.round,
             by=flow.instance,
             at=flow.now,
