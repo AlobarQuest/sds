@@ -27,7 +27,7 @@ from typing import Final
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.client_list import KEPT, LOCK
 from sds.landlord.credential_times import times_beside
-from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS, TAKE_OVERS
+from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, MOVES, RESTARTS, TAKE_OVERS
 from sds.landlord.launches import is_a_launch_name
 from sds.landlord.logs import log
 from sds.landlord.release_note import RELEASE_NOTE
@@ -36,9 +36,11 @@ from sds.landlord.release_note import RELEASE_NOTE
 COPIED: Final = "state-copied.json"
 RECORD: Final = ".json"
 # The journals whose records are each named by a client and an ask id, or an app's uuid.
-BY_CLIENT: Final = (RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS)
+BY_CLIENT: Final = (RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS, MOVES)
 # What `take_over` holds while it runs.
 TAKE_OVER_LOCK: Final = "take-over.lock"
+# What `hold_moves` holds across each read of the moves' records and what it does for them.
+MOVES_LOCK: Final = "moves.lock"
 _OPEN_FLAGS: Final = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 
 
@@ -90,7 +92,8 @@ class StateFiles:
     def _walked(
         self, folder: Path, never: "_Never", left_out: list[str]
     ) -> Iterator[tuple[Path, bytes]]:
-        locks = {self.state / LOCK, self.state / TAKE_OVER_LOCK, Path(f"{self.hashes}.lock")}
+        named = {self.state / each for each in (LOCK, TAKE_OVER_LOCK, MOVES_LOCK)}
+        locks = {*named, Path(f"{self.hashes}.lock")}
         known = {self.dumps, self.state / COPIED, *locks}
 
         def leave_out(path: Path, mark: str = "") -> None:

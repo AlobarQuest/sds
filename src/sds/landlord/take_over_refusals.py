@@ -18,14 +18,12 @@ from sds.checks.result import Answer
 from sds.landlord.asks import Landlord
 from sds.landlord.backups import POSTGRES
 from sds.landlord.clients import ListError
+from sds.landlord.coolify_labels import APP_LABEL, DATABASE_LABEL, NOT_A_PREVIEW, PREVIEW_LABEL
 from sds.landlord.created import read_records
 from sds.landlord.docker_proof import ProofDocker
 from sds.landlord.held_twice import holders_of
 from sds.landlord.vendors import Container, VendorFailed
 
-# How Coolify labels each container of an application's or a database's, with its uuid.
-APP_LABEL: Final = "coolify.applicationUuid"
-DATABASE_LABEL: Final = "coolify.databaseUuid"
 # What Coolify labelled a container with before it gave the uuid: its own number, which says nothing
 # here. A container that has it alone keeps it until its next deployment.
 OLD_APP_LABEL: Final = "coolify.applicationId"
@@ -36,8 +34,6 @@ NAMING_LABELS: Final = (
     "com.docker.compose.service",
     "coolify.name",
 )
-# The label of a preview's container, `0` for the application itself.
-PREVIEW_LABEL: Final = "coolify.pullRequestId"
 
 
 class TakeOverRefused(Exception):
@@ -141,4 +137,4 @@ def _running_unnamed(docker: ProofDocker, old: str, new: str, uuid: str) -> list
 
 
 def _is_running(container: Container) -> bool:
-    return container.running and container.labels.get(PREVIEW_LABEL, "0") == "0"
+    return container.running and container.labels.get(PREVIEW_LABEL, NOT_A_PREVIEW) == NOT_A_PREVIEW

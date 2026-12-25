@@ -54,4 +54,4 @@ def test_a_landlord_with_no_backups_set_has_no_schedule_for_it(copying):
     settings = _settings(copying)
     served = landlord_from(settings, FakeSender(), copying.backing.docker)
     assert served.state_copies is None
-    assert len(schedules(settings, served, threading.Event())) == 8
+    assert len(schedules(settings, served, threading.Event())) == 9

@@ -43,6 +43,10 @@ A takeover's list and its databases' proofs (`take_over`) are in `take-overs/`, 
 and the app's uuid, `<client>.<uuid>`, one file for each app, which the last run that finished a
 list wrote whole. No ask reads it, and no release before the one that added it does.
 
+A takeover's move's record is in `moves/`, named by the client and the app's uuid,
+`<client>.<uuid>`, as `moves` states it. The landlord holds the networks it names (`hold_moves`).
+Nothing writes one yet, and no release before the one that added it reads one.
+
 A record is on disk before it's in place, and in place on disk before its write returns, so a write
 that returned outlives a crash of the server. One that can't be read or written raises
 `JournalError`, which the asks answer as couldn't check.
@@ -68,6 +72,7 @@ RESTARTS: Final = "restarts"
 BACKUPS: Final = "backups"
 MIGRATIONS: Final = "migrations"
 TAKE_OVERS: Final = "take-overs"
+MOVES: Final = "moves"
 EXIT_CODE: Final = "exit_code"
 # What a migration's record holds beside its exit code: what the run was asked for.
 MIGRATION_KEYS: Final = frozenset({"app", "resource", "command", "commit"})
@@ -80,14 +85,20 @@ class JournalError(Exception):
 
 
 @dataclass(frozen=True)
-class CreatedFile:
-    """One file in `created/`: the resource's name, and its client, None when the file's name
-    doesn't give one; and what it holds, or, when that can't be read, None and the problem."""
+class RecordFile:
+    """One file in `created/` or `moves/`: the resource's name, or the app's uuid, and its client,
+    None when the file's name doesn't give one; and what it holds, or, when that can't be read, None
+    and the problem."""
 
     name: str
     client: str | None
     record: dict[str, Any] | None
     problem: str = ""
+
+    @property
+    def stem(self) -> str:
+        """The file's name without its ending."""
+        return self.name if self.client is None else f"{self.client}.{self.name}"
 
 
 class Journal:
@@ -116,20 +127,10 @@ class Journal:
         """Replaces the launch's record whole, so a reader sees the old one or the new one."""
         _replace(self._folder / f"{launch}.json", record, "a launch's record")
 
-    def created_files(self) -> list[CreatedFile]:
+    def created_files(self) -> list[RecordFile]:
         """Each file in `created/`, a damaged one among them. `JournalError` when they can't be
         listed."""
-        try:
-            # `iterdir`, not `glob`, which passes over a folder it can't list as if it were empty.
-            paths = sorted((self._folder / CREATED).iterdir())
-        except FileNotFoundError:
-            # Not swallowed: no folder is a landlord that has created nothing yet.
-            return []
-        except OSError as error:
-            raise JournalError(
-                f"the created resources' records can't be listed: {type(error).__name__}"
-            ) from None
-        return [_created_file(path) for path in paths if path.suffix == ".json"]
+        return self._files_in(CREATED, "the created resources' records")
 
     def write_created(self, name: str, record: dict[str, Any]) -> None:
         """Replaces the created resource's record, which names its client, whole."""
@@ -240,6 +241,22 @@ class Journal:
         """Replaces what's kept of `client`'s takeover of `app`, by its uuid, whole."""
         self._write_in(TAKE_OVERS, f"{client}.{app}", record, "a takeover's list")
 
+    def move_files(self) -> list[RecordFile]:
+        """Each file in `moves/`, a damaged one among them. `JournalError` when they can't be
+        listed."""
+        return self._files_in(MOVES, "the moves' records")
+
+    def _files_in(self, folder_name: str, what: str) -> list[RecordFile]:
+        try:
+            # `iterdir`, not `glob`, which passes over a folder it can't list as if it were empty.
+            paths = sorted((self._folder / folder_name).iterdir())
+        except FileNotFoundError:
+            # Not swallowed: no folder is a landlord that has no such record yet.
+            return []
+        except OSError as error:
+            raise JournalError(f"{what} can't be listed: {type(error).__name__}") from None
+        return [_record_file(path) for path in paths if path.suffix == ".json"]
+
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
         folder = self._folder / folder_name
         try:
@@ -251,7 +268,7 @@ class Journal:
         _replace(folder / f"{name}.json", record, what)
 
 
-def _created_file(path: Path) -> CreatedFile:
+def _record_file(path: Path) -> RecordFile:
     client, dot, name = path.stem.partition(".")
     if not dot:
         client, name = None, path.stem
@@ -259,8 +276,8 @@ def _created_file(path: Path) -> CreatedFile:
         record = object_from(path.read_text())
     except (OSError, UnicodeDecodeError) as error:
         # Not swallowed: the reader of the records gives the problem as couldn't check.
-        return CreatedFile(name, client, None, f"can't be read: {type(error).__name__}")
-    return CreatedFile(name, client, record, "isn't one JSON object" if record is None else "")
+        return RecordFile(name, client, None, f"can't be read: {type(error).__name__}")
+    return RecordFile(name, client, record, "isn't one JSON object" if record is None else "")
 
 
 def _replace(path: Path, record: dict[str, Any], what: str) -> None:

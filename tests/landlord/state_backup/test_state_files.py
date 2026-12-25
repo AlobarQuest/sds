@@ -11,9 +11,10 @@ import pytest
 
 from sds.landlord.release_note import RELEASE_NOTE, Note, write_note
 from sds.landlord.replace_file import replace_file
-from sds.landlord.state_files import TAKE_OVER_LOCK, StateFailed
+from sds.landlord.state_files import MOVES_LOCK, TAKE_OVER_LOCK, StateFailed
 from tests.landlord.backups.conftest import backup_body
 from tests.landlord.conftest import log_lines
+from tests.landlord.moves.conftest import move_record, place_move
 
 LAUNCH = "launch-" + "ab" * 16
 
@@ -34,6 +35,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     asked = dict.fromkeys(("app", "resource", "command", "commit"), "made-up")
     journal.write_migration("client-a", "made-up-ask", asked, 0)
     journal.write_take_over("client-a", "newappuuid1", {"made": "up"})
+    place_move(copying.folder / "state", move_record())
     write_note(copying.folder / "state" / RELEASE_NOTE, Note(1, "0" * 40))
     # Which reads the list, and so keeps the last good one.
     assert copying.running.ask("/v1/backup", backup_body())[0] == 200
@@ -51,6 +53,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         f"state/backups/client-a.{backup_body()['ask_id']}.json",
         "state/migrations/client-a.made-up-ask.json",
         "state/take-overs/client-a.newappuuid1.json",
+        "state/moves/client-a.newappuuid1.json",
     }
     assert all(body == (copying.folder / path).read_bytes() for path, body in held.items())
 
@@ -82,6 +85,7 @@ def test_an_unexpected_file_or_folder_is_left_out_and_named(copying, capsys):
     state = copying.folder / "state"
     (state / "notes.txt").write_text("made up")
     (state / TAKE_OVER_LOCK).touch()
+    (state / MOVES_LOCK).touch()
     (state / "created" / "Not A Name.json").write_text("{}")
     (state / "restarts").mkdir()
     (state / "restarts" / "no-ask-id.json").write_text("{}")
@@ -98,7 +102,8 @@ def test_an_unexpected_file_or_folder_is_left_out_and_named(copying, capsys):
         assert path in named
         assert path not in held
     # The landlord's own locks and dumps are known, so they aren't named.
-    assert not {"state/clients.lock", "state/take-over.lock", "state/dumps/"} & set(named)
+    ours = ("clients.lock", "take-over.lock", "moves.lock", "dumps/")
+    assert not {f"state/{each}" for each in ours} & set(named)
 
 
 def test_a_symlink_is_never_followed(copying, capsys):

@@ -220,11 +220,19 @@ On the server, as root:
 
    If it was killed, the folder may hold a part of the copy, and the next run refuses it. Do step 3 again,
    with another name for the volume it copies to, and then this step.
-6. **Start the landlord** in Coolify.
+6. **Start the landlord** in Coolify, once any move's record is compared, as the next step says.
 7. **Compare the copy with what exists,** as
    [After a loss](landlord-backups.md#after-a-loss-never-repeat-a-create) says. Whatever was made after
    `copied_at`, the landlord doesn't know of: never repeat its create. Nor does it know of a migration
    run after then, and asked again it would run a second time.
+
+   **Compare each takeover's move too.** A copy holds each record in `moves/` as it was at `copied_at`, and the
+   landlord [holds what it says](take-over.md#what-the-landlord-holds-for-a-move) as soon as it starts. An old
+   state can be wrong for what runs now: one from before a put-back would take the app off its network again. So
+   when the line in step 5 gives any file in `launches/moves`, do this before step 6: look at each record's `state`,
+   and at the networks its app and databases are on
+   (`docker inspect --format '{{.Name}} {{json .NetworkSettings.Networks}}' <container>`). If they differ, don't
+   start the landlord, and ask the Warden. Nothing writes these records yet, so for now there are none.
 8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
    back on the client's network, and makes a new credential for an instance whose own is newer than the
    copy.

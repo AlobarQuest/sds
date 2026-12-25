@@ -13,9 +13,10 @@ database, or the client's Change Manager, `create_asks`), a restart or a read of
 (`settings`) come from its environment at start. At each ask it reads its list of each client's
 resources, share, and public names (`clients`; `client_list` says which list is in use), the SHA-256
 of each client's credential (`credentials`), its record of each launch and each resource it created
-(`journal`, `created`), and, through its vendor adapters, the GitHub App's key (`github_app`), a
-member's code (`members_code`), Coolify's token (`coolify`), and each client's R2 credential and
-bucket (`backup_settings`, `r2`), each where it's placed, and Docker over its socket (`docker`). At
+(`journal`, `created`), and of each takeover's move (`moves`), and, through its vendor adapters, the
+GitHub App's key (`github_app`), a member's code (`members_code`), Coolify's token (`coolify`), and
+each client's R2 credential and bucket (`backup_settings`, `r2`), each where it's placed, and Docker
+over its socket (`docker`), whose events say that a container started (`docker_events`). At
 each heartbeat it reads the address it's sent to, where that's placed (`heartbeat`). It reads the
 list of approved releases from the public repository, with no credential (`approved_releases`). Its
 tools take: `issue_credential`, a client's name, the hashes file, and the path to write a new
@@ -38,7 +39,8 @@ the heartbeat is set up, and `/version` the commit it was built from. Each reque
 log line to stdout that holds no secret.
 On its schedules (`schedule`), it removes each launch past its time limit (`reaper`), probes the
 firewall (`launch_network`), holds the proxy at its address on each client's networks
-(`proxy_networks`), reads Coolify's version until it's a tested one (`coolify_version`), asks
+(`proxy_networks`), holds each app and database that a takeover's move names on its client's network
+(`moves`, `hold_moves`), reads Coolify's version until it's a tested one (`coolify_version`), asks
 whether Docker and Coolify reply (`health_checks`), copies its own state to a bucket of its own each
 night (`state_copy`), compares what runs with the approved release (`running_release`), and sends a
 heartbeat of its health, and one of that comparison, each to the address placed for it

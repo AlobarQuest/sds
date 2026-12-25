@@ -401,7 +401,7 @@ def _container(inspected: dict) -> Container:
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
     running = (inspected.get("State") or {}).get("Running") is True
     named = image if isinstance(image, str) else ""
-    return Container(name, labels, tuple(sorted(networks)), running, named)
+    return Container(name, labels, tuple(sorted(networks)), running, named, _id(inspected))
 
 
 def _ipv4(given: object) -> IPv4Address | None:
@@ -420,7 +420,13 @@ def _listed(each: dict) -> Container:
     networks = ((each.get("NetworkSettings") or {}).get("Networks")) or {}
     running = each.get("State") == "running"
     name = str(names[0]).lstrip("/")
-    return Container(name, _labels(each.get("Labels")), tuple(sorted(networks)), running)
+    labels = _labels(each.get("Labels"))
+    return Container(name, labels, tuple(sorted(networks)), running, id=_id(each))
+
+
+def _id(given: dict) -> str:
+    found = given.get("Id")
+    return found if isinstance(found, str) else ""
 
 
 def _kind(header: str | None) -> PathKind:
