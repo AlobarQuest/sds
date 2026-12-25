@@ -136,9 +136,9 @@ def _database(value: object, proofs: dict[str, dict[str, object]]) -> dict[str, 
     uuid = held.text("uuid")
     if uuid not in proofs:
         raise FieldError(NOT_EACH_PROOF)
-    database = {"uuid": uuid, "engine": held.text("engine"), "version": held.anything("version")}
+    engine, version = held.text("engine"), held.anything("version")
     held.end()
-    return database | {"backup": proofs.pop(uuid)}
+    return {"uuid": uuid, "engine": engine, "version": version, "backup": proofs.pop(uuid)}
 
 
 def _proof(value: object) -> tuple[str, dict[str, object]]:
