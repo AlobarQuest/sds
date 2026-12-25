@@ -21,8 +21,9 @@ Each later change is an entry of its own (rule 28), a `Change`: `DirectiveChange
 on or off, and `VersionLimitChanged` sets a version limit or removes it, each only by a person at
 the client; `HouseRuleSwitched` turns house rule 4 or 5 off or on for the member, only by the
 Warden. A change is named by its subject and its number, counted from 1 for each subject, an entry
-of the first two kinds included. So the same change sent twice is one entry, and two people who each
-send the next change conflict. Which change is in force is `sds.record.changes_in_force`'s to say.
+of the first two kinds included: whoever makes a change counts, since the record checks no number
+but for a change of the same kind that has it. So the same change sent twice is one entry, and two
+that differ and have one number conflict. `sds.record.changes_in_force` says which is in force.
 
 Each entry is checked as it's made, by the same checks the part it gives out makes, so an entry
 the record holds always gives its part. A refusal names the fact that's wrong, never its value.
