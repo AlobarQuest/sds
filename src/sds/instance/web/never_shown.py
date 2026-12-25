@@ -16,7 +16,7 @@ A fingerprint of anything else, such as the proposal version a person approved, 
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
-from typing import Final
+from typing import Any, Final
 
 from sds.checks.json_object import object_from
 from sds.checks.json_text import compact_text
@@ -31,7 +31,7 @@ NOT_SHOWN: Final = "(not shown)"
 SAID: Final = ("name", "body")
 
 
-def rows_shown(entries: Sequence[Entry]) -> list[dict[str, object]]:
+def rows_shown(entries: Sequence[Entry]) -> list[dict[str, Any]]:
     """Each entry of one work as its row, without what's never shown. The row's `at` is the moment
     in UTC; here it's in the entry's own zone, the same moment, beside the row's `zone`. Raises what
     `row_of` raises for an entry that can't be put in a row."""
@@ -41,7 +41,7 @@ def rows_shown(entries: Sequence[Entry]) -> list[dict[str, object]]:
         if isinstance(entry, Called) and _is_a_step(entry.call.ask)
     }
     left_out: set[str] = set()
-    rows: list[dict[str, object]] = []
+    rows: list[dict[str, Any]] = []
     for entry in entries:
         shown = entry
         if (entry.stage, entry.round, entry.name) in steps:
