@@ -6,7 +6,7 @@ import pytest
 from sds.instance.alert_keys import not_stored_key, restart_key
 from sds.intake.answers import Taken
 from sds.members_and_directives.footprint import DoesntDeploy
-from sds.record.errors import UnreadableEntryError
+from tests.instance.run.not_looked_at.conftest import Unread
 from tests.members_and_directives.restart.conftest import MEMBER, NAME, STANDING, RestartFlow
 
 FIRING, RESOLVED = "firing", "resolved"
@@ -44,41 +44,13 @@ def test_restarts_past_their_limit_stay_open_while_the_app_isnt_read(flow, looke
     assert runs.statuses(key) == [FIRING, RESOLVED]
 
 
-class Unread:
-    """Makes the member's standing work one that can't be read, and, with `anyones`, one that can't
-    be said to be the member's. While `answers` is False, the record's list of works raises."""
-
-    def __init__(self, flow, monkeypatch):
-        self.is_unread = True
-        self.anyones = False
-        self.answers = True
-        flow.stands()
-        record = flow.record
-        entries, opening, works = record.entries, record.opening, record.works
-
-        def reads_entries(work):
-            if work == STANDING and self.is_unread:
-                raise UnreadableEntryError("made up")
-            return entries(work)
-
-        def reads_opening(work):
-            if work == STANDING and self.is_unread and self.anyones:
-                raise UnreadableEntryError("made up")
-            return opening(work)
-
-        def reads_works():
-            if not self.answers:
-                raise ConnectionError("made up")
-            return works()
-
-        monkeypatch.setattr(record, "entries", reads_entries)
-        monkeypatch.setattr(record, "opening", reads_opening)
-        monkeypatch.setattr(record, "works", reads_works)
-
-
 @pytest.fixture
 def unread(flow, monkeypatch):
-    return Unread(flow, monkeypatch)
+    """The member's standing work, which can't be read."""
+    flow.stands()
+    work = Unread(flow.record, STANDING, monkeypatch)
+    work.is_unread = True
+    return work
 
 
 @pytest.mark.parametrize("anyones", [False, True], ids=["the member's", "anyone's"])
