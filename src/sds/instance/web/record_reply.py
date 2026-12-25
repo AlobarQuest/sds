@@ -15,16 +15,18 @@ page gives it; or `exposure`, an exposed credential. The work whole is its name,
 (`client` and `name`, null for the instance's own), its entries, where it stands, and its proposal
 versions.
 
-- Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
+- Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone,
+  and without an ID or a value's fingerprint of a secret in the store
+  (`sds.instance.web.never_shown`).
 - Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or closed,
   and whether the client may accept or not accept the round it stands in, as
   `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't, `refusal`
   names the `CantAccept` member, or `CouldntRead`. `may_do` lists the acts the person who reads the
   work may do to it now, as `sds.instance.web.may_do` judges them. It also says whether the record
-  says the work was merged but not deployed, as `sds.release.not_deployed` judges it, and whether a
-  setting was changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160),
-  each with null for couldn't check. Neither names a setting or its value. It gives the commit the
-  app runs while its default branch catches up with a rollback, as
+  says the work was merged but not deployed, as `sds.release.not_deployed` judges it, and lists the
+  name of each setting changed but not deployed, as `sds.release.settings_not_deployed` judges it
+  (D-160), each with null for couldn't check. Neither gives a setting's value. It gives the commit
+  the app runs while its default branch catches up with a rollback, as
   `sds.watch_and_report.catching_up` reads it, or null when it doesn't. A work that hasn't entered
   the flow has a null place. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
@@ -47,6 +49,7 @@ from typing import Any
 
 from sds.decide.answering import CantAnswer
 from sds.instance.web.may_do import MayDo
+from sds.instance.web.never_shown import rows_shown
 from sds.instance.web.wire import (
     ANSWER,
     BY,
@@ -104,7 +107,6 @@ from sds.record.read_the_record import (
     ShownWork,
     UnreadWork,
 )
-from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
 from sds.watch_and_report.catching_up import catching_up
@@ -180,16 +182,10 @@ def _work(work: ShownWork | ShownInstancesWork, may_do: MayDo) -> dict[str, Any]
     return {
         WORK: work.work,
         MEMBER: member,
-        ENTRIES: [_entry(entry) for entry in work.entries],
+        ENTRIES: rows_shown(work.entries),
         PLACE: _place(work.place, work.entries, may_do),
         VERSIONS: [_version(version) for version in work.versions],
     }
-
-
-def _entry(entry: Entry) -> dict[str, object]:
-    """The row's `at` is the moment in UTC; the wire gives it in the entry's own zone, the same
-    moment, beside the row's `zone`."""
-    return row_of(entry) | {"at": entry.at.isoformat()}
 
 
 def _place(
@@ -206,7 +202,7 @@ def _place(
         CANCELLED: place.cancelled is not None,
         CLOSED: place.closed_by_the_warden,
         MERGED_BUT_NOT_DEPLOYED: merged_but_not_deployed(place, entries),
-        SETTING_CHANGED_BUT_NOT_DEPLOYED: _setting_changed(place, entries),
+        SETTING_CHANGED_BUT_NOT_DEPLOYED: _settings_changed(place, entries),
         RUNS_WHILE_THE_BRANCH_CATCHES_UP: catching_up(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),
@@ -214,9 +210,9 @@ def _place(
     }
 
 
-def _setting_changed(place: Place, entries: tuple[Entry, ...]) -> bool | None:
+def _settings_changed(place: Place, entries: tuple[Entry, ...]) -> list[str] | None:
     settings = settings_set_but_not_deployed(place, entries)
-    return None if settings is None else len(settings) > 0
+    return None if settings is None else list(settings)
 
 
 def _version(version: ShownVersion) -> dict[str, object]:

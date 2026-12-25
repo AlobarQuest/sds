@@ -24,8 +24,8 @@ instance's web framework, the record, Decide, or the orchestrator.
   whether the client may answer it (`MAY_ANSWER`), and its place, saying whether the client may
   accept its round (`MAY_ACCEPT`), each beside a `REFUSAL`, and which acts the person who reads it
   may do to the work now (`MAY_DO`), each by its name in `ACTS`. A work's place also says whether
-  its record says it was merged but not deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting
-  was changed but not deployed (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't
+  its record says it was merged but not deployed (`MERGED_BUT_NOT_DEPLOYED`), and names each
+  setting changed but not deployed (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't
   check, and the commit the app runs while its default branch catches up with a rollback
   (`RUNS_WHILE_THE_BRANCH_CATCHES_UP`), or null when it doesn't. An onboarding is the one proposed
   last for its member, with its content, its fingerprint, the client's answer to it or null, and

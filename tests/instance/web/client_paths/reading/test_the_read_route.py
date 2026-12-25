@@ -93,7 +93,7 @@ def test_where_it_stands_is_its_stage_round_and_whether_its_done(read_one, make_
         "cancelled": False,
         "closed": False,
         "merged_but_not_deployed": False,
-        "setting_changed_but_not_deployed": False,
+        "setting_changed_but_not_deployed": [],
         "runs_while_the_branch_catches_up": None,
         "may_accept": False,
         "refusal": "NOT_WAITING",
@@ -255,7 +255,7 @@ def test_an_entry_that_cant_go_on_the_wire_makes_the_read_couldnt_check(
     def refuses(_entry):
         raise ValueError("made-up failure")
 
-    monkeypatch.setattr("sds.instance.web.record_reply.row_of", refuses)
+    monkeypatch.setattr("sds.instance.web.never_shown.row_of", refuses)
     response = read(path=ONE_WORK)
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
 
@@ -266,7 +266,7 @@ def test_a_row_that_isnt_json_makes_the_read_couldnt_check(read, make_flow, monk
     def not_json(entry):
         return row_of(entry) | {"round": float("nan")}
 
-    monkeypatch.setattr("sds.instance.web.record_reply.row_of", not_json)
+    monkeypatch.setattr("sds.instance.web.never_shown.row_of", not_json)
     response = read(path=ONE_WORK)
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
 

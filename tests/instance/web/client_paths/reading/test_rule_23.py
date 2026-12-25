@@ -95,7 +95,7 @@ def test_rule_23_an_error_that_kept_an_entry_off_the_wire_is_named_by_type_only(
     def refuses(_entry):
         raise CantBeKeptError(text)
 
-    monkeypatch.setattr("sds.instance.web.record_reply.row_of", refuses)
+    monkeypatch.setattr("sds.instance.web.never_shown.row_of", refuses)
     response = read(path=ONE_WORK)
     assert response.status_code == 503
     written = everything_written(response, hub, capsys, caplog)
