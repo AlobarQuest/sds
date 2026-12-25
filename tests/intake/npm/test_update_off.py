@@ -3,7 +3,7 @@ nothing, until Update is on again."""
 
 from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.modules.npm_registry.advisories import Vulnerability
-from tests.intake.npm.conftest import NAMED, NOW
+from tests.intake.npm.conftest import NOW
 
 
 def test_with_update_off_no_dependency_is_read_or_reported(
@@ -16,8 +16,8 @@ def test_with_update_off_no_dependency_is_read_or_reported(
     assert reporter.report(NOW) == ()
     assert (dependencies.read, registry.asked) == ([], [])
     assert member_record.kept == works.kept == []
-    # It looked at the member whole, so an alert raised while Update was on closes.
-    assert reporter.looked == {None, NAMED}
+    # It didn't look at the member, so an alert raised while Update was on stays open.
+    assert reporter.looked == {None}
 
     dependencies.is_update = FeatureInForce(FeatureIs.ON)
     assert len(reporter.report(NOW)) == 2

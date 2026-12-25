@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
+from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
 from sds.modules.github.installed import LockedDependency
 from sds.modules.toolchain import npm
 from sds.record.member_entries import MemberName
@@ -11,11 +11,21 @@ from sds.record.member_entries import MemberName
 @dataclass(frozen=True)
 class NpmReport:
     """What one report came to: Intake's answer, for a member and a dependency where it's known.
-    A dependency whose name isn't npm's isn't named."""
+    A dependency whose name isn't npm's isn't named. `among` names each dependency that a report on
+    more than one is about."""
 
     member: MemberName | None
     dependency: str | None
     answer: IntakeAnswer
+    among: frozenset[str] = frozenset()
+
+    @property
+    def unchecked(self) -> frozenset[str]:
+        """The dependencies it says couldn't be checked: whether what was told of one before is
+        still so isn't known."""
+        if self.answer.taken is not Taken.COULDNT_CHECK:
+            return frozenset()
+        return self.among if self.dependency is None else self.among | {self.dependency}
 
 
 @dataclass(frozen=True)

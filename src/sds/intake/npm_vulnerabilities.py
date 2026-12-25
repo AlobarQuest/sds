@@ -17,8 +17,10 @@ What couldn't be checked is said, never taken as fine. A linked dependency is sk
 so is an entry whose version isn't one the registry can be asked about. For a dependency the member
 doesn't name, all of a look's are said in one report, by name, so a batch that fails is one alert.
 
-A look is `whole` when the registry answered for everything it was asked about. Only then is a
-vulnerability it didn't find known to be gone.
+A look is `whole` when the registry answered for everything it was asked about, and every entry of
+the lock file could be named. Only then is a vulnerability it didn't find known to be gone, but for
+one in a dependency the registry wasn't asked about: a report names each of those
+(`NpmReport.unchecked`), so only what was told of them stays open.
 """
 
 from collections.abc import Callable
@@ -89,7 +91,8 @@ class VulnerabilityLook:
             else:
                 reports += self._came_to(dependency, vulnerability, dependencies, is_direct)
         whole = (
-            len(found) == len(asked)
+            not installed.unnamed
+            and len(found) == len(asked)
             and all(each.answer is not Vulnerable.COULDNT_CHECK for each in found.values())
             and not any(_couldnt_check(each) for each in reports)
         )
@@ -97,7 +100,8 @@ class VulnerabilityLook:
         if installed.unnamed:
             said.append(f"names that aren't npm's in the lock file: {installed.unnamed}")
         if said:
-            reports.append(self._couldnt(None, "; ".join(said)))
+            among = frozenset[str]().union(*unchecked.values())
+            reports.append(replace(self._couldnt(None, "; ".join(said)), among=among))
         skipped = [self._couldnt(name, LINKED) for name in sorted(installed.linked)]
         return Found((*skipped, *reports), whole)
 

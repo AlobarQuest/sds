@@ -119,8 +119,12 @@ class BackupLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
     `off` names the members house rule 5 is turned off for; `at` is the backup's time, in minutes
     after midnight, UTC; `grace` is the time past a day before a missed night is raised. `looked`
-    holds what the last run looked at whole: each member whose backups it could check, and None for
-    the members' list and the record."""
+    holds what the last run looked at: None for the members' list and the record, and each member
+    whose footprint's databases it read, but for one in `_missed` with no database ready, since a
+    night with nothing backed up makes no other good. A work that can't be read is told by its
+    report, not here: that report says that its member, or every member when it may be anyone's,
+    wasn't looked at whole. `_missed` holds the members whose missed night was raised, each until a
+    run that could read every work that may be its backup finds no night missed."""
 
     members: Callable[[], object]
     databases: ReadsDatabases
@@ -133,6 +137,7 @@ class BackupLane:
     _last: datetime | None = field(default=None, init=False)
     _due: datetime | None = field(default=None, init=False)
     looked: set[MemberName | None] = field(default_factory=set, init=False)
+    _missed: set[MemberName] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[BackupReport | BackupMissed, ...]:
         """One report for each fact reported, each missed night, and each couldn't check."""
@@ -155,19 +160,29 @@ class BackupLane:
             )
         self.looked.add(None)
         reports: list[BackupReport | BackupMissed] = []
+        anyones = standing.get(None, _Standing()).unread
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
                 break
             if member.name not in self.off:
-                reports += self._member(member, listed, standing.get(member, _Standing()), due, now)
-        if None in standing:
-            why = couldnt_check(unread_reason(standing[None].unread))
+                its = standing.get(member, _Standing())
+                reports += self._member(member, listed, its, anyones, due, now)
+        if anyones:
+            why = couldnt_check(unread_reason(anyones))
             reports.append(BackupReport(None, why))
         return tuple(reports)
 
     def _member(
-        self, member: MemberName, listed: object, standing: _Standing, due: datetime, now: datetime
+        self,
+        member: MemberName,
+        listed: object,
+        standing: _Standing,
+        anyones: tuple[UnreadWork, ...],
+        due: datetime,
+        now: datetime,
     ) -> list[BackupReport | BackupMissed]:
+        """What the run reports for the member. `anyones` are the works that can't be read and may
+        be any member's, so its backups too."""
         try:
             _, databases = self.databases.databases(member)
             told = not databases.ready and self._told(member, due)
@@ -175,11 +190,16 @@ class BackupLane:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
             return [BackupReport(member, couldnt_check(why))]
-        self.looked.add(member)
         reports: list[BackupReport | BackupMissed] = []
         since = standing.last_good or standing.first
-        if databases.ready and since is not None and is_missed(since, now, self.grace):
+        if since is None or not is_missed(since, now, self.grace):
+            if not (standing.unread or anyones):
+                self._missed.discard(member)
+        elif databases.ready:
+            self._missed.add(member)
             reports.append(BackupMissed(member, since))
+        if databases.ready or member not in self._missed:
+            self.looked.add(member)
         if standing.unread:
             why = couldnt_check(unread_reason(standing.unread))
             return [*reports, BackupReport(member, why)]
