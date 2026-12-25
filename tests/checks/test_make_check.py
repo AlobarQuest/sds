@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from sds.checks.pytest_answer import NOT_TEST_FILES
+from sds.checks.pytest_answer import NOT_TEST_FILES, WHY
 from sds.checks.pytest_check import SIDE_BY_SIDE
 from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.recorded_failures import read_recorded_failures
@@ -339,8 +339,18 @@ class Checked:
             found[name] = match[0]
         return found
 
+    def why_the_tests_didnt_pass(self):
+        """The run's own lines that name each inner test that failed, or that it has none."""
+        # The last one is the run's. One before it is quoted in a failed test's output.
+        starts = [at for at, line in enumerate(self.lines) if line.startswith(f"{WHY}: ")]
+        if not starts:
+            return "the run names no inner test that failed"
+        count = int(self.lines[starts[-1]].removeprefix(f"{WHY}: "))
+        return "\n".join(self.lines[starts[-1] : starts[-1] + 1 + count])
+
     def assert_answers(self, recipe_code, combined, **others):
-        assert self.answers() == dict.fromkeys(NAMES, "passed") | others
+        expected = dict.fromkeys(NAMES, "passed") | others
+        assert self.answers() == expected, self.why_the_tests_didnt_pass()
         self.assert_combined(recipe_code, combined)
 
     def assert_combined(self, recipe_code, combined):
@@ -393,6 +403,19 @@ def test_a_failing_test_is_failed(stand_in_copy):
     checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert "test_bad" in checked.line("tests")
+
+
+def test_a_proofs_message_names_each_inner_test_that_failed(stand_in_copy):
+    write_test(
+        stand_in_copy,
+        "def test_bad():\n    assert 1 == 2\n\n\ndef test_worse():\n    assert 3 == 4\n",
+    )
+    checked = Checked(stand_in_copy)
+    with pytest.raises(AssertionError) as raised:
+        checked.assert_answers(0, "passed")
+    lines = str(raised.value).splitlines()
+    assert "tests/verify/test_part.py::test_bad failed" in lines[1]
+    assert "tests/verify/test_part.py::test_worse failed" in lines[2]
 
 
 def test_a_file_outside_the_areas_is_failed(stand_in_copy):

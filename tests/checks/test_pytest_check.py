@@ -155,7 +155,24 @@ def test_a_listed_test_that_fails_is_a_recorded_failure(answer):
 def test_an_unlisted_failing_rule_test_is_failed(answer):
     result = answer(GOOD + FAILS, name=RULE_FILE)
     assert result.answer is Answer.FAILED
-    assert result.notes == ("recorded failures: 0 failed",)
+    assert result.notes == (
+        "recorded failures: 0 failed",
+        "why the tests didn't pass: 1",
+        f"  {RULE_TEST} failed",
+    )
+
+
+def test_each_reason_the_tests_didnt_pass_is_named_on_a_line_of_its_own(answer):
+    skipped = "@pytest.mark.skip\ndef test_left():\n    pass\n\n\n"
+    bad = "def test_bad():\n    assert 1 == 2\n\n\ndef test_worse():\n    assert 3 == 4\n"
+    result = answer(IMPORT + skipped + bad)
+    assert result.answer is Answer.FAILED
+    assert result.notes[1:] == (
+        "why the tests didn't pass: 3",
+        "  tests/test_one.py::test_bad failed",
+        "  tests/test_one.py::test_worse failed",
+        "  tests/test_one.py::test_left was skipped",
+    )
 
 
 @pytest.mark.parametrize(
@@ -210,7 +227,7 @@ def test_a_listed_test_that_isnt_a_clean_failure_blocks(answer, text, answer_is,
     assert result.answer is answer_is
     assert f"{RULE_TEST} " in result.reason
     assert reason in result.reason
-    assert result.notes in ((), ("recorded failures: 0 failed",))
+    assert result.notes[:1] in ((), ("recorded failures: 0 failed",))
 
 
 @pytest.mark.parametrize("options", ["--runxfail", "-o xfail_strict=true", "-p no:skipping"])
