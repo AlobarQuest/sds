@@ -94,8 +94,8 @@ check that the instance and the landlord are ready.
 
 ## Results on the shared server
 
-The tests above, run with the test client devtest on the shared server, 2026-12-23 and 2026-12-24 (UTC).
-The evidence of each test on `52cafa5d` or `17d0ddd2`, with its times, is in the comments of AppWardens/sds-work#58. The tests on `361ee305` were run with an HQ session, and their evidence is in HQ's progress log for 2026-12-24 (AlobarQuest/sds-hq, `state/progress.md`); this table holds their results.
+The tests above, run with the test client devtest on the shared server, 2026-12-23 to 2026-12-25 (UTC).
+The evidence of each test on `52cafa5d` or `17d0ddd2`, with its times, is in the comments of AppWardens/sds-work#58. The tests on `361ee305` and `21f11273` were run with an HQ session, and their evidence is in HQ's progress log for 2026-12-24 and 2026-12-25 (AlobarQuest/sds-hq, `state/progress.md`); this table holds their results.
 
 | Test | Release | Result |
 |---|---|---|
@@ -111,4 +111,4 @@ The evidence of each test on `52cafa5d` or `17d0ddd2`, with its times, is in the
 | A replaced instance gets its files back | `361ee305` | Passed: after the instance was redeployed alone, one put-back pass placed its files and a new landlord credential, about a minute later, with no person |
 | Silence raises an alert | `17d0ddd2` | Passed: each heartbeat alerted about ten minutes after its container stopped. They're warnings, so overnight they wait for the morning digest |
 | The Warden's stop ends all acting | `17d0ddd2` | Passed: an alert, no entry and no ask for six minutes, then a restart once the stop was cleared |
-
+| A server off the approved release raises an alert | `21f11273` | Passed, 2026-12-25: the release's check in Healthchecks went up at the landlord's first comparison, one failure sent by hand to its address reached the Warden, and the landlord's next comparison, 15 minutes after its last, resolved the alert. The landlord itself hasn't been made to answer failed on a server: the tests hold that |
