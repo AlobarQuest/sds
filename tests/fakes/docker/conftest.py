@@ -11,8 +11,10 @@ from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 from sds.landlord.docker import ERRORS_CAP
+from sds.landlord.docker_moving import HEALTHY, Stood
 from sds.landlord.docker_proof import NO_NETWORK
 from sds.landlord.launch_network import CONNECTED, CONTROL_NETWORK, REFUSED
+from sds.landlord.setups import Limits
 from sds.landlord.vendors import (
     Container,
     Executed,
@@ -80,6 +82,9 @@ class FakeDocker:
         self.moved: list[tuple[str, ...]] = []
         # Each container of the hosting's, by its id; its connects and disconnects are in `moved`.
         self.hosted: dict[str, Container] = {}
+        # What differs of how one stands, by its id, from a healthy one with these limits.
+        self.standing: dict[str, dict] = {}
+        self.limits = Limits(500, 256)
         self.failing_connects = 0
         self.failing: set[str] = set()
         self.probe_exit = REFUSED
@@ -207,12 +212,44 @@ class FakeDocker:
 
     def inspect(self, name):
         self._fail("inspect")
-        if name in self.hosted:
-            return self.hosted[name]
+        if (hosted := self._hosted(name)) is not None:
+            return self.hosted[hosted]
         if name in self.others:
             other = self.others[name]
             return Container(name, {}, tuple(sorted(other.addresses)), other.running, other.image)
         return self._as_listed(name) if name in self.containers_ else None
+
+    def _hosted(self, name):
+        """The id of the hosting's container with the name or the id `name`, if there's one."""
+        return next((i for i, each in self.hosted.items() if name in (i, each.name)), None)
+
+    def stood(self, name):
+        self._fail("stood")
+        hosted = self._hosted(name)
+        if hosted is None:
+            return None
+        found = self.hosted[hosted]
+        as_it_is = {
+            "health": HEALTHY,
+            "limits": self.limits,
+            "publishes_a_port": False,
+            "aliases": frozenset({found.name, found.id[:12]}),
+            "told": (),
+        }
+        return Stood(container=found, **(as_it_is | self.standing.get(hosted, {})))
+
+    def members(self, network):
+        self._fail("members")
+        first = IPv4Network(self.networks_[network][0]).network_address + 2
+        return {
+            each.id: first + at
+            for at, each in enumerate(self.hosted.values())
+            if each.running and network in each.networks
+        }
+
+    def pinned_image(self, name):
+        self._fail("pinned_image")
+        return "registry.example.test/made-up/postgres@sha256:" + "12" * 32
 
     def address_on(self, name, network):
         self._fail("address_on")
@@ -226,8 +263,8 @@ class FakeDocker:
 
     def connect(self, name, network, address=None):
         self._fail("connect")
-        if name in self.hosted:
-            self._connect_hosted(name, network)
+        if (hosted := self._hosted(name)) is not None:
+            self._connect_hosted(hosted, network)
             return
         if network in self.others[name].addresses:
             raise VendorFailed("Docker answered 403 to POST /networks/connect")
@@ -269,10 +306,10 @@ class FakeDocker:
 
     def disconnect(self, name, network):
         self._fail("disconnect")
-        if name in self.hosted:
-            found = self.hosted[name]
+        if (hosted := self._hosted(name)) is not None:
+            found = self.hosted[hosted]
             left = tuple(each for each in found.networks if each != network)
-            self.hosted[name] = replace(found, networks=left)
+            self.hosted[hosted] = replace(found, networks=left)
             self.moved.append(("disconnect", found.name, network))
             return
         if name in self.others:

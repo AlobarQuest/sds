@@ -7,7 +7,7 @@ order, so the same content has the same one, whenever it's read.
 """
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, Final
 
@@ -33,7 +33,11 @@ class TakeOverList:
 
     @property
     def fingerprint(self) -> str:
-        return hashlib.sha256(compact_text(self.content).encode()).hexdigest()
+        return fingerprint_of_list(self.content)
+
+
+def fingerprint_of_list(content: Mapping[str, Any]) -> str:
+    return hashlib.sha256(compact_text(content).encode()).hexdigest()
 
 
 class _Reading:

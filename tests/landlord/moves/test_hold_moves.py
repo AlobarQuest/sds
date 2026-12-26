@@ -10,6 +10,7 @@ from sds.landlord.hold_moves import STALE_AFTER_S
 from sds.landlord.launches import PROBE_PREFIX
 from sds.landlord.reaper import reap
 from tests.landlord.moves.conftest import (
+    APP,
     DATABASE,
     NEW,
     OLD,
@@ -65,6 +66,43 @@ def test_a_database_two_moves_share_stays_on_both_until_both_apps_have_moved(
     world.place(move_record(other, app="otherappuuid", resources=shares))
     assert world.hold().answer is Answer.PASSED
     assert world.on(STORE) == database
+
+
+@pytest.mark.parametrize(
+    ("record", "name"),
+    [
+        ("not JSON", "client-a.otherappuuid"),
+        (move_record("gone", app="otherappuuid"), None),
+        # Each names no client: it has none, or one the landlord's list doesn't give.
+        ("not JSON", "otherappuuid"),
+        ("not JSON", "client-z.otherappuuid"),
+    ],
+)
+def test_while_a_record_that_may_need_it_is_damaged_a_database_stays_on_both(world, record, name):
+    world.runs(app_container(), database_container())
+    world.place(move_record("moved"))
+    damaged = world.place(record, name)
+    assert world.hold().answer is Answer.FAILED
+    assert (world.on(NEW), world.on(STORE)) == ({OURS}, BOTH)
+    damaged.unlink()
+    assert world.hold().answer is Answer.PASSED
+    assert world.on(STORE) == {OURS}
+
+
+def test_another_clients_damaged_record_keeps_no_database_on_both(world):
+    world.runs(database_container())
+    world.place(move_record("moved"))
+    world.place("not JSON", "client-b.otherappuuid")
+    assert world.hold().answer is Answer.FAILED
+    assert world.on(STORE) == {OURS}
+
+
+@pytest.mark.parametrize("ending", ["-20261215T200000", "-110000000002", ""])
+def test_each_name_the_hosting_gives_an_apps_container_is_held(world, ending):
+    world.runs(app_container(name=APP + ending))
+    world.place(move_record("moved"))
+    assert world.hold().answer is Answer.PASSED
+    assert world.on(NEW) == {OURS}
 
 
 def test_a_new_container_with_an_old_ones_name_is_swapped(world):

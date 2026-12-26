@@ -1,0 +1,107 @@
+"""Which settings name what an app couldn't reach once it has moved, where the app is asked, and who
+is connected to a database, on a real PostgreSQL."""
+
+import json
+
+import pytest
+
+from sds.identity_and_secrets.outbound import Reply
+from sds.landlord.named_in_settings import naming_private, naming_public
+from sds.landlord.own_address import own_address
+from sds.landlord.proof_commands import connected_command
+from sds.landlord.setups import HealthCheck
+from sds.landlord.vendors import VendorFailed
+from tests.landlord.conftest import FakeSender, outbound
+from tests.landlord.take_over.conftest import taking
+
+__all__ = ["taking"]
+
+PUBLIC = {"web.example.test"}
+
+
+@pytest.mark.parametrize(
+    ("value", "named"),
+    [
+        ("https://web.example.test/x", True),
+        ("WEB.example.test", True),
+        ("a.example.test,web.example.test:8443", True),
+        ("https://u:p@web.example.test", True),
+        ("https://other-web.example.test", False),
+        ("https://web.example.test.example.org", False),
+        ("hello@web.example.test", False),
+        ("Shop <hello@web.example.test>", False),
+        ("made up", False),
+    ],
+)
+def test_a_setting_that_names_a_public_name(value, named):
+    assert naming_public({"A": value}, PUBLIC) == (["A"] if named else [])
+
+
+@pytest.mark.parametrize(
+    ("value", "named"),
+    [
+        ("redis://cache:6379/0", True),
+        ("redis://:p@cache/0", True),
+        ("cache", True),
+        ("CACHE:6379", True),
+        ("http://192.168.1.4:80", True),
+        ("10.0.1.5", True),
+        ("http://host.docker.internal:80", True),
+        ("https://cache.example.test", False),
+        ("http://127.0.0.1:80", False),
+        ("0.0.0.0", False),
+        ("https://192.0.2.1", True),
+        ("https://9.9.9.9", False),
+        ("cache-control: no", False),
+    ],
+)
+def test_a_setting_that_names_a_private_host(value, named):
+    assert naming_private({"A": value}, {"cache"}) == (["A"] if named else [])
+
+
+def _asked(address, *replies):
+    sender = FakeSender(*replies)
+    address.ask(outbound(sender))
+    return [each.url for each in sender.sent]
+
+
+def test_an_app_is_asked_at_each_address_for_its_health_checks_path():
+    address = own_address(("https://b.example.test", "https://a.example.test"), CHECK)
+    redirects = Reply(301, b"", "https://b.example.test/")
+    assert _asked(address, redirects, Reply(204, b"")) == [
+        "https://a.example.test/up",
+        "https://b.example.test/up",
+    ]
+
+
+CHECK = HealthCheck("/up", 204)
+
+
+@pytest.mark.parametrize("reply", [Reply(200, b""), Reply(500, b""), Reply(302, b"", "/x")])
+def test_an_app_that_doesnt_answer_as_its_health_check_does_fails(reply):
+    with pytest.raises(VendorFailed):
+        _asked(own_address(("https://a.example.test",), CHECK), reply)
+
+
+@pytest.mark.parametrize(("status", "fits"), [(200, True), (404, False), (503, False)])
+def test_with_a_command_for_its_health_check_any_good_status_will_do(status, fits):
+    address = own_address(("https://a.example.test",), HealthCheck(None, 200))
+    # A GET that meets a gateway error is asked again, so there's a reply for each.
+    replies = [Reply(status, b"")] * 3
+    if fits:
+        assert _asked(address, *replies) == ["https://a.example.test/"]
+        return
+    with pytest.raises(VendorFailed):
+        _asked(address, *replies)
+
+
+@pytest.mark.parametrize("domains", [(), ("http://a.example.test",), ("https://a.example.test/x",)])
+def test_an_app_with_no_whole_https_address_cant_be_asked(domains):
+    with pytest.raises(VendorFailed):
+        own_address(domains, CHECK)
+
+
+def test_who_is_connected_is_read_from_the_whole_server(taking):
+    code, output, errors = taking.docker._local(connected_command(30), b"")
+    assert (code, errors) == (0, b"")
+    assert "127.0.0.1" in json.loads(output)

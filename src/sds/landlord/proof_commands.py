@@ -27,6 +27,10 @@ OTHER_DATABASES: Final = """
 SELECT coalesce(json_agg(datname ORDER BY datname), '[]') FROM pg_database
   WHERE NOT datistemplate AND datname <> current_database();
 """
+CONNECTED: Final = """
+SELECT coalesce(json_agg(DISTINCT host(client_addr)), '[]') FROM pg_stat_activity
+  WHERE client_addr IS NOT NULL;
+"""
 PREPARE: Final = (
     "timeout {seconds} psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 "
     f"{AS_ITS_USER} --dbname=postgres"
@@ -45,6 +49,12 @@ def source_command(seconds: int) -> tuple[str, ...]:
 def others_command(seconds: int) -> tuple[str, ...]:
     """A line of JSON: the names of the server's databases but its default one."""
     return of_the_default(READ_ONLY + OTHER_DATABASES, seconds)
+
+
+def connected_command(seconds: int) -> tuple[str, ...]:
+    """A line of JSON: the address of each client connected to the server over a network, whichever
+    of its databases it uses."""
+    return of_the_default(READ_ONLY + CONNECTED, seconds)
 
 
 def prepare_command(seconds: int) -> tuple[str, ...]:

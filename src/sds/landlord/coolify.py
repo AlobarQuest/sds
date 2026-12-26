@@ -70,6 +70,9 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   from the same one read; its storage (`GET /api/v1/applications/{uuid}/storages`); the networks and
   servers it runs on (`GET /api/v1/applications/{uuid}/destinations`); and every variable but a
   preview's, from its `envs`. Each is answered `200`.
+- What a takeover's move reads of how an application or a database is set, and of an application's
+  latest deployments (`coolify_setups` checks each). A put-back sets the application's pin to what
+  it was, with the deploy's own `PATCH` and no start after it.
 - Coolify's own version is text, not JSON (`GET /api/v1/version`, answered `200`), such as `4.7.13`:
   `coolify_version` judges it.
 - The restart, the logs, the engine, the host, the source, the branch, and the settings are
@@ -102,6 +105,8 @@ from sds.landlord.coolify_replies import (
     storage_in,
     variables_in,
 )
+from sds.landlord.coolify_setups import app_setup_in, database_setup_in, deployments_in
+from sds.landlord.setups import AppSetup, DatabaseSetup, Deployments
 from sds.landlord.vendors import (
     AppBranch,
     AppPlace,
@@ -121,6 +126,9 @@ APPLICATIONS: Final = "/api/v1/applications"
 DEPLOY: Final = "/api/v1/deploy"
 DATABASES: Final = "/api/v1/databases"
 PROJECTS: Final = "/api/v1/projects"
+DEPLOYMENTS: Final = "/api/v1/deployments/applications"
+# How many of an application's latest deployments are read: each can hold a long log.
+LATEST: Final = 5
 VERSION: Final = "/api/v1/version"
 # A version, whole: dotted numbers, and a pre-release's own part.
 A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20})?")
@@ -163,10 +171,17 @@ class Coolify:
         with self._locks_lock:
             return self._locks.setdefault(app, threading.Lock())
 
-    def _pin_and_start(self, app: str, commit: str) -> None:
+    def pin(self, app: str, commit: str) -> None:
+        with self._lock_for(app):
+            self._pin(app, commit)
+
+    def _pin(self, app: str, commit: str) -> None:
         pinned = self._send("PATCH", f"{APPLICATIONS}/{app}", {"git_commit_sha": commit}, 200)
         if object_from(pinned) != {"uuid": app}:
             raise VendorFailed("Coolify didn't pin the application to the commit")
+
+    def _pin_and_start(self, app: str, commit: str) -> None:
+        self._pin(app, commit)
         started = object_from(self._send("POST", DEPLOY, None, 200, query=(("uuid", app),))) or {}
         deployments = started.get("deployments")
         if not isinstance(deployments, list) or not any(
@@ -316,6 +331,18 @@ class Coolify:
 
     def app_variables(self, app: str) -> AppVariables:
         return variables_in(list_from(self._send("GET", f"{APPLICATIONS}/{app}/envs", None, 200)))
+
+    def app_setup(self, app: str) -> AppSetup:
+        return app_setup_in(self._application(app))
+
+    def database_setup(self, database: str) -> DatabaseSetup:
+        path = f"{DATABASES}/{database}"
+        return database_setup_in(object_from(self._send("GET", path, None, 200)) or {})
+
+    def deployments(self, app: str) -> Deployments:
+        query = (("take", str(LATEST)),)
+        given = self._send("GET", f"{DEPLOYMENTS}/{app}", None, 200, query=query)
+        return deployments_in(object_from(given) or {})
 
     def app_named(self, project: str, environment: str, name: str) -> str | None:
         return self._named(project, environment, "applications", name)
