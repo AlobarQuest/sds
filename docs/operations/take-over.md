@@ -21,6 +21,9 @@ running as it is. The move is a command of its own, for after the client has app
 | 7 | Onboard the member | `sds-onboard` again, with `--moved`: [how](#onboarding-the-moved-app), within an hour of 6 |
 
 **From 4 to 7, change nothing** in the member's file, in the list, or in Coolify: the move is of that one approval.
+Keep the copy of the list that the client approved, and give `sds-onboard` that one each time. When a backup wasn't
+proven in it, prove it again before the move, which refuses until then. That replaces the landlord's list, and the new
+one, given to `sds-onboard`, would be proposed to the client again.
 Before 7, the app can be [put back](#putting-the-app-back). After it, it can't.
 
 It hasn't run against a real server yet. The tests run it against real PostgreSQL, with a fake Coolify,
@@ -159,15 +162,17 @@ It hasn't run against a real server yet: the tests run it against a fake Coolify
 
 Once the client has approved, run the very `sds-onboard` command that proposed the takeover again, with the same two
 files. It changes nothing, and exits 5. The first of its two lines is the approval, and the second is its log line,
-whose `next` says what to run:
+whose `next` says what to run. Keep both, and take the first only when it says `exit 5`:
 
 ```sh
 docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/settings.toml \
-  --footprint <file> --take-over <the landlord's list> --by "<the Warden's name>" | head -n 1 > <the approval>
+  --footprint <file> --take-over <the landlord's list> --by "<the Warden's name>" > <what it said>
+echo "exit $?"; cat <what it said>
+head -n 1 <what it said> > <the approval>
 ```
 
-Don't write or edit it by hand. It's one JSON object with just these keys. Anything else in the file is a log line,
-whose `reason` says why there's no approval, and the move refuses it:
+Don't write or edit it by hand. It's one JSON object with just these keys. With another exit there's only a log line,
+whose `reason` says why there's no approval, and the move refuses that:
 
 ```json
 {
@@ -224,7 +229,9 @@ Once the move has passed, print its record, on the server, as root:
 
 ```sh
 docker exec <landlord> /app/.venv/bin/python -m sds.landlord.move_app show \
-  --client <client> --app <the app's uuid> | head -n 1 > <the move>
+  --client <client> --app <the app's uuid> > <what it said>
+echo "exit $?"; cat <what it said>
+head -n 1 <what it said> > <the move>
 ```
 
 It only reads. The first line is one JSON object: the client, the move's `state`, both fingerprints, the app's and each

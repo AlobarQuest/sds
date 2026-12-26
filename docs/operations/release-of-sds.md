@@ -274,6 +274,10 @@ Never take a migration back.
    - **Two or more rotations of one secret haven't finished.** The last release doesn't know that one waits for the
      other, and would run both at once.
 
+   **Don't go back once [a moved app is onboarded](take-over.md#onboarding-the-moved-app),** either, until the Warden
+   says what happens to that member. The last release doesn't know that the app is the member's, so its `sds-onboard`
+   would propose turning the app's features off.
+
    Clear the stop, let them finish, and set the stop again. Clearing the stop doesn't end a rotation that's stuck: see
    [A rotation that's stuck](exposed-secret.md#a-rotation-thats-stuck).
 2. Remove both containers:
@@ -331,7 +335,8 @@ the last release's landlord reads the state the new one wrote. Three things are 
 
   No such file is fine, and so is `put_back` once its put-back has passed. Run a put-back again if you aren't sure that
   it did. With any other state, don't go back until the Warden says what happens to
-  that app: [put it back](take-over.md#putting-the-app-back) first, if its member isn't onboarded yet. Don't deploy or
+  that app: [put it back](take-over.md#putting-the-app-back) first, if its member isn't onboarded yet, which that page
+  says how to find out. Don't deploy or
   restart a moved app while the last landlord runs.
 
 To go forward again, start from the top. A record that's migrated already has no migration to apply.
