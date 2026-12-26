@@ -1,6 +1,6 @@
 # What the last release reads from a record. `sds.record.last_release` writes it, never a
 # person, and `docs/operations/release-of-sds.md` says when.
-commit = "21f11273a4e841f1d46bbb3ad742e521090f853a"
+commit = "5a0f5962d4a35ee35e34b67881ad38b48d077379"
 migration = "0002_member_entries"
 
 [reads]
@@ -257,4 +257,14 @@ OnboardingAnswered = [
 DirectiveSet = []
 VersionLimitSet = [
     "below",
+]
+DirectiveChanged = [
+    "on",
+]
+VersionLimitChanged = [
+    "below",
+]
+HouseRuleSwitched = [
+    "on",
+    "reason",
 ]
