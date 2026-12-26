@@ -139,8 +139,9 @@ and a fake Docker.
 
    Whatever uses it from the shared network, or through the server's own address, stops reaching it once it has moved.
    The command also misses a public name that leads to this server but isn't on the landlord's list or in a label of
-   the proxy's, such as one that the proxy serves from a file of its own or by a pattern, and a setting that the app
-   reads from a mounted file. The firewall refuses a call to such a name once the app has moved. Look for both.
+   the proxy's, such as one that the proxy serves from a file of its own or by a pattern, or a DNS service's name with the
+   server's address in it. The firewall refuses a call to such a name once the app has moved. It misses a setting that
+   the app reads from a mounted file, and a public IPv6 address too: a client's network has no IPv6. Look for each.
 5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
    is clear.**
 
@@ -232,7 +233,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
 | `its put-back is under way` | Run the put-back until it passes |
 | `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to the same path at another of them that does. A redirect elsewhere refuses |
-| `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read. With `Docker doesn't say the container's names on a network`, deploy or restart it in Coolify, and tell the Warden if it stays |
+| `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read. `Docker doesn't say the container's names on a network` can be about any container on the shared network: run it again, and tell the Warden if it stays |
 
 ## Putting the app back
 
