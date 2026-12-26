@@ -170,14 +170,14 @@ def page_number(given: list[str]) -> int | None:
 
 
 # A page's reply: `PAGE` and `PAGES`, the page's `WORKS`, all that's `WAITING`, `UNREAD`,
-# `ONBOARDINGS`, and `EXPOSURES`. A work there is `WORK`, `MEMBER`, and `WAITS_FOR`: null, or one of
-# the two people, `sds.record.work_pages.WaitsFor`'s values.
-# What the work does, in plain words, beside its name.
-TITLE: Final = "title"
+# `ONBOARDINGS`, and `EXPOSURES`. A work there is `WORK`; `TITLE`, what it does in plain
+# words; `MEMBER`; and `WAITS_FOR`: null, or one of the two people,
+# `sds.record.work_pages.WaitsFor`'s values.
 PAGE: Final = "page"
 PAGES: Final = "pages"
 WAITING: Final = "waiting"
 WAITS_FOR: Final = "waits_for"
+TITLE: Final = "title"
 THE_CLIENT: Final = "the client"
 THE_WARDEN: Final = "the Warden"
 # One work's reply is `WORK`, `UNREAD`, and `EXPOSURE`, and one onboarding's is `ONBOARDING`.

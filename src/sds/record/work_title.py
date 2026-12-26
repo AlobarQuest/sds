@@ -1,12 +1,14 @@
 """What a work is called where a person reads it: what it does, in a few plain words, worked out
 from its entries each time it's read and never stored. Its name in the record stays its name.
 
-Work a reported fact started is named by its latest proposal version's dependency, or, before it has
-one, by its kind of change. A request is named by the client's own words, cut at `MOST_WORDS`
-characters. A rotation names its secret. Work that says none of these is named by its member.
+Work a reported fact started is named by its latest proposal version's dependency, or, when it has
+none, by its kind of change. A request is named by the client's own words, cut at `MOST_WORDS`
+characters. A rotation names its secret. Work that says none of these is named by its member. Work
+that comes again and again, such as a backup, is told apart by the day it began, in UTC.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC
 from types import MappingProxyType
 from typing import Final
 
@@ -37,7 +39,7 @@ def title_of(entries: Sequence[Entry]) -> str:
     if isinstance(first, Requested):
         return f"Request for {first.member}: {_cut(first.text)}"
     if isinstance(first, SecretToRotate):
-        return f"Replace SDS's own secret {first.secret}"
+        return f"Replace SDS's own secret {first.secret}, {_day(first)}"
     if isinstance(first, Happened):
         return _of_a_fact(first, _dependency_in(entries))
     return "Work"
@@ -45,10 +47,15 @@ def title_of(entries: Sequence[Entry]) -> str:
 
 def _of_a_fact(first: Happened, dependency: Dependency | None) -> str:
     if dependency is None:
-        return f"{_NO_DEPENDENCY_YET.get(first.kind, 'Work on')} {first.member}"
+        return f"{_NO_DEPENDENCY_YET.get(first.kind, 'Work on')} {first.member}, {_day(first)}"
     does = "Patch" if first.kind == SECURITY_PATCH.name else "Update"
     moved = f"{dependency.name} from {dependency.old} to {dependency.new}"
     return f"{does} {moved} on {first.member}"
+
+
+def _day(first: Entry) -> str:
+    began = first.at.astimezone(UTC)
+    return f"{began.day} {began:%B %Y}"
 
 
 def _dependency_in(entries: Sequence[Entry]) -> Dependency | None:

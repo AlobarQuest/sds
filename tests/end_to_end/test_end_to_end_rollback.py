@@ -18,7 +18,7 @@ from tests.end_to_end.conftest import APP_HOST, APP_UUID, until
 from tests.end_to_end.test_end_to_end_update import approve_in_change_manager, link_to
 from tests.fakes.github.conftest import HOST as GITHUB_HOST
 
-CATCHING_UP = "The app's default branch doesn't have the rollback yet."
+CATCHING_UP = "The app's own code doesn't have this step back yet."
 
 
 class RevertsChecks:

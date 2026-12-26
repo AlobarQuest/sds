@@ -2,6 +2,7 @@
 give the same one."""
 
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -17,6 +18,8 @@ from sds.propose.dependency import Dependency
 from sds.record.samples import VERSION_WITH_A_DEPENDENCY, every_kind
 from sds.record.work_title import MOST_WORDS, title_of
 
+# The next day already, where its zone is.
+BEGAN = datetime(2026, 3, 6, 1, tzinfo=timezone(timedelta(hours=3)))
 SAMPLES = every_kind("a-work")
 
 
@@ -25,7 +28,7 @@ def sample(kind):
 
 
 def happened(kind):
-    return replace(sample(Happened), member="shop", kind=kind)
+    return replace(sample(Happened), member="shop", kind=kind, at=BEGAN)
 
 
 def proposed(number, dependency):
@@ -53,11 +56,11 @@ LATER = Dependency(name="Django", old="5.1.2", new="5.1.4")
             [happened(SECURITY_PATCH.name), proposed(1, DJANGO)],
             "Patch Django from 5.1.2 to 5.1.3 on shop",
         ),
-        ([happened(WITHIN_ITS_MAJOR_VERSION.name)], "Update a dependency of shop"),
-        ([happened(SECURITY_PATCH.name)], "Apply a security patch to shop"),
-        ([happened(RESTART.name), proposed(1, None)], "Restart the app of shop"),
-        ([happened(BACKUP.name)], "Back up the databases of shop"),
-        ([happened("a kind made up")], "Work on shop"),
+        ([happened(WITHIN_ITS_MAJOR_VERSION.name)], "Update a dependency of shop, 5 March 2026"),
+        ([happened(SECURITY_PATCH.name)], "Apply a security patch to shop, 5 March 2026"),
+        ([happened(RESTART.name), proposed(1, None)], "Restart the app of shop, 5 March 2026"),
+        ([happened(BACKUP.name)], "Back up the databases of shop, 5 March 2026"),
+        ([happened("a kind made up")], "Work on shop, 5 March 2026"),
         ([], "Work"),
     ],
 )
@@ -66,8 +69,8 @@ def test_a_title_says_what_the_work_does(entries, title):
 
 
 def test_a_rotation_names_its_secret():
-    entry = replace(sample(SecretToRotate), secret="model_secret")
-    assert title_of([entry]) == "Replace SDS's own secret model_secret"
+    entry = replace(sample(SecretToRotate), secret="model_secret", at=BEGAN)
+    assert title_of([entry]) == "Replace SDS's own secret model_secret, 5 March 2026"
 
 
 @pytest.mark.parametrize(

@@ -55,6 +55,7 @@ STAGE_TEXT: Final = MappingProxyType(
         ),
     }
 )
+DECIDE: Final = "Decide"
 UNKNOWN_STAGE: Final = "a stage this page has no words for"
 
 # Each kind of change, by its name in the record: what the member needs.
@@ -92,7 +93,10 @@ _DONE: Final = MappingProxyType(
         "Decide": "The change is approved. The technical detail holds what approved it.",
         "Make": "SDS finished Make. Nothing is live yet.",
         "Verify": "The change passed SDS's checks.",
-        "Release": "SDS finished Release: what was approved is done.",
+        "Release": (
+            "SDS finished Release. The technical detail says what it did, and whether anything went"
+            " live."
+        ),
         "Watch and report": "SDS finished Watch and report, the last stage.",
     }
 )
@@ -206,9 +210,27 @@ def sentence(row: Row, voice: Voice) -> str:
 
 def news(rows: Sequence[Row]) -> Row | None:
     """The latest entry that says something of its own. A move to a stage, and a stage that needed
-    nothing and gave no reason, say nothing the page doesn't say beside it: after a refusal, they'd
-    hide that the client refused."""
-    return next((row for row in reversed(rows) if not _says_nothing_new(row)), None)
+    nothing and gave no reason, say nothing new: after a refusal, they'd hide that the client
+    refused. Decide's line that nothing was approved is news unless what came before it says why the
+    work ended."""
+    latest: Row | None = None
+    for row in rows:
+        if not _says_nothing_new(row) or (
+            row.get("kind") == "StageLine"
+            and row.get("stage") == DECIDE
+            and not _says_why_it_ended(latest)
+        ):
+            latest = row
+    return latest
+
+
+def _says_why_it_ended(row: Row | None) -> bool:
+    if row is None:
+        return False
+    body = row.get("body")
+    return row.get("kind") in {"Answered", "Expired", "Cancelled", "Closed"} or (
+        isinstance(body, Mapping) and body.get("outcome") == "nothing was needed"
+    )
 
 
 def _says_nothing_new(row: Row) -> bool:
@@ -344,6 +366,8 @@ def _stage_line(row: Row, voice: Voice) -> str:
         return _DONE.get(stage, f"SDS finished {stage}.")
     if outcome == "failed":
         return _FAILED.get(stage, f"{stage} didn't go through.")
+    if outcome == "nothing was needed" and stage == DECIDE:
+        return "Nothing was approved, so nothing was changed. The technical detail says why."
     if outcome == "nothing was needed":
         return f"Nothing was needed at {stage}."
     raise _NoWordsError
@@ -455,15 +479,25 @@ def _came_to_the_warden(row: Row, voice: Voice) -> str:
     return f"{_who(row, voice)} found that the request {case}, so it went to the Warden."
 
 
+def _with_account(said: str, row: Row) -> str:
+    """`said`, and where to read what was done by then, when the entry holds an account of it."""
+    body = row.get("body")
+    if not isinstance(body, Mapping) or "account" not in body:
+        return said
+    return f"{said} The technical detail says what SDS had done by then."
+
+
 def _cancelled(row: Row, voice: Voice) -> str:
-    return f"{_who(row, voice)} cancelled the work."
+    return _with_account(f"{_who(row, voice)} cancelled the work.", row)
 
 
 def _closed(row: Row, voice: Voice) -> str:
     """A close with a name is the Warden's second, which ends the work where it stands."""
     if row.get("name") == "":
-        return f"{_who(row, voice)} closed the work."
-    return f"{_who(row, voice)} closed the work for good, so SDS does no more for it."
+        return _with_account(f"{_who(row, voice)} closed the work.", row)
+    return _with_account(
+        f"{_who(row, voice)} closed the work for good, so SDS does no more for it.", row
+    )
 
 
 def _stopped(row: Row, voice: Voice) -> str:

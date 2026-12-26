@@ -12,6 +12,7 @@ is refused, and the work is stuck at Release on the refusal (D-143).
 import html
 import json
 import re
+from urllib.parse import unquote
 
 from sds.identity_and_secrets.landlord_deploy import Deploy
 from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE
@@ -53,14 +54,8 @@ def approve_in_change_manager(running):
 
 
 def link_to(home, work):
-    return next(
-        (
-            html.unescape(path)
-            for path, shown in re.findall(r'<a href="(/works/[^"]+)">([^<]+)</a>', home)
-            if html.unescape(shown) == work
-        ),
-        None,
-    )
+    links = (html.unescape(path) for path in re.findall(r'<a href="(/works/[^"]+)">', home))
+    return next((path for path in links if unquote(path) == f"/works/{work}"), None)
 
 
 def line_at(running, stage):

@@ -178,3 +178,25 @@ def test_a_hold_says_the_app_was_put_back_only_when_it_was():
 )
 def test_the_time_is_said_in_words_or_not_at_all(at, said):
     assert moment({"at": at}) == said
+
+
+def test_work_nothing_approved_says_so_as_its_latest_news():
+    """A house rule switched off for the member ends the work at Decide, with no answer."""
+    proposed = {"kind": "Proposed", "name": "1", "by_kind": "a module", "body": {}}
+    nothing = line("Decide", Outcome.NOTHING_NEEDED.value)
+    after = line("Make", Outcome.NOTHING_NEEDED.value)
+    assert news([proposed, nothing, after]) is nothing
+    assert sentence(nothing, TO_THE_CLIENT).startswith("Nothing was approved")
+
+
+def test_release_never_says_the_change_is_live_since_it_may_not_be():
+    said = sentence(line("Release", "done"), TO_THE_CLIENT)
+    assert said.endswith("whether anything went live.")
+
+
+@pytest.mark.parametrize("kind", ["Cancelled", "Closed"])
+def test_an_ending_with_an_account_says_where_to_read_what_was_done(kind):
+    row = {"kind": kind, "name": "", "by_kind": "the Warden", "body": {"account": "made up"}}
+    pointer = "The technical detail says what SDS had done by then."
+    assert pointer in sentence(row, TO_THE_CLIENT)
+    assert pointer not in sentence(row | {"body": {}}, TO_THE_CLIENT)
