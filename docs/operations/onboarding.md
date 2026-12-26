@@ -45,7 +45,8 @@ the client approves covers all of it.
 It also says two things SDS doesn't do: its backups are of the databases alone, never of storage, such as uploaded
 files; and approving turns no feature on: each stays as it is now until the app has been taken over.
 
-**The move isn't built yet.** Nothing here takes the app over, changes it, or creates anything beside it.
+**Approving it moves nothing yet.** Nothing here takes the app over, changes it, or creates anything beside it. The
+move is [a command of its own](take-over.md#moving-the-app), and isn't for a client's app until onboarding hands it over.
 
 To propose one:
 
