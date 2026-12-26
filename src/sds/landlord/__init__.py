@@ -20,7 +20,9 @@ over its socket (`docker`), whose events say that a container started (`docker_e
 each heartbeat it reads the address it's sent to, where that's placed (`heartbeat`). It reads the
 list of approved releases from the public repository, with no credential (`approved_releases`). Its
 tools take: `issue_credential`, a client's name, the hashes file, and the path to write a new
-credential to; `change_list`, a new list on its standard input; `restore_state`, its own bucket,
+credential to; `change_list`, a new list on its standard input; `take_over`, a client's name and the
+uuids of an app that already runs and of its databases; `move_app`, what the client approved of that
+on its standard input, or the client and the app to put back; `restore_state`, its own bucket,
 credential, and R2 host, a copy of its state by key, and the empty folder to restore it into;
 `restore`, a client's name, its record's backup by key, and the container and the empty database to
 restore it into.
@@ -47,9 +49,11 @@ heartbeat of its health, and one of that comparison, each to the address placed 
 (`heartbeat`). Its tools: `change_list` puts a new list in place, whole, only
 when all of it is good, and names each problem; `issue_credential` writes a new credential to the
 file given, for the owner alone, and stores only its SHA-256, which rotates one client's credential
-alone; `restore_state` puts a copy of its own state back whole, or nothing of it; `restore` restores
-a record's backup into an empty database, and compares it with the backup's manifest. Those two
-answer passed, failed, or couldn't check.
+alone; `take_over` keeps the list of what a takeover would take, and proves its databases' backups;
+`move_app` moves the app and its databases to the client's network at the commit that runs, writing
+the move's record, and puts them back (`put_back_app`); `restore_state` puts a copy of its own state
+back whole, or nothing of it; `restore` restores a record's backup into an empty database, and
+compares it with the backup's manifest. Those four answer passed, failed, or couldn't check.
 
 It runs outside every instance, as its own image (`python -m sds.landlord`), and no other area
 imports it: its code never ships in an instance.

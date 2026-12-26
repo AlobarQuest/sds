@@ -3,11 +3,12 @@ says of it (`take_over_list`), and what its backup's proof needs (`backup_proof`
 
 import io
 from dataclasses import dataclass
+from ipaddress import AddressValueError, IPv4Address
 from typing import Final
 
 from sds.checks.json_object import list_from, object_from
 from sds.landlord.postgres_commands import count_command, failed_reason
-from sds.landlord.proof_commands import others_command, source_command
+from sds.landlord.proof_commands import connected_command, others_command, source_command
 from sds.landlord.vendors import DumpingDocker, PastCap, VendorFailed
 
 SECONDS: Final = 60
@@ -42,6 +43,17 @@ def source_database(docker: DumpingDocker, uuid: str, image: str) -> SourceDatab
         others = tuple(each for each in others if each != ALWAYS_THERE)
     # What a system adds after the number, such as its own build's name, isn't the version.
     return SourceDatabase(uuid, image, version.split()[0], size, _names(roles), others)
+
+
+def connected_to(docker: DumpingDocker, uuid: str) -> frozenset[IPv4Address]:
+    """The address of each client connected now to the server of the running database `uuid`, but
+    one inside its own container."""
+    given = list_from(asked_of(docker, uuid, connected_command(SECONDS), SECONDS))
+    try:
+        found = {IPv4Address(each) for each in _names(given)}
+    except AddressValueError:
+        raise VendorFailed("the database gives a client's address that can't be read") from None
+    return frozenset(each for each in found if not each.is_loopback)
 
 
 def _names(given: object) -> tuple[str, ...]:

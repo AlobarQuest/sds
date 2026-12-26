@@ -319,18 +319,20 @@ the last release's landlord reads the state the new one wrote. Three things are 
 - **When each client's credential was made.** The last landlord leaves that file as it is, and doesn't watch the
   ages. A credential it makes has no known time, so the new landlord raises that one until there's another.
 
-- **A takeover's move.** This release is the first whose landlord
-  [holds the networks a move's record names](take-over.md#what-the-landlord-holds-for-a-move). The last landlord
-  doesn't read `moves/`, and leaves it out of the nightly copy of its state. So going back stops the holding: the
-  next time Coolify makes a container of a moved app or database, it stays on the shared network alone, and the two
-  may not reach each other. Look first:
+- **A takeover's move.** This release is the first that [moves an app](take-over.md#moving-the-app). The last landlord
+  reads each move's record, and [holds the networks it names](take-over.md#what-the-landlord-holds-for-a-move), but it
+  doesn't know the names that this release's hosting gives an app's containers. So the next container Coolify makes of a
+  moved app stays on the shared network, and the last landlord says that it isn't named for the app. It has no command to
+  finish a move or put an app back either. Look first, with the new landlord still running:
 
   ```sh
-  docker exec <landlord> ls /var/lib/sds-landlord/launches/moves
+  docker exec <landlord> sh -c 'grep -Ho "\"state\": \"[a-z_]*\"" /var/lib/sds-landlord/launches/moves/*.json'
   ```
 
-  No such folder, or an empty one, is fine, and it's what every server gives until the move is built. With a
-  record there, don't go back until the Warden says what happens to that app.
+  No such file is fine, and so is `put_back` once its put-back has passed. Run a put-back again if you aren't sure that
+  it did. With any other state, don't go back until the Warden says what happens to
+  that app: [put it back](take-over.md#putting-the-app-back) first, if its member isn't onboarded yet. Don't deploy or
+  restart a moved app while the last landlord runs.
 
 To go forward again, start from the top. A record that's migrated already has no migration to apply.
 

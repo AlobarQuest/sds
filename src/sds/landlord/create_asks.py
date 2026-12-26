@@ -149,7 +149,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     if create.kind != DATABASE and resource in client.apps:
         # An app listed by hand, which the list doesn't give a kind: an app or a Change Manager.
         return created
-    if _is_taken(landlord, resource):
+    if is_taken(landlord, resource):
         return refused(resource)
     hosting = client.hosting
     if client.share is None or hosting is None:
@@ -189,13 +189,13 @@ def _claim(landlord: Landlord, resource: str, pending: Mapping[str, Any]) -> boo
     """Records the create, which holds its name from then on; False when the name was taken since it
     was looked at. All creates take turns here alone, so two clients can't each take one name."""
     with landlord.launches.lock(CREATES_LOCK):
-        if _is_taken(landlord, resource):
+        if is_taken(landlord, resource):
             return False
-        landlord.clients.write_created(resource, pending)
+        landlord.clients.write_created(resource, pending, is_new=True)
         return True
 
 
-def _is_taken(landlord: Landlord, resource: str) -> bool:
+def is_taken(landlord: Landlord, resource: str) -> bool:
     """Whether anything on the list, or any record, a damaged one among them, holds the name."""
     records = read_records(landlord.launches.journal)
     listed = landlord.clients.read().values()

@@ -45,7 +45,7 @@ list wrote whole. No ask reads it, and no release before the one that added it d
 
 A takeover's move's record is in `moves/`, named by the client and the app's uuid,
 `<client>.<uuid>`, as `moves` states it. The landlord holds the networks it names (`hold_moves`).
-Nothing writes one yet, and no release before the one that added it reads one.
+The command that moves the app writes it (`move_records`), and it's never removed.
 
 A record is on disk before it's in place, and in place on disk before its write returns, so a write
 that returned outlives a crash of the server. One that can't be read or written raises
@@ -240,6 +240,21 @@ class Journal:
     def write_take_over(self, client: str, app: str, record: dict[str, Any]) -> None:
         """Replaces what's kept of `client`'s takeover of `app`, by its uuid, whole."""
         self._write_in(TAKE_OVERS, f"{client}.{app}", record, "a takeover's list")
+
+    def read_take_over(self, client: str, app: str) -> dict[str, Any] | None:
+        """What's kept of `client`'s takeover of `app`, by its uuid, or None when nothing is."""
+        path = self._folder / TAKE_OVERS / f"{client}.{app}.json"
+        if not path.exists():
+            return None
+        file = _record_file(path)
+        if file.record is None:
+            raise JournalError(f"a takeover's list {file.problem}")
+        return file.record
+
+    def write_move(self, client: str, app: str, record: dict[str, Any]) -> None:
+        """Replaces the record of the move of `client`'s `app`, by its uuid, whole. `move_records`
+        alone writes one, once it has judged it."""
+        self._write_in(MOVES, f"{client}.{app}", record, "a move's record")
 
     def move_files(self) -> list[RecordFile]:
         """Each file in `moves/`, a damaged one among them. `JournalError` when they can't be

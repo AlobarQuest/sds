@@ -12,7 +12,11 @@ client's each time one starts:
 A swap takes a container off the network it leaves, and puts it on the client's at once. It starts
 only once the client's network is known to exist, and a join that fails is tried again at once.
 Nothing here puts a container on a hosting network. A database that two of a client's moves name
-stays on both networks until both apps have moved.
+stays on both networks until both apps have moved, and one whose client may have a damaged record
+stays on both until that's mended (`Moves.leaves`).
+
+It goes on while the Warden's stop is set: it only keeps an app that runs beside its database, and
+ending that could cut the two apart.
 
 `hold_on_schedule` runs on a thread of its own. While a record holds something, it opens Docker's
 events (`docker_events`), then looks at every container the records name, and then holds each that
@@ -22,21 +26,20 @@ Docker gives no events, it looks every `LOOK_EVERY_S` seconds. While no record h
 reads the records alone, as often, and asks Docker nothing.
 
 A container is touched only when its label is exactly the resource's uuid, its name is one the
-hosting gives that uuid's (`_is_named_for`), and it isn't a preview (rule 25). `moves` refuses a
+hosting gives that uuid's (`is_held_as`), and it isn't a preview (rule 25). `moves` refuses a
 uuid another client holds. One with the label and another name is left and said, since it may be the
 app's.
 
 After an app's swap the proxy reads Docker again (`wake_proxy`); and once after the landlord starts,
 since the last landlord may have stopped between the two.
 
-Each read of the records, and what's done for them, holds one lock, a file's, since what writes a
-record may be another process. The list's own lock is taken inside it, never the other way around.
+Each read of the records, and what's done for them, holds the records' one lock (`moves_held`),
+since what writes a record is another process.
 
 A hold that failed, or a damaged record, is logged once, and `look` gives failed until a look finds
 it gone. The heartbeat alone reads that (`readiness.health_of`): it refuses no ask.
 """
 
-import fcntl
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -53,13 +56,11 @@ from sds.landlord.coolify_labels import (
     PREVIEW_LABEL,
 )
 from sds.landlord.created import APP, DATABASE
-from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.logs import log
-from sds.landlord.moves import Move, Moves, Resource, is_a_sha256, read_moves
+from sds.landlord.moves import Move, Moves, Resource, is_a_sha256, moves_held, read_moves
 from sds.landlord.place_secret import PREVIEW
 from sds.landlord.schedule import why
-from sds.landlord.state_files import MOVES_LOCK
 from sds.landlord.vendors import Container, Docker, VendorFailed
 from sds.landlord.wake_proxy import wake_proxy
 
@@ -68,6 +69,9 @@ CHECK: Final = "the hold of the moves' networks"
 PASS_EVERY_S: Final = 30.0
 LOOK_EVERY_S: Final = 1.0
 STALE_AFTER_S: Final = 300.0
+# What the hosting puts after an app's uuid in its container's name: the deployment's time, which an
+# older one gave in digits alone.
+A_TIME: Final = r"-(?:[0-9]{8}T[0-9]{6}|[0-9]+)"
 LABELS: Final = {APP: APP_LABEL, DATABASE: DATABASE_LABEL}
 
 # Docker's events for so many seconds: the id of each container that starts.
@@ -83,7 +87,7 @@ class MoveHolder:
         starts: Starts,
         now: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._lock = state / MOVES_LOCK
+        self._state = state
         self._clients = clients
         self._launches = launches
         self._starts = starts
@@ -151,12 +155,7 @@ class MoveHolder:
     @contextmanager
     def _held(self) -> Iterator[Moves]:
         """The records, read under the lock, which is held until this ends."""
-        try:
-            lock = self._lock.open("a")
-        except OSError as error:
-            raise JournalError(f"the moves' lock can't be opened: {type(error).__name__}") from None
-        with lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with moves_held(self._state):
             yield read_moves(self._launches.journal, self._clients)
 
     def _hold_everything(self) -> tuple[str, ...]:
@@ -194,9 +193,9 @@ class MoveHolder:
     ) -> Sequence[str]:
         if not container.running or not _is_labelled(container, resource):
             return ()
-        if _is_a_preview(container, resource):
+        if is_a_preview(container, resource):
             return ()
-        if not _is_named_for(container, resource):
+        if not is_held_as(container, resource):
             return (f"{container.name} has the label of {resource.uuid} and isn't named for it",)
         try:
             if not is_a_sha256(container.id):
@@ -238,17 +237,19 @@ def _is_labelled(container: Container, resource: Resource) -> bool:
     return container.labels.get(LABELS[resource.kind]) == resource.uuid
 
 
-def _is_a_preview(container: Container, resource: Resource) -> bool:
+def is_a_preview(container: Container, resource: Resource) -> bool:
     labelled = container.labels.get(PREVIEW_LABEL, NOT_A_PREVIEW) != NOT_A_PREVIEW
     return labelled or container.name.startswith(resource.uuid + PREVIEW)
 
 
-def _is_named_for(container: Container, resource: Resource) -> bool:
-    """Whether the name is one the hosting gives: the uuid for a database; for an app, the uuid
-    alone, or with the deployment's time after it, in digits. Any other ending could be another
-    resource's name, which a Compose service's own can begin with this uuid."""
-    ending = "" if resource.kind == DATABASE else "(?:-[0-9]+)?"
-    return re.fullmatch(re.escape(resource.uuid) + ending, container.name) is not None
+def is_held_as(container: Container, resource: Resource) -> bool:
+    """Whether the container is the resource's by its label and its name both. The name is one the
+    hosting gives: the uuid for a database; for an app, the uuid alone, or with the deployment's
+    time after it. Any other ending could be another resource's name, which a Compose service's own
+    can begin with this uuid."""
+    ending = "" if resource.kind == DATABASE else f"(?:{A_TIME})?"
+    named = re.fullmatch(re.escape(resource.uuid) + ending, container.name) is not None
+    return named and _is_labelled(container, resource)
 
 
 def _put_on(docker: Docker, container: Container, network: str, leaves: str | None) -> bool:

@@ -23,6 +23,7 @@ from typing import IO, Protocol
 from sds.identity_and_secrets.outbound import Body, FileBody
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.clients import Repository
+from sds.landlord.setups import AppSetup, DatabaseSetup, Deployments
 
 
 class VendorFailed(Exception):
@@ -258,6 +259,23 @@ class Hosting(Protocol):
 
     def app_variables(self, app: str) -> AppVariables:
         """Every variable of the application `app`'s but a preview's, or `VendorFailed`."""
+        ...
+
+    def app_setup(self, app: str) -> AppSetup:
+        """How the application `app` is set to run, or `VendorFailed`."""
+        ...
+
+    def database_setup(self, database: str) -> DatabaseSetup:
+        """How the database `database` is set to run, or `VendorFailed`."""
+        ...
+
+    def deployments(self, app: str) -> Deployments:
+        """Where the latest deployments of the application `app` stand, or `VendorFailed`."""
+        ...
+
+    def pin(self, app: str, commit: str) -> None:
+        """Sets the commit the next deploy of the application `app` is of, which may be a name for
+        its branch's head, and starts nothing; or raises `VendorFailed`."""
         ...
 
 
