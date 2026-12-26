@@ -120,7 +120,9 @@ def test_an_app_with_no_whole_https_address_cant_be_asked(domains):
 def test_who_is_connected_is_read_from_the_whole_server(taking):
     code, output, errors = taking.docker._local(connected_command(30), b"")
     assert (code, errors) == (0, b"")
-    assert "127.0.0.1" in json.loads(output)
+    asks = (*connected_command(30)[:-1], "SELECT host(inet_client_addr())")
+    _, own, _ = taking.docker._local(asks, b"")
+    assert own.strip().decode() in json.loads(output)
 
 
 def test_addresses_that_only_redirect_to_each_other_fail():
