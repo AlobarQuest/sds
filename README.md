@@ -76,7 +76,10 @@ answer doesn't depend on real pyright may put a stand-in that passes every file 
 The tests line says how many tests were collected and how many passed. A test that was collected and
 didn't run gives couldn't check, and one that ran in two parts gives failed. After it, `make check`
 prints `recorded failures: n failed` on its own line, and then one indented line for each recorded
-failure, naming the test and what fixes it. The line is left out when the list can't be read.
+failure, naming the test and what fixes it. When the tests ran and didn't pass, it then prints
+`why the tests didn't pass: n`, and one indented line for each reason, such as a test that failed.
+Both are left out when the check stops before it has a report to judge, as when the list can't be
+read.
 
 The lint, format, and types checks run Ruff and Pyright with the root `pyproject.toml` named as
 their configuration. The suppressions check fails on anything that turns them off elsewhere: a

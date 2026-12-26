@@ -16,6 +16,8 @@ from sds.checks.tests_report import Report
 NOT_TEST_FILES = ("conftest.py", "__init__.py")
 # How many tests that didn't run are named. A part that left no report leaves thousands.
 NAMED = 20
+# Starts the lines that name what kept the answer from passed.
+WHY = "why the tests didn't pass"
 
 
 class Seen(Enum):
@@ -89,9 +91,18 @@ def _found(
         if _exited_unexpectedly(report, blocked, recorded)
     ]
     notes = [f"recorded failures: {len(recorded)} failed", *(f"  {line}" for line in recorded)]
+    notes += _why([*problems, *unchecked, *ended])
     if reports[0].part.total > 1:
         notes += [f"part {r.part} of the tests: {sum(r.seconds.values()):.0f} s" for r in reports]
     return Found(count, things, tuple(problems), (*unchecked, *ended), tuple(notes))
+
+
+def _why(reasons: list[str]) -> list[str]:
+    """A count, then each reason's first line. The answer's own line is too long to find them in: it
+    counts every test file, and holds each failure's whole traceback."""
+    if not reasons:
+        return []
+    return [f"{WHY}: {len(reasons)}", *(f"  {reason.partition('\n')[0]}" for reason in reasons)]
 
 
 def _exited_unexpectedly(report: Report, blocked: bool, recorded: list[str]) -> bool:

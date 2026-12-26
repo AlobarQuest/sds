@@ -1,6 +1,8 @@
+import gc
 import os
 import subprocess
 import time
+import timeit
 from pathlib import Path
 
 import pytest
@@ -490,12 +492,13 @@ LONG_LINES = [
     ("!a", " ", 200000, "a"),
     ("*", "[", 20000, ""),
 ]
+TIMES_LONGER = 10
 # Linear time is a ratio of 10 at ten times the length, and quadratic is 100. The bound sits
 # between them on a log scale, so a slow runner or a little noise can't reach it and a quadratic
 # reader can't stay under it.
 MOST_RATIO = 10**1.5
-# The shorter line's readers are timed over enough calls to take this long, so its time is well
-# above the clock's noise.
+# Each line's readers are timed over enough calls to take this long, so the time is well above the
+# clock's noise.
 LEAST_SECONDS = 0.03
 RUNS = 3
 
@@ -597,25 +600,30 @@ def test_a_long_line_in_a_gitignore_inside_an_ignored_folder_is_couldnt_check(tr
 
 
 def seconds(read, line, calls):
-    """This thread's own processor time for `calls` reads of the line, which other work on the
-    machine doesn't add to."""
-    started = time.thread_time()
-    for _ in range(calls):
-        read(line)
-    return time.thread_time() - started
+    """This thread's own processor time for `calls` reads of the line.
+
+    `timeit` turns the garbage collector off. It starts by how many objects are made, so the longer
+    line sets it off more often, and it walks what every test before this one left: its time grows
+    with the suite, not with the reader."""
+    return timeit.timeit(lambda: read(line), timer=time.thread_time, number=calls)
 
 
 def assert_grows_with_the_line(read, shape):
-    """The shorter and the longer line are timed in turn, so a slow spell falls on both, and the
-    fastest of each one's `RUNS` counts."""
+    """The shorter and the longer line are timed in turn, and the fastest of each one's `RUNS`
+    counts. The shorter is read more times, so a reader in linear time takes as long over each, and
+    other work on the machine is as likely to slow one as the other."""
     head, part, count, tail = shape
-    shorter, longer = long_line(head, part, count // 10, tail), long_line(*shape)
+    shorter, longer = long_line(head, part, count // TIMES_LONGER, tail), long_line(*shape)
     calls = 1
-    while seconds(read, shorter, calls) < LEAST_SECONDS:
+    while seconds(read, shorter, calls * TIMES_LONGER) < LEAST_SECONDS:
         calls *= 2
-    timed = [(seconds(read, shorter, calls), seconds(read, longer, calls)) for _ in range(RUNS)]
+    timed = [
+        (seconds(read, shorter, calls * TIMES_LONGER), seconds(read, longer, calls))
+        for _ in range(RUNS)
+    ]
     shorter_seconds, longer_seconds = (min(each) for each in zip(*timed, strict=True))
-    assert longer_seconds / shorter_seconds < MOST_RATIO
+    ratio = TIMES_LONGER * longer_seconds / shorter_seconds
+    assert ratio < MOST_RATIO
 
 
 # The check's readers of a line, called without git, so the time measured is theirs alone.
@@ -633,6 +641,19 @@ def test_a_reader_whose_time_grows_with_the_square_of_the_line_fails():
 
     with pytest.raises(AssertionError):
         assert_grows_with_the_line(compares_each_with_each, ("", "a", 2000, ""))
+
+
+def test_the_collector_doesnt_run_while_a_reader_is_timed():
+    running = set()
+
+    def notes_the_collector(line):
+        running.add(gc.isenabled())
+        return line.count("a")
+
+    assert gc.isenabled()
+    assert_grows_with_the_line(notes_the_collector, ("", "a", 200000, ""))
+    assert running == {False}
+    assert gc.isenabled()
 
 
 def test_a_rules_leading_folders_take_time_that_grows_with_its_length():
