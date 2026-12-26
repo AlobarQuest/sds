@@ -73,13 +73,12 @@ Coolify's UI for what it lacks (W6). Check: the list is in the gate's report.
   does goes in the settings file's `served_here`.
 - Coolify's API is at an https host with no port, as the landlord's outbound guard sends:
   `vps_exec(instance="dev", command="curl -sS -o /dev/null -w '%{http_code}' https://<coolify host>/api/health")`
-  gives `200`. That host is `SDS_LANDLORD_COOLIFY_HOST`. On the dev server it's the Mac mini's
-  Tailscale name, `devons-mac-mini.tail70f862.ts.net`: the Mac's port 443 is OrbStack's forward to
-  the server's `coolify-proxy`, where `/data/coolify/proxy/dynamic/dev-coolify-api-tailscale.yml`
-  routes that host's `/api` to `coolify:8080`, with the Mac's `tailscale cert` in
-  `/data/coolify/proxy/certs/`. localops' `scripts/run-dev-coolify-cert.sh`, a daily LaunchAgent on
-  the Mac, renews the cert and writes both files; its Healthchecks check `dev-coolify-cert` fails
-  when the served cert has under 14 days left, and this check then gives `000`.
+  gives `200`. That host is `SDS_LANDLORD_COOLIFY_HOST`. On the dev server it's
+  `coolify.dev.alobar.net`, which resolves to the server's own address:
+  `/data/coolify/proxy/dynamic/coolify-dev-alobar-net-api.yml` routes that host's `/api`, and
+  nothing else of it, to Coolify, with the wildcard certificate in the next item. It isn't in
+  `served_here`: only the landlord calls it, and an entry would give the client's instance and
+  Change Manager a way to Coolify's API.
 - The wildcard domain dev Coolify gives apps, from `coolify_get_server(uuid="<server uuid>", instance="dev")`.
   Change Manager's host and the member's app's are each under it, and nothing else has
   one. On the dev server it's
