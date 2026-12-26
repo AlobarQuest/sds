@@ -199,3 +199,12 @@ def test_house_rule_5_a_switch_that_cant_be_read_raises_no_missed_backup(flow):
     unsure, *others = flow.lane.report(flow.now)
     assert unsure.answer.taken is Taken.COULDNT_CHECK
     assert [each for each in others if type(each) is BackupMissed] == []
+
+
+@pytest.mark.parametrize("minutes", [0, 1], ids=["within the grace", "past it"])
+def test_house_rule_5_with_no_backup_ever_started_missed_counts_from_the_switch(flow, minutes):
+    """The lane didn't run for a night after the switch, as when the instance is down."""
+    flow.switch(on=False)
+    on = flow.switch(on=True)
+    flow.later(days=1, hours=2, minutes=minutes)
+    assert [each.since for each in flow.missed()] == [on] * minutes

@@ -21,12 +21,12 @@ it, such as one that ended with nothing needed because the rule was off.
   that onboarding didn't create, isn't (`onboarding_proposal.databases_not_ready`). Only those that
   are ready count below. One that isn't never holds back the others' backup, and raises nothing: the
   client's onboarding page names it as not backed up.
-- Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a
-  member with a database ready: its last good backup, or, with none yet, its first
-  backup, is older than a day and `grace` (a setting), and so is the Warden's switch that last
-  turned the rule on again, if there's one. A backup is as old as its work: it started
-  when the backup was due, and no dump Release gets for it, even one a later retry gives again, is
-  older, so `grace` covers the time a night's backup takes.
+- Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a member
+  with a database ready: its last good backup, or, with none yet, its first backup, is older than a
+  day and `grace` (a setting), and so is the Warden's switch that last turned the rule on again, if
+  there's one. With no backup yet, that switch alone counts. A backup is as old as its work: it
+  started when the backup was due, and no dump Release gets for it, even one a later retry gives
+  again, is older, so `grace` covers the time a night's backup takes.
 - Starts nothing while one of the member's backups is open, at any stage, so a member has one open
   backup at a time, nor when one was started at or after the due time, so a run again, or after the
   instance restarts, starts no second one.
@@ -219,9 +219,8 @@ class BackupLane:
                 BackupReport(member, couldnt_check(switch.reason))
             ]
         else:
-            since, on_since = standing.last_good or standing.first, _on_since(switch)
-            if since is not None and on_since is not None:
-                since = max(since, on_since)
+            known = (standing.last_good or standing.first, _on_since(switch))
+            since = max((each for each in known if each is not None), default=None)
             unread = bool(standing.unread or anyones)
             reports = self._missed_night(member, since, databases, now, unread=unread)
         if databases.ready or member not in self._missed:

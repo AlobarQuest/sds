@@ -88,3 +88,19 @@ def test_an_app_down_again_after_a_restart_is_told_once_for_each_switch(down_app
 
     assert Then.TURNED_OFF.value not in last_said(hub)
     assert len(hub.outages()) == told + 1
+
+
+def test_alert_hub_unreachable_at_the_switch_is_told_once_it_answers(down_app, hub):
+    """The old alert's end and the new alert wait, in that order, until alert-hub takes them."""
+    switches(down_app, 1, on=False)
+    down_app.look()
+    switches(down_app, 2, on=True)
+    hub.unreachable = True
+    for _ in range(2):
+        down_app.look()
+    assert hub.took == ["firing"]
+
+    hub.unreachable = False
+    down_app.look()
+    assert hub.took == ["firing", "resolved", "firing"]
+    assert Then.TURNED_OFF.value not in last_said(hub)

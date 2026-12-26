@@ -2,6 +2,8 @@
 what each lane does. A switch that can't be read starts no restart and holds back no backup, and
 each lane reports that it couldn't check."""
 
+from dataclasses import replace
+
 import pytest
 
 from sds.decide.stage import DecideStage
@@ -89,7 +91,7 @@ def test_house_rule_5_off_backs_nothing_up_until_its_on(backups):
     assert flow.report() == ()
     assert flow.works() == ()
 
-    flow.member_record.add(switch(5, 2, on=True, member=BACKED_UP))
+    flow.member_record.add(replace(switch(5, 2, on=True, member=BACKED_UP), at=flow.now))
     flow.later(hours=1)
     [report] = flow.report()
 
@@ -104,7 +106,7 @@ def test_each_rules_switch_leaves_the_other_rule_on(restarts, backups):
     restarts.report()
     assert restarts.downs == [AppDown(NAME, APP, Then.RESTARTED)]
 
-    record.add(switch(5, 2, on=True, member=BACKED_UP))
+    record.add(replace(switch(5, 2, on=True, member=BACKED_UP), at=backups.now))
     record.add(switch(4, 1, on=False, member=BACKED_UP))
     [report] = backups.report()
     assert report.answer.taken is Taken.STORED
