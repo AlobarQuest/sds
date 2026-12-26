@@ -196,6 +196,7 @@ def client_paths(
         waits_for=frozenset({WaitsFor.THE_CLIENT}),
         limits=lambda: None,
         may_do=the_client_may,
+        switches=False,
     )
     Reads(reader, record, members, onboardings).add_to(routes, opened(credential, PREFIX))
     return routes

@@ -8,19 +8,19 @@
   (`posted_form`): the request's `Origin`, or a 403; the session, or a 401; the body, as a form, or
   a 400, or a 413 over its cap. Then what's in force is read again, and nothing is sent unless that
   read shows the member: a read that couldn't check, or a member the instance couldn't read, is a
-  503 that says the change wasn't recorded, and a member it doesn't give is a 404. The change goes
+  503, and a member it doesn't give is a 404. The change goes
   with the count of changes the form posted, never the count just read, so one made on an old page
   is the instance's to refuse.
 
 Stored is a 303 to the page. Refused is a 409 in fixed text; for a page that's out of date, it says
 to look at the page again, and for a version limit set as a dependency's first when it has had one,
-that it's on the page already. A change that was sent and couldn't check says that SDS can't tell
-whether it was recorded. A login the instance refuses ends the session, as on every page. No page
+that it's on the page already. A change that couldn't check says that SDS can't tell whether it was
+recorded, whether it was sent or the read before it failed: the same form may have been sent before,
+and stored. A login the instance refuses ends the session, as on every page, and says that nothing
+was recorded when it was a change that was refused. No page
 repeats what was typed, and the routes log nothing: the caller logs each call's path, status, and
 answer.
 """
-
-from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
@@ -28,14 +28,14 @@ from starlette.concurrency import run_in_threadpool
 
 from sds.change_manager import directive_text as text
 from sds.change_manager import page_text
-from sds.change_manager.caller import Caller, PartChange, ReadAnswer
+from sds.change_manager.caller import Caller, PartChange
 from sds.change_manager.directive_pages import (
     CHANGE_PATH,
     directives_message,
     directives_page,
     posted_change,
 )
-from sds.change_manager.page_routes import login_ended, signed_out
+from sds.change_manager.page_routes import SENT_LOGIN_ENDED, login_ended, signed_out
 from sds.change_manager.pages import PAGE_HEADERS, message
 from sds.change_manager.posted_form import form_body
 from sds.change_manager.sessions import Sessions
@@ -69,7 +69,9 @@ class _Directives:
             return signed_out()
         read = self._caller.read_parts(CLIENTS_READS, token)
         if read.given is None:
-            return self._not_read(read, text.COULDNT_READ, session_id)
+            if read.refusal is None:
+                return directives_message(503, text.COULDNT_READ)
+            return self._refused(read.refusal, session_id, page_text.LOGIN_ENDED)
         return directives_page(read.given)
 
     async def change(self, request: Request) -> Response:
@@ -92,12 +94,14 @@ class _Directives:
         """What's in force read again, and the change sent only when that shows the member."""
         read = self._caller.read_parts(CLIENTS_READS, token)
         if read.given is None:
-            return self._not_read(read, text.NOT_RECORDED, session_id)
+            if read.refusal is None:
+                return directives_message(503, text.CANT_TELL)
+            return self._refused(read.refusal, session_id)
         member = next((each for each in read.given if each.member == posted.member), None)
         if member is None:
             return directives_message(404, text.NO_SUCH_MEMBER)
         if member.parts is None:
-            return directives_message(503, text.NOT_RECORDED)
+            return directives_message(503, text.CANT_TELL)
         given = self._caller.change_part(token, posted)
         if given.taken is Taken.STORED:
             return RedirectResponse(DIRECTIVES_PATH, 303, headers=PAGE_HEADERS)
@@ -107,14 +111,10 @@ class _Directives:
             return directives_message(409, text.ALREADY_LISTED)
         return self._refused(given.refusal, session_id)
 
-    def _not_read(
-        self, read: ReadAnswer[Any], couldnt_check: str, session_id: str | None
+    def _refused(
+        self, refusal: Refusal, session_id: str | None, ended: str = SENT_LOGIN_ENDED
     ) -> Response:
-        if read.refusal is None:
-            return directives_message(503, couldnt_check)
-        return self._refused(read.refusal, session_id)
-
-    def _refused(self, refusal: Refusal, session_id: str | None) -> Response:
+        """The refusal's page. `ended` is what it says when the login was refused."""
         if refusal is Refusal.LOGIN_REFUSED:
-            return login_ended(self._sessions, session_id)
+            return login_ended(self._sessions, session_id, ended)
         return directives_message(409, text.REFUSED[refusal])

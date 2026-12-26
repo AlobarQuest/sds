@@ -47,18 +47,23 @@ def test_rule_8_only_house_rules_4_and_5_are_ever_switched(rule, on):
         switched(rule, on)
 
 
-def test_rule_8_nothing_but_the_samples_switches_a_house_rule_yet():
+def test_rule_8_one_path_switches_a_house_rule_and_one_changes_a_part():
     """The last release's check finds where a kind it doesn't read is made. Told that the last
-    release reads no switch, it finds none made, and told that it reads no change to a directive or
-    a version limit, it finds the one file that makes them."""
+    release reads no switch, it finds the one file that makes them, and so for a change to a
+    directive or a version limit."""
     last = the_last_release()
 
     def without(kind):
         reads = {name: fields for name, fields in last.reads.items() if name != kind}
         return check_the_last_release(replace(last, reads=reads))
 
-    assert without("HouseRuleSwitched").answer is Answer.PASSED
-    for kind in ("DirectiveChanged", "VersionLimitChanged"):
-        assert without(kind).reason == (
-            f"instance/web/part_change.py writes {kind}, which the last release doesn't read"
+    for kind, file in (
+        ("HouseRuleSwitched", "house_rule_switch"),
+        ("DirectiveChanged", "part_change"),
+        ("VersionLimitChanged", "part_change"),
+    ):
+        result = without(kind)
+        assert result.answer is Answer.FAILED
+        assert result.reason == (
+            f"instance/web/{file}.py writes {kind}, which the last release doesn't read"
         )

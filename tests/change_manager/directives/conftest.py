@@ -11,9 +11,9 @@ import pytest
 
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.directive_pages import CHANGE_PATH
+from sds.change_manager.house_rule_pages import IS_OFF, SWITCH_PATH, WARDENS_DIRECTIVES_PATH
 from sds.change_manager.sign_in_parts import DIRECTIVES_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, WARDENS_SESSION_COOKIE
-from sds.change_manager.wardens_view import WARDENS_DIRECTIVES_PATH
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
@@ -33,6 +33,13 @@ from tests.members_and_directives.changes_in_force.conftest import THE_NAME, onb
 KIND = WITHIN_ITS_MAJOR_VERSION.name
 FORM = "application/x-www-form-urlencoded"
 A_CHANGE = {wire.MEMBER: THE_NAME.name, wire.DIRECTIVE: KIND, wire.ANSWER: "set", wire.CHANGES: "0"}
+A_SWITCH = {
+    wire.MEMBER: THE_NAME.name,
+    wire.HOUSE_RULE: "4",
+    wire.ON: IS_OFF,
+    wire.REASON: "the app is down by design",
+    wire.CHANGES: "0",
+}
 
 
 @pytest.fixture
@@ -68,8 +75,8 @@ def real_caller(record, onboardings, token, wardens_token, credential_text, plac
 class Browser:
     """A browser signed in by one session's cookie, at Change Manager built on one caller."""
 
-    def __init__(self, client, cookie, home):
-        self.client, self.cookie, self.home = client, cookie, home
+    def __init__(self, client, cookie, home, change):
+        self.client, self.cookie, self.home, self.change = client, cookie, home, change
 
     def get(self, path=None):
         self.client.cookies.clear()
@@ -80,12 +87,13 @@ class Browser:
         assert response.status_code == 200, response.text
         return Page(response.text)
 
-    def post(self, fields, **headers):
-        """Send `fields` to the change's path, as a form on Change Manager's own pages does."""
+    def post(self, fields, to=None, **headers):
+        """Send `fields` to the path of the browser's own change, or to `to`, as a form on
+        Change Manager's own pages does."""
         body = fields if type(fields) is bytes else urlencode(fields).encode()
         sent = {"Cookie": self.cookie, "Origin": CHANGE_MANAGER_BASE, "Content-Type": FORM}
         self.client.cookies.clear()
-        return self.client.post(CHANGE_PATH, content=body, headers=sent | headers)
+        return self.client.post(to or self.change, content=body, headers=sent | headers)
 
     def fields(self, **typed):
         """What the page's one form sends that has every one of `typed`'s boxes or values: each
@@ -121,9 +129,11 @@ def browser_of(parts, pending, sessions, wardens, token, wardens_token, wardens_
         if warden:
             session = wardens_sessions.begin(wardens_token, ends)
             cookie, home = f"{WARDENS_SESSION_COOKIE}={session}", WARDENS_DIRECTIVES_PATH
+            change = SWITCH_PATH
         else:
             cookie, home = f"{SESSION_COOKIE}={sessions.begin(token, ends)}", DIRECTIVES_PATH
-        return Browser(client_of(application), cookie, home)
+            change = CHANGE_PATH
+        return Browser(client_of(application), cookie, home, change)
 
     return of
 
@@ -138,6 +148,6 @@ def wardens_browser(browser_of, real_caller):
     return browser_of(real_caller, warden=True)
 
 
-def recorded(response):
+def recorded(response, home=DIRECTIVES_PATH):
     """The change was stored, so the browser goes back to the page."""
-    return (response.status_code, response.headers.get("location")) == (303, DIRECTIVES_PATH)
+    return (response.status_code, response.headers.get("location")) == (303, home)

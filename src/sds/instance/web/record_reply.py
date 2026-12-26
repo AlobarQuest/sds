@@ -43,7 +43,10 @@ What's in force (`parts_reply`) is `members`: each onboarded member's name and i
 one whose record couldn't be read. The parts are each directive by its kind of change, whether it's
 on, how many changes it has had, and whether it's on offer; each version limit by its dependency,
 the version to stay below, null for a removed one, and how many changes it has had; and the numbers
-of the house rules the Warden switched off.
+of the house rules the Warden switched off. The Warden's gives, in place of those numbers, each
+house rule that can be switched: whether it's on in the member's record, how many switches it has
+had, and the newest one's time, in ISO 8601 with its zone, and reason, both null for one never
+switched. The client's never gives a reason.
 
 An exposed credential is its notice's name, the secret by the store's name, the member it's for or
 null, how many times it was raised, and the name of the person who marked it rotated, or null.
@@ -58,6 +61,7 @@ from sds.instance.web.may_do import MayDo
 from sds.instance.web.never_shown import rows_shown
 from sds.instance.web.wire import (
     ANSWER,
+    AT,
     BELOW,
     BY,
     CANCELLED,
@@ -72,6 +76,8 @@ from sds.instance.web.wire import (
     EXPOSURES,
     FINGERPRINT,
     FINISHED,
+    HOUSE_RULE,
+    HOUSE_RULES,
     HOUSE_RULES_OFF,
     MARKED_BY,
     MAY_ACCEPT,
@@ -114,7 +120,7 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.onboardings import ShownOnboarding
-from sds.record.parts_in_force import ShownParts, UnreadParts
+from sds.record.parts_in_force import ShownParts, ShownRule, UnreadParts
 from sds.record.read_the_record import (
     ListedWork,
     RecordPage,
@@ -159,16 +165,25 @@ def onboarding_reply(onboarding: ShownOnboarding) -> dict[str, Any]:
     return {ONBOARDING: _onboarding(onboarding)}
 
 
-def parts_reply(members: tuple[ShownParts | UnreadParts, ...]) -> dict[str, Any]:
+def parts_reply(members: tuple[ShownParts | UnreadParts, ...], *, switches: bool) -> dict[str, Any]:
+    """`switches` gives each house rule's switch, for the Warden, in place of those that are off."""
     return {
         MEMBERS: [
-            {MEMBER: each.member, PARTS: None if isinstance(each, UnreadParts) else _parts(each)}
+            {
+                MEMBER: each.member,
+                PARTS: None if isinstance(each, UnreadParts) else _parts(each, switches),
+            }
             for each in members
         ]
     }
 
 
-def _parts(parts: ShownParts) -> dict[str, object]:
+def _parts(parts: ShownParts, switches: bool) -> dict[str, object]:
+    rules: dict[str, object] = (
+        {HOUSE_RULES: [_rule(each) for each in parts.rules]}
+        if switches
+        else {HOUSE_RULES_OFF: [each.rule for each in parts.rules if not each.on]}
+    )
     return {
         DIRECTIVES: [
             {DIRECTIVE: each.kind, ON: each.on, CHANGES: each.changes, ON_OFFER: each.on_offer}
@@ -178,7 +193,17 @@ def _parts(parts: ShownParts) -> dict[str, object]:
             {VERSION_LIMIT: each.dependency, BELOW: each.below, CHANGES: each.changes}
             for each in parts.limits
         ],
-        HOUSE_RULES_OFF: list(parts.rules_off),
+        **rules,
+    }
+
+
+def _rule(rule: ShownRule) -> dict[str, object]:
+    return {
+        HOUSE_RULE: rule.rule,
+        ON: rule.on,
+        CHANGES: rule.changes,
+        AT: None if rule.at is None else rule.at.isoformat(),
+        REASON: rule.reason,
     }
 
 

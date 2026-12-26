@@ -3,14 +3,14 @@
 Warden's act (HQ decisions D-128, D-129, and D-131).
 
 They give this instance's client's works, by the page and one at a time, one onboarding, and what's
-in force for each member, in the forms the client's reads give them, to the Warden, for Change
-Manager's Warden's view. The works
-that wait are those that wait for the client or for the Warden, work past its time limit among the
-Warden's, and one work says which of the Warden's acts it would take now
-(`sds.instance.web.may_do`). Change Manager's credential opens them, as it opens every path, and
-they take only the Warden's login on a token made for the Warden's system-wide view: the Warden's
-login checker checks the token, and the client's never sees these paths. The client's reads refuse
-the Warden's token in the same way.
+in force for each member, to the Warden, for Change Manager's Warden's view. They're in the forms
+the client's reads give them, but that each member's house rules come with their switches and
+reasons, which the client isn't shown. The works that wait are those that wait for the client or for
+the Warden, work past its time limit among the Warden's, and one work says which of the Warden's
+acts it would take now (`sds.instance.web.may_do`). Change Manager's credential opens them, as it
+opens every path, and they take only the Warden's login on a token made for the Warden's system-wide
+view: the Warden's login checker checks the token, and the client's never sees these paths. The
+client's reads refuse the Warden's token in the same way.
 
 They're checked as `sds.instance.web.arriving` states (rule 30): the credential, then the bearer
 token, and no body is read. Then they're `sds.instance.web.record_read`'s reads, expecting the
@@ -64,6 +64,7 @@ def wardens_read(
         waits_for=frozenset(WaitsFor),
         limits=may_do.limits_now,
         may_do=may_do,
+        switches=True,
     )
     Reads(reader, record, members, onboardings).add_to(routes, opened(credential, PREFIX))
     return routes

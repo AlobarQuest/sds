@@ -38,6 +38,7 @@ class Refusal(Enum):
     `ANOTHER_ONBOARDING_ANSWER` (D-174).
     A change to a directive or a version limit gives `NOT_ON_OFFER`, `NOT_A_DEPENDENCY`,
     `NOT_A_RELEASE_VERSION`, or, when the page it was sent from is out of date, `CHANGED_SINCE`.
+    The Warden's switch of a house rule gives `CHANGED_SINCE` too, or `ALREADY_SWITCHED`.
     A mark that an exposed credential is rotated gives `NO_EXPOSURE` or `ANOTHER_MARK`.
     A move of a dependency that Make would refuse gives `CANT_UPDATE`, and its detail holds the
     reason, from `sds.modules.toolchain.npm.Refusal`.
@@ -73,6 +74,7 @@ class Refusal(Enum):
     NOT_A_DEPENDENCY = "its dependency's name isn't in npm's form"
     NOT_A_RELEASE_VERSION = "its version to stay below isn't a release version"
     CHANGED_SINCE = "what it changes has been changed since the page showed it"
+    ALREADY_SWITCHED = "the house rule is already switched that way"
     NO_EXPOSURE = "no exposed credential goes by its name"
     CANT_UPDATE = "Make can't update the dependency as the member's manifest writes it"
     ANOTHER_MARK = "another person's mark is stored for the exposed credential"

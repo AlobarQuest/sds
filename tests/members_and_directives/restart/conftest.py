@@ -16,7 +16,7 @@ from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer, co
 from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
-from sds.intake.restart_lane import AppBack, AppDown, RestartLane
+from sds.intake.restart_lane import AppBack, AppDown, OnAgain, RestartLane
 from sds.intake.stage import IntakeStage
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.footprint import Deploys
@@ -219,7 +219,9 @@ class RestartFlow(Flow):
         reported = self.lane.report(self.now)
         self.downs = [each for each in reported if isinstance(each, AppDown)]
         self.backs = [each for each in reported if isinstance(each, AppBack)]
-        reports = tuple(each for each in reported if not isinstance(each, AppDown | AppBack))
+        reports = tuple(
+            each for each in reported if not isinstance(each, AppDown | AppBack | OnAgain)
+        )
         for each in reports:
             if each.answer is not None and each.answer.work is not None:
                 self.work = each.answer.work

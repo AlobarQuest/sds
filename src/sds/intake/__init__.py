@@ -66,9 +66,10 @@ deploy or a rollback of it is acting (`sds.orchestrator.under_way`), a restart o
 its limit, the Warden's stop isn't clear, or house rule 4 is turned off for the member, it reports
 it through the "something happened" door too, as the kind of fact `APP_DOWN`, whose rule gives a
 restart, and gives Intake's answer. It gives an app that's back once, which resolves its alert, and
-nothing for one that's still up. It gives couldn't check once a read has failed to check for longer
-than Intake's time limit, and, with no answer, an app whose restarts are past their limit.
-House rule 4's settings are `restart_settings`; the proposal texts for every fact are
+nothing for one that's still up. It gives a member whose rule the Warden switched on again once,
+which ends the alert that says the rule is off. It gives couldn't check once a read has failed to
+check for longer than Intake's time limit, and, with no answer, an app whose restarts are past their
+limit. House rule 4's settings are `restart_settings`; the proposal texts for every fact are
 `fact_texts.FACT_TEXTS`.
 
 Its backup lane (`backup_lane`, house rule 5), given the client's members, their footprints'
@@ -78,5 +79,7 @@ kind of fact `BACKUP_DUE`, whose rule gives a backup of the member's databases; 
 database gets a fact with no kind saying nothing was backed up and why, and no work. It starts none
 while one of the member's backups is open, or once one started for the due time. It gives Intake's
 answer for each, couldn't check for a read that failed, and a missed night for a member whose last
-good backup is older than a day and the grace. House rule 5's settings are `backup_settings`.
+good backup is older than a day and the grace, and so is the Warden's switch that last turned the
+rule on again, if there's one; a backup is due from that switch too. House rule 5's settings are
+`backup_settings`.
 """

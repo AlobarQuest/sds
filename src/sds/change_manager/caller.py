@@ -2,25 +2,25 @@
 work, one onboarding, or what's in force for each member, for the client or for the Warden's view,
 to add an answer to a proposal version or to an onboarding proposed, to add the client's acceptance
 of a round, or that they don't accept it, to add the client's change to a directive or a version
-limit, to add the client's mark that an exposed credential is rotated, and to act on a work: the
-client's cancel, and the Warden's close, retry, and lift (HQ decisions D-105, D-109, D-128, D-129,
-D-132, and D-174).
+limit, to add the client's mark that an exposed credential is rotated, to act on a work: the
+client's cancel, and the Warden's close, retry, and lift, and to add the Warden's switch of a house
+rule for a member (HQ decisions D-105, D-109, D-128, D-129, D-132, and D-174).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
 `GET` of each of the client's and the Warden's reads (`CLIENTS_READS`, `WARDENS_READS`) and a `POST`
-of `ANSWERS` and of each act's own path there (`ACT_PATHS`), and nothing else (rule 25): an answer,
-an onboarding's answer, an acceptance, a change to a directive or a version limit, and a mark all go
-to `ANSWERS`, told apart by their fields.
-The instance takes the cancel only with the client's login token, and the Warden's three only with
-the Warden's. Each read is told whose paths it's at, so the Warden's reads are the client's at the
-Warden's paths, with the Warden's login token: their replies have the same closed forms, and are
-judged the same way. A work's name goes only in the query of the read of that work, and is logged
-nowhere. Every call sends two secrets, and each goes only in its own header (rule 23): the signed-in
-person's login token as the guard's credential, sent as `Authorization: Bearer`, and Change
-Manager's credential, good only at its own instance, as the second secret under `CREDENTIAL_HEADER`.
-Neither is logged, put in a body, or held by an answer the caller gives back; every reason is
-scrubbed of both.
+of `ANSWERS`, of each act's own path there (`ACT_PATHS`), and of the switch's (`SWITCHES`), and
+nothing else (rule 25): an answer, an onboarding's answer, an acceptance, a change to a directive or
+a version limit, and a mark all go to `ANSWERS`, told apart by their fields. The instance takes the
+cancel only with the client's login token, and the Warden's three and the switch only with the
+Warden's. Each read is told whose paths it's at, so the Warden's reads are the client's at the
+Warden's paths, with the Warden's login token: their replies have the same closed forms, but for
+each member's house rules, and are judged the same way. A work's name goes only in the query of the
+read of that work, and is logged nowhere. Every call sends two secrets, and each goes only in its
+own header (rule 23): the signed-in person's login token as the guard's credential, sent as
+`Authorization: Bearer`, and Change Manager's credential, good only at its own instance, as the
+second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held by an answer the
+caller gives back; every reason is scrubbed of both.
 
 The caller holds where Change Manager's credential is placed (D-168), never the credential: each
 read, answer, and acceptance reads the placed source once, before anything is sent, and uses that
@@ -62,7 +62,7 @@ from typing import Any, Final, NoReturn
 
 import structlog
 
-from sds.change_manager.parts_reading import MemberParts, members_parts_of
+from sds.change_manager.parts_reading import MemberParts, members_parts_of, wardens_parts_of
 from sds.change_manager.reading import (
     Exposure,
     NotItsForm,
@@ -108,11 +108,13 @@ from sds.instance.web.wire import (
     EXPOSURE,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
+    HOUSE_RULE,
     LIFT,
     LIFTS,
     MEMBER,
     NOT_ACCEPT,
     NUMBER,
+    ON,
     PAGE,
     REASON,
     RECORD,
@@ -125,6 +127,7 @@ from sds.instance.web.wire import (
     ROUND,
     SET,
     STATUSES,
+    SWITCHES,
     TAKEN,
     VERSION_LIMIT,
     WARDENS_READS,
@@ -138,6 +141,7 @@ __all__ = [
     "Caller",
     "Choice",
     "Exposure",
+    "HouseRuleSwitch",
     "Onboarding",
     "Page",
     "PartChange",
@@ -156,6 +160,7 @@ NAMES_ITS_ROUND: Final = frozenset({RETRY, LIFT})
 ALLOWED: Final = frozenset(
     {
         ("POST", ANSWERS),
+        ("POST", SWITCHES),
         *(("POST", path) for path in ACT_PATHS.values()),
         *(
             ("GET", path)
@@ -209,6 +214,18 @@ class PartChange:
             raise ValueError("a change is to a directive or a version limit")
 
 
+@dataclass(frozen=True, kw_only=True)
+class HouseRuleSwitch:
+    """The Warden's switch of a house rule, by its number, for a member, on or off, with the reason.
+    `changes` is how many switches the page showed that it had had."""
+
+    member: str
+    house_rule: int
+    on: bool
+    reason: str = field(repr=False)
+    changes: int
+
+
 @dataclass(frozen=True)
 class ReadAnswer[T]:
     """Stored gives what was asked for, `given`; refused names its refusal; refused and couldn't
@@ -229,8 +246,8 @@ class ReadAnswer[T]:
 
 
 def permit_for(host: str) -> Permit:
-    """Allows a `GET` of each of the client's and the Warden's reads, and a `POST` of an answer and
-    of each act on a work, at `host`, and nothing else."""
+    """Allows a `GET` of each of the client's and the Warden's reads, and a `POST` of an answer,
+    of each act on a work, and of the switch of a house rule, at `host`, and nothing else."""
 
     def permit(method: str, asked_host: str, path: str) -> bool:
         return asked_host == host and (method, path) in ALLOWED
@@ -289,8 +306,9 @@ class Caller:
         self, reads: ReadPaths, token: SecretValue
     ) -> ReadAnswer[tuple[MemberParts, ...]]:
         """What's in force for each onboarded member: its directives, its version limits, and its
-        switched-off house rules."""
-        return self._read(reads.parts, None, token, members_parts_of)
+        switched-off house rules, or, for the Warden, each house rule that can be switched."""
+        form = wardens_parts_of if reads == WARDENS_READS else members_parts_of
+        return self._read(reads.parts, None, token, form)
 
     def _read[T](
         self,
@@ -451,6 +469,21 @@ class Caller:
         if act in NAMES_ITS_ROUND:
             body[ROUND] = work.place.round
         return self._posted(token, body, path)
+
+    def switch_house_rule(self, token: SecretValue, switch: HouseRuleSwitch) -> IntakeAnswer:
+        """The Warden's switch of a house rule: stored, refused, or couldn't check. It's sent
+        once."""
+        _check_token(token)
+        if type(switch) is not HouseRuleSwitch:
+            raise ValueError("a switch of a house rule is a `HouseRuleSwitch`")
+        body: dict[str, object] = {
+            MEMBER: switch.member,
+            HOUSE_RULE: switch.house_rule,
+            ON: switch.on,
+            REASON: switch.reason,
+            CHANGES: switch.changes,
+        }
+        return self._posted(token, body, SWITCHES)
 
     def _posted(
         self, token: SecretValue, body: dict[str, object], path: str = ANSWERS

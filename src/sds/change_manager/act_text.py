@@ -8,9 +8,9 @@ from sds.change_manager import page_text
 from sds.intake.answers import Refusal
 
 NOT_CONFIRMED: Final = "Tick the box to confirm, then send it again. Nothing was sent."
-NOTHING_SENT: Final = "The work couldn't be read, so nothing was sent. Try again in a few minutes."
-# Why nothing was sent, when the instance refused to read the work again before the act.
-LOGIN_ENDED: Final = f"{page_text.WARDENS_LOGIN_ENDED} So nothing was sent."
+# The Warden's sign-in, refused when an act or a switch was sent, or when what it's about was read
+# again before it.
+LOGIN_ENDED: Final = f"{page_text.WARDENS_LOGIN_ENDED} {page_text.NOTHING_RECORDED}"
 NO_SUCH_WORK: Final = "The client has no such work, so nothing was sent."
 READ_REFUSED: Final = "The instance refused to read the work, so nothing was sent."
 COULDNT_CHECK: Final = (

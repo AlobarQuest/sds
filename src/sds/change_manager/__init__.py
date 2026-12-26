@@ -24,47 +24,50 @@ credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's 
 (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own pending
 sign-ins and sessions, and the Warden's session cookie. An act on a work takes the work's name in
 the path, how many entries the page showed too for the Warden's, and a form with one box, ticked
-(`act_forms`), with its `Origin`: the client's cancel, and the Warden's close, retry, and lift.
+(`act_forms`), with its `Origin`: the client's cancel, and the Warden's close, retry, and lift. The
+Warden's switch of a house rule takes a member, house rule 4 or 5, on or off, a reason, and how many
+switches the page showed, with its `Origin` (`house_rule_pages`).
 
-Gives out:
-Each work by its member, or, for the client's instance's own work, which names no member, such as a
-rotation, as the client's instance (`page_text.THE_CLIENTS_INSTANCE`). One answer for one proposal
-version, approve or refuse, with a reason if the client gives one, written to the record through the
-instance's path for adding an answer; and a client's acceptance of work they asked for, or that they
-don't accept it, with a reason if they give one; the client's change to a directive or a version
-limit; the client's cancel of a work; and the Warden's close or retry of a work, or lift of its
-hold. Its caller gives a page of the client's works, one work as the record holds it, one
-onboarding, or what's in force for each member, each version's fingerprint computed from its
-content, and for each call one of three answers: stored (or what was read), refused naming the
-refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
-one; its application (`application`) gives whether the process is live and which build it runs, and
-the build's commit at `/version`, and for an exception nothing else answers, a 500 in the one error
-shape with the request id and one log line naming the exception's type, with no alert. Its sign-in's
-start gives the browser's address at the login service and the sign-in, sealed; its finish gives the
-person's signed login token and when it expires, refused naming what was refused, or couldn't check.
-Its sign-in's routes give the browser a 303 to the login service with the state cookie; for the
-callback, a 303 to `/` with a new session's cookie, a 403 refused, or a 503 couldn't check, each in
-the one error shape and clearing the state cookie; and for a sign-out, a 303 to `/` clearing the
-session cookie, or a 403 in the one error shape from another origin. A session holds the person's
-login token until it ends, and gives it to whatever holds the session's id. Its pages (`pages`) give
-HTML: signed out, a link to sign in, or a 401; signed in, every work waiting for the client's
-answer, the client's works newest first, a page at a time, and the unread ones, and one work's page
-with each proposal version's parts, its fingerprint, what happened, and the answer form only where
-the client may answer; and, where the client may accept the round the work stands in, a form to
-accept it and one not to accept it with a reason; each onboarding proposed, listed on the client's
-home, and its page with the footprint in plain words, what's missing, each feature's readiness, and
-the client's answer, or the answer form while it has none; each member's directives, version limits,
-and switched-off house rules, with the forms that change them (`directive_routes`); and each exposed
-credential SDS can't rotate, listed on the client's home with how many times it was raised, and the
-form to mark it rotated while no one has, or who marked it. An answer, an acceptance, or a mark
-gives a 303 to the page it was given on when it's stored, or a page in fixed text (`page_text`):
-refused, the version changed or the work moved on, the form refused, or it wasn't recorded. A login
-the instance refuses ends the session and clears its cookie. Signed in as the Warden, the Warden's
-pages give the client's works the same way, with whom each waits for, one work with its record, one
-onboarding proposed with the client's answer, and what's in force for each member, read through the
-instance's Warden's reads. A work's page has the form of each act its reader may do to it now, and
-no other; the Warden's has none that answers, approves, accepts, or changes a directive or a version
-limit.
+Gives out: Each work by its member, or, for the client's instance's own work, which names no member,
+such as a rotation, as the client's instance (`page_text.THE_CLIENTS_INSTANCE`). One answer for one
+proposal version, approve or refuse, with a reason if the client gives one, written to the record
+through the instance's path for adding an answer; and a client's acceptance of work they asked for,
+or that they don't accept it, with a reason if they give one; the client's change to a directive or
+a version limit; the client's cancel of a work; the Warden's close or retry of a work, or lift of
+its hold; and the Warden's switch of a house rule for a member. Its caller gives a page of the
+client's works, one work as the record holds it, one onboarding, or what's in force for each member,
+each version's fingerprint computed from its content, and for each call one of three answers: stored
+(or what was read), refused naming the refusal, or couldn't check. Its settings give each one,
+checked, or a refusal that names each bad one; its application (`application`) gives whether the
+process is live and which build it runs, and the build's commit at `/version`, and for an exception
+nothing else answers, a 500 in the one error shape with the request id and one log line naming the
+exception's type, with no alert. Its sign-in's start gives the browser's address at the login
+service and the sign-in, sealed; its finish gives the person's signed login token and when it
+expires, refused naming what was refused, or couldn't check. Its sign-in's routes give the browser a
+303 to the login service with the state cookie; for the callback, a 303 to `/` with a new session's
+cookie, a 403 refused, or a 503 couldn't check, each in the one error shape and clearing the state
+cookie; and for a sign-out, a 303 to `/` clearing the session cookie, or a 403 in the one error
+shape from another origin. A session holds the person's login token until it ends, and gives it to
+whatever holds the session's id. Its pages (`pages`) give HTML: signed out, a link to sign in, or a
+401; signed in, every work waiting for the client's answer, the client's works newest first, a page
+at a time, and the unread ones, and one work's page with each proposal version's parts, its
+fingerprint, what happened, and the answer form only where the client may answer; and, where the
+client may accept the round the work stands in, a form to accept it and one not to accept it with a
+reason; each onboarding proposed, listed on the client's home, and its page with the footprint in
+plain words, what's missing, each feature's readiness, and the client's answer, or the answer form
+while it has none; each member's directives, version limits, and switched-off house rules, with the
+forms that change them (`directive_routes`); and each exposed credential SDS can't rotate, listed on
+the client's home with how many times it was raised, and the form to mark it rotated while no one
+has, or who marked it. An answer, an acceptance, or a mark gives a 303 to the page it was given on
+when it's stored, or a page in fixed text (`page_text`): refused, the version changed or the work
+moved on, the form refused, or it can't tell whether it was recorded. A login the instance refuses
+ends the session and clears its cookie. Signed in as the Warden, the Warden's pages give the
+client's works the same way, with whom each waits for, one work with its record, one onboarding
+proposed with the client's answer, and what's in force for each member, read through the instance's
+Warden's reads. A work's page has the form of each act its reader may do to it now, and no other;
+the Warden's has none that answers, approves, accepts, or changes a directive or a version limit.
+The page of what's in force has the form that switches each house rule off or on again, with the
+last switch's reason, which the client's page doesn't show.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.

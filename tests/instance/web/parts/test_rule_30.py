@@ -1,10 +1,11 @@
 """Rule 30: what arrives from outside is checked before it's used. A change that isn't whole, names
 a dependency in another form, or a version that isn't a release version, is refused and records
-nothing."""
+nothing. So is a switch of a house rule that isn't whole, or whose reason can't be kept."""
 
 import pytest
 
-from tests.instance.web.parts.conftest import DEPENDENCY, directive, limit, refused
+from sds.instance.web.wire import MOST_REASON_BYTES
+from tests.instance.web.parts.conftest import DEPENDENCY, directive, limit, refused, switched
 
 NOT_WHOLE = {
     "a choice that isn't one": limit(answer="approve"),
@@ -68,3 +69,48 @@ def test_rule_30_an_approval_or_acceptance_is_told_apart_as_before(send, member_
     assert send(limit() | {"round": 1}) == refused("NOT_AN_ANSWER")
     assert send(limit() | {"fingerprint": "sha256:" + "0" * 64}) == refused("NOT_AN_ANSWER")
     assert DEPENDENCY not in repr(member_record.kept)
+
+
+SWITCHES_NOT_WHOLE = {
+    **{
+        f"no {name}": {key: value for key, value in switched().items() if key != name}
+        for name in switched()
+    },
+    "a state that's text": switched() | {"on": "off"},
+    "a state that's a number": switched() | {"on": 0},
+    "a count that's text": switched() | {"changes": "0"},
+    "a count that's true or false": switched(changes=False),
+    "a count below none": switched(changes=-1),
+    "a count no record holds": switched(changes=10**12),
+    "a member that isn't text": switched(member=7),
+    "a blank member": switched(member=" "),
+    "a blank reason": switched(reason=" \n\t"),
+    "an empty reason": switched(reason=""),
+    "a reason that isn't text": switched(reason=["why"]),
+    "a field no path takes": switched(by="someone"),
+}
+
+
+@pytest.mark.parametrize("body", SWITCHES_NOT_WHOLE.values(), ids=SWITCHES_NOT_WHOLE)
+def test_rule_30_a_switch_that_isnt_whole_is_refused_and_records_nothing(
+    send_switch, member_record, body
+):
+    kept = list(member_record.kept)
+    assert send_switch(body) == refused("NOT_AN_ANSWER")
+    assert member_record.kept == kept
+
+
+def test_rule_30_a_switch_the_record_cant_keep_is_refused(send_switch, member_record):
+    for reason in ("why\x00", "é" * (MOST_REASON_BYTES // 2) + "e"):
+        assert send_switch(switched(reason=reason)) == refused("CANT_BE_KEPT")
+    assert send_switch(switched(member="m" * 600)) == refused("CANT_BE_KEPT")
+    assert member_record.switches() == []
+
+
+def test_rule_30_a_reason_with_a_secret_or_the_login_token_is_refused_and_not_kept(
+    send_switch, member_record, wardens_token
+):
+    shaped = "ghp_" + "".join(chr(ord("a") + (n * 7) % 26) for n in range(36))
+    for held in (shaped, wardens_token.reveal()):
+        assert send_switch(switched(reason=f"it's {held}, see")) == refused("A_SECRET")
+    assert member_record.switches() == []

@@ -3,7 +3,8 @@ sent (rule 30): the client's forms and the Warden's take the same steps, in this
 
 1. The request's `Origin` must be Change Manager's own (`sign_in_parts.from_its_own_origin`), or
    it's a 403.
-2. The person's session, by the cookie of their own way in, or a 401.
+2. The person's session, by the cookie of their own way in, or a 401 that says nothing was
+   recorded.
 3. The body, sent as a form (`answer_form.is_a_form`), or a 400, and under the cap, or a 413.
 """
 
@@ -34,7 +35,7 @@ async def form_body(
     session_id = request.cookies.get(cookie)
     token = sessions.token_of(session_id)
     if token is None:
-        return says(401, text.NOT_SIGNED_IN, signed_in=False)
+        return says(401, f"{text.NOT_SIGNED_IN} {text.NOTHING_RECORDED}", signed_in=False)
     if not is_a_form(request.headers):
         return says(400, text.NOT_A_FORM, signed_in=True)
     body = await body_under_the_cap(request.stream())

@@ -8,15 +8,8 @@ client's signed login token, and when it arrived. The token is checked first, as
 (D-106), then the change's fields (rule 30), then the member's record is read: the member must be
 one of the client's onboarded ones.
 
-The instance numbers the change: one more than the count the page showed. What the record holds
-then says what becomes of it:
-
-- The subject has had as many changes as the page showed: the change is added, as one entry naming
-  the person the token checker names (rule 11). When another change is added between the read and
-  the add, the two have one number, so the record refuses the second, and so does this.
-- It has had exactly one more, and that one is this very change by the same person: it's the same
-  change sent again, so it's stored, and nothing is added (rule 21).
-- Anything else: the page is out of date, and the change is refused.
+`sds.instance.web.numbered_change` then numbers the change, one more than the count the page showed,
+and adds it, or refuses one made on a page that's out of date.
 
 A directive is turned on only for a kind of change on offer (`DIRECTIVES_ON_OFFER`). One that's in
 force for another kind can still be removed.
@@ -25,34 +18,31 @@ A refused change records nothing, and neither does one that couldn't check befor
 answer repeats the token or what arrived (rule 23).
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 
 from sds.identity_and_secrets.values import SecretValue
-from sds.instance.web.wire import MOST_CHANGES, REMOVE, SET
-from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
+from sds.instance.web.numbered_change import add_a_change, is_a_count
+from sds.instance.web.wire import REMOVE, SET
+from sds.intake.answers import IntakeAnswer, Refusal, refused
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
-    MEMBER_KEYS,
     ChecksALogin,
     a_character_it_cant_keep,
     has_a_zone,
     holds_the_token,
     is_text,
     over_a_cap,
-    refusal_of,
-    refusal_of_adding,
     who_asked,
     wrong_or_blank,
 )
 from sds.members_and_directives.kinds_of_change import DIRECTIVES_ON_OFFER, KINDS_OF_CHANGE
 from sds.modules.github.dependency_name import a_dependency_name
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.record.changes_in_force import directive_standings, limit_standings
-from sds.record.member_entries import MemberEntry, MemberName
-from sds.record.member_parts import DirectiveChanged, VersionLimitChanged
-from sds.record.onboarding_in_force import in_force
+from sds.record.changes_in_force import Standing, directive_standings, limit_standings
+from sds.record.member_entries import MemberName
+from sds.record.member_parts import DirectiveChanged, DirectiveSet, VersionLimitChanged
 from sds.record.onboardings import Onboardings
 from sds.verify.major_version import is_a_release_version
 
@@ -87,28 +77,28 @@ def change_a_part(
     if refusal is not None:
         return refusal
     change = _entry(onboardings.client, arrived, who)
-    refusal = refusal_of(change, MEMBER_KEYS)
-    if refusal is not None:
-        return refusal
-    try:
-        entries = onboardings.entries(arrived.member)
-        onboarded = in_force(entries) is not None
-    except Exception as error:
-        # Not swallowed: the answer is couldn't check, and it names the error. Not its text, which
-        # can repeat the member's name or a row.
-        return couldnt_check(f"the member's record couldn't be read: {type(error).__name__}")
-    if not onboarded:
-        return refused(Refusal.NOT_A_MEMBER)
-    answer = _answer_of(entries, change)
-    if answer is not None:
-        return answer
-    try:
-        onboardings.add(change)
-    except Exception as error:
-        # Not swallowed: each error gives its answer by name, and none repeats what it holds. A
-        # conflict is another change that has this one's number, so it was added first.
-        return refusal_of_adding(error, Refusal.CHANGED_SINCE)
-    return STORED
+    if isinstance(change, VersionLimitChanged):
+        return add_a_change(
+            onboardings,
+            change,
+            lambda entries: limit_standings(entries).get(change.subject),
+            lambda _standing: None,
+        )
+    return add_a_change(
+        onboardings,
+        change,
+        lambda entries: directive_standings(entries).get(change.subject),
+        partial(_not_on_offer, change),
+    )
+
+
+def _not_on_offer(
+    change: DirectiveChanged, standing: Standing[DirectiveSet | DirectiveChanged] | None
+) -> Refusal | None:
+    """A kind on offer is turned on or off; any other is only turned off, while it's in force."""
+    offered = change.kind in {kind.name for kind in DIRECTIVES_ON_OFFER}
+    removes = not change.on and standing is not None and standing.in_force
+    return None if offered or removes else Refusal.NOT_ON_OFFER
 
 
 def _refusal_of_its_fields(arrived: PartArrival) -> IntakeAnswer | None:
@@ -126,7 +116,7 @@ def _refusal_of_its_fields(arrived: PartArrival) -> IntakeAnswer | None:
         ("what it changes", [type(each) for each in named] == [str]),
         ("its answer", type(arrived.answer) is str and arrived.answer in (SET, REMOVE)),
         ("its version", (arrived.below is not None) is sets_a_limit),
-        ("its count", type(arrived.changes) is int and 0 <= arrived.changes < MOST_CHANGES),
+        ("its count", is_a_count(arrived.changes)),
         ("its time", type(arrived.at) is datetime and has_a_zone(arrived.at)),
     )
     if wrong:
@@ -170,27 +160,3 @@ def _entry(client: str, arrived: PartArrival, who: Actor) -> DirectiveChanged | 
         dependency=arrived.version_limit,
         below=arrived.below,
     )
-
-
-def _answer_of(
-    entries: Sequence[MemberEntry], change: DirectiveChanged | VersionLimitChanged
-) -> IntakeAnswer | None:
-    """What the record holds makes of the change. None: it's the subject's next one."""
-    standings = (
-        directive_standings(entries)
-        if isinstance(change, DirectiveChanged)
-        else limit_standings(entries)
-    )
-    standing = standings.get(change.subject)
-    had = 0 if standing is None else standing.changes
-    if standing is not None and had == change.number and standing.newest == change:
-        return STORED
-    if had != change.number - 1:
-        return refused(Refusal.CHANGED_SINCE)
-    if isinstance(change, DirectiveChanged):
-        # A kind on offer is turned on or off; any other is only turned off, while it's in force.
-        offered = change.kind in {kind.name for kind in DIRECTIVES_ON_OFFER}
-        removes = not change.on and standing is not None and standing.in_force
-        if not (offered or removes):
-            return refused(Refusal.NOT_ON_OFFER)
-    return None

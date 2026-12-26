@@ -36,6 +36,10 @@ HOUSE_RULES = (
 )
 
 
+# The numbers of the house rules that can be turned off for a member.
+CAN_BE_TURNED_OFF = tuple(rule.number for rule in HOUSE_RULES if rule.can_be_turned_off)
+
+
 @dataclass(frozen=True)
 class TurnedOff:
     """House rule 4 or 5, turned off for one member. Any other house rule is always on."""

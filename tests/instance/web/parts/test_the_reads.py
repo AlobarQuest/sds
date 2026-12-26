@@ -1,7 +1,8 @@
 """The reads of what's in force for each of the client's onboarded members, `GET /record/parts` and
 `GET /warden/record/parts`: each directive and version limit, removed ones included, with how many
-changes its subject has had, and each house rule switched off. Both give the same reply. A member
-whose record can't be read is given as unread, never as one with nothing set."""
+changes its subject has had, and its house rules: the client is told which are off, and the Warden
+each that can be switched, with its switches and the last one's time and reason. A member whose
+record can't be read is given as unread, never as one with nothing set."""
 
 import pytest
 
@@ -25,6 +26,12 @@ NOTHING_SET = {
     "version_limits": [],
     "house_rules_off": [],
 }
+NEVER_SWITCHED = [
+    {"house_rule": rule, "on": True, "changes": 0, "at": None, "reason": None} for rule in (4, 5)
+]
+FOR_THE_WARDEN = {
+    name: value for name, value in NOTHING_SET.items() if name != "house_rules_off"
+} | {"house_rules": NEVER_SWITCHED}
 PATHS = ("/record/parts", "/warden/record/parts")
 
 
@@ -87,7 +94,10 @@ def test_a_member_whose_record_cant_be_read_is_unread_and_the_others_are_shown(
     assert response.json() == {
         "members": [
             {"member": MEMBER.name, "parts": None},
-            {"member": OTHER.name, "parts": NOTHING_SET},
+            {
+                "member": OTHER.name,
+                "parts": FOR_THE_WARDEN if "warden" in path else NOTHING_SET,
+            },
         ]
     }
 
@@ -104,10 +114,27 @@ def test_members_that_cant_be_listed_are_couldnt_check(
     assert answered(client.get(path, headers=sent)) == (503, {"taken": "couldn't check"})
 
 
-def test_the_warden_and_the_client_read_the_same(client, headers, token, wardens_token, send):
+def test_the_two_reads_differ_only_in_the_house_rules(
+    client, headers, token, wardens_token, send, member_record
+):
     send(limit())
+    member_record.add(switch(4, 1, on=False, member=MEMBER))
+    last = switch(4, 2, on=True, member=MEMBER)
+    member_record.add(last)
     replies = [
         client.get(path, headers=headers(sent)).json()
         for path, sent in zip(PATHS, (token, wardens_token), strict=True)
     ]
-    assert replies[0] == replies[1]
+    [clients], [wardens] = (reply["members"] for reply in replies)
+    assert clients["parts"].pop("house_rules_off") == []
+    assert wardens["parts"].pop("house_rules") == [
+        {
+            "house_rule": 4,
+            "on": True,
+            "changes": 2,
+            "at": last.at.isoformat(),
+            "reason": last.reason,
+        },
+        NEVER_SWITCHED[1],
+    ]
+    assert clients == wardens
