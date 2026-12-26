@@ -6,10 +6,11 @@ page and its answer (HQ decisions D-106, D-109, D-129, D-132, and D-174; rules 8
 Each route reads only what it shows or answers: the list a page of the works, and every other route
 the one work, exposed credential, or onboarding it names, and no other.
 
-- `GET /`: signed out, a page with a link to sign in. Signed in, a link to the client's directives
-  and version limits (`directive_routes`, which has their page), each exposed credential SDS can't
-  rotate the read gives, with the form to mark it rotated, each onboarding, linked to its page,
-  every work that waits for the person, then a page of the works, newest first, each linked to its
+- `GET /`: signed out, a page with a link to sign in. Signed in, what waits
+  for the person comes first: every work, each onboarding, linked to its page, and each exposed
+  credential SDS can't rotate, with the form to mark it rotated. Then a link to the client's
+  directives and version limits (`directive_routes`, which has their page), the onboardings and
+  exposed credentials with their answer, and a page of the works, newest first, each linked to its
   page, and each work met that the instance couldn't read. `?page=<number>` says which page, the
   first when it says none. A page that isn't a whole number from 1 is a 400 page that reads nothing,
   and one past the last is a 404 page.
@@ -73,18 +74,23 @@ from sds.change_manager.act_forms import is_confirmed
 from sds.change_manager.answer_form import Posted, posted_answer
 from sds.change_manager.caller import Caller, ReadAnswer
 from sds.change_manager.directive_pages import directives_link
-from sds.change_manager.exposure_pages import MARK_PATH, exposures_list, posted_exposure
+from sds.change_manager.exposure_pages import (
+    MARK_PATH,
+    exposures_marked,
+    exposures_waiting,
+    posted_exposure,
+)
 from sds.change_manager.onboarding_pages import (
     onboarding_link,
     onboarding_page,
-    onboardings_list,
+    onboardings_answered,
+    onboardings_waiting,
     shown_onboarding_fingerprint,
 )
 from sds.change_manager.pages import (
     PAGE_HEADERS,
     link_to,
     message,
-    shown_fingerprint,
     signed_out_home,
     why_unread,
     work_page,
@@ -95,6 +101,7 @@ from sds.change_manager.reading import Exposure, UnreadWork, Version, Work
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, clear_cookie
+from sds.change_manager.version_shown import shown_fingerprint
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.wire import CANCEL, CLIENTS_READS, PAGE, page_number
 from sds.intake.answers import IntakeAnswer, Refusal, Taken
@@ -146,12 +153,14 @@ class _Pages:
             return self._not_read(read, text.COULDNT_READ, session_id)
         if number > read.given.pages:
             return message(404, text.NO_SUCH_PAGE, signed_in=True)
-        before = (
-            directives_link()
-            + exposures_list(read.given.exposures)
-            + onboardings_list(read.given.onboardings)
+        exposures, onboardings = read.given.exposures, read.given.onboardings
+        return works_page(
+            read.given,
+            waiting_too=onboardings_waiting(onboardings) + exposures_waiting(exposures),
+            beside=directives_link()
+            + onboardings_answered(onboardings)
+            + exposures_marked(exposures),
         )
-        return works_page(read.given, before)
 
     def one_work(self, request: Request) -> Response:
         session_id = request.cookies.get(SESSION_COOKIE)

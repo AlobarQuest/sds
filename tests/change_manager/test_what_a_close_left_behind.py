@@ -42,7 +42,7 @@ def shown(caller, instance, token, work_body):
 @pytest.mark.parametrize("settings", SETTINGS)
 def test_each_answer_has_its_own_sentence_and_nothing_to_say_has_none(shown, merged, settings):
     said = "".join(f"<p>{html.escape(each)}</p>" for each in MERGE[merged] + SETTINGS[settings])
-    assert shown(merged, settings).startswith(f"{said}<dl>")
+    assert shown(merged, settings).startswith(f"{said}<p>{page_text.STANDS_AT}")
 
 
 def test_a_settings_name_is_escaped(shown):

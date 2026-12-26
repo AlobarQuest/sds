@@ -93,11 +93,13 @@ def test_the_landlords_list_reaches_the_client_whose_answer_names_its_fingerprin
 
     page = Page(client.get(PAGE, headers=cookie).text)
     for said in (
-        f"The app Made-up shop (at the hosting: {APP})",
-        f"database-resource-1 (at the hosting: {DATABASE}): PostgreSQL.",
+        "The app Made-up shop Where",
+        "database-resource-1: PostgreSQL.",
         "Backups: Ready. It's on once SDS has taken the app over. Until then, it stays as it is",
         "An app or a database listed here as one that exists is one SDS would take over.",
         "They don't cover its storage",
+        APP,
+        DATABASE,
     ):
         assert said in page.text
     [form] = page.answer_forms()

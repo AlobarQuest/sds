@@ -39,23 +39,24 @@ def shown(client, cookie, member_record, at_decide_once):
 def test_the_page_says_what_would_be_taken_over(shown):
     text = shown(WHOLE)
     for said in (
-        "This app already runs. If you approve, you let SDS take it over. Nothing has changed yet,"
-        " and the app's data stays where it is.",
+        "This app already runs. If you approve, you let SDS take it over, which means that"
+        " SDS runs it from then on. Nothing has changed yet, and the app's data stays where it is.",
         "SDS's backups are of the app's databases alone. They don't cover its storage, such as"
         " uploaded files.",
         "Update: Ready. It's on once SDS has taken the app over. Until then, it stays"
         " as it is now.",
-        "The app Example shop (at the hosting: app-uuid-1)",
-        "Where its code comes from example-owner/example-app, from the branch main",
+        "The app Example shop Where",
+        "Where its code comes from example-owner/example-app, from the branch of its code"
+        " called main",
         "Its domains https://app.example.test",
         "Its settings, by name only CACHE_URL, DATABASE_URL, OLD_DB_HOST",
         "Volume uploads, which the app sees at /app/uploads",
         "File, which the app sees at /app/app.conf, on the server at /data/app.conf",
-        "database-resource-1 (at the hosting: database-uuid-1): PostgreSQL. Version: 16.4. Its"
+        "database-resource-1: PostgreSQL. Version: 16.4. Its"
         " backup was restored in a test, and every table had all its rows.",
         "cache.example.test, named by CACHE_URL",
         "Which database these settings point to, if any, couldn't be checked: OLD_DB_HOST.",
-        f"as SDS keeps it sha256:{'ab' * 32}",
+        "ab" * 32,
         str(WHOLE.fingerprint),
     ):
         assert said in text
@@ -65,7 +66,7 @@ def test_each_part_that_couldnt_be_checked_is_on_the_page_with_why(shown):
     text = shown(UNCHECKED)
     why = "Couldn't be checked: the hosting answered 502."
     for said in (
-        f"The app {why} (at the hosting: app-uuid-1)",
+        f"The app {why} the hosting knows it by the id app-uuid-1",
         f"Where its code comes from {why}",
         f"Its domains {why}",
         f"Its settings, by name only {why}",

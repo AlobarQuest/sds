@@ -62,6 +62,7 @@ from sds.change_manager import page_text as text
 from sds.change_manager.act_forms import WARDENS_FORMS, is_confirmed, wardens_forms
 from sds.change_manager.caller import Caller, Exposure, HouseRuleSwitch, ReadAnswer, Work
 from sds.change_manager.directive_pages import directives_link, members_shown
+from sds.change_manager.entry_text import TO_THE_WARDEN
 from sds.change_manager.house_rule_pages import (
     SWITCH_PATH,
     WARDENS_DIRECTIVES_PATH,
@@ -73,22 +74,23 @@ from sds.change_manager.page_routes import NONE_BY_THE_NAME, page_asked
 from sds.change_manager.pages import (
     PAGE_HEADERS,
     entries_shown,
-    escaped,
     link_under,
     linked,
+    member_shown,
     no_works,
     page,
     page_links,
-    place_shown,
     unread_list,
-    version_shown,
+    where_shown,
     why_unread,
+    work_named,
     works_list,
 )
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.posted_form import form_body
 from sds.change_manager.reading import ListedOnboarding, ListedWork, Page, UnreadWork
 from sds.change_manager.sessions import Sessions
+from sds.change_manager.shown import escaped
 from sds.change_manager.sign_in_parts import (
     ONBOARDING_PATH,
     WARDENS_PATH,
@@ -97,6 +99,7 @@ from sds.change_manager.sign_in_parts import (
     SignInParts,
 )
 from sds.change_manager.sign_in_routes import WARDENS_SESSION_COOKIE, clear_cookie
+from sds.change_manager.version_shown import version_shown
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.wire import THE_CLIENT, THE_WARDEN, WARDENS_READS
 from sds.intake.answers import Refusal, Taken
@@ -355,12 +358,9 @@ def _onboardings(onboardings: tuple[ListedOnboarding, ...]) -> str:
 
 
 def _listed(work: ListedWork) -> str:
-    name = linked(link_under(WARDENS_WORKS_PATH, work.work), work.work)
-    return f"{name}: {escaped(_member(work.member))}.{WAITS_FOR_TEXT[work.waits_for]}"
-
-
-def _member(member: str | None) -> str:
-    return text.WARDENS_THE_INSTANCE if member is None else member
+    title = linked(link_under(WARDENS_WORKS_PATH, work.work), work.title)
+    member = escaped(member_shown(work.member, TO_THE_WARDEN))
+    return f"{title}: {member}.{WAITS_FOR_TEXT[work.waits_for]}{work_named(work.work)}"
 
 
 def _acts(work: Work) -> str:
@@ -378,13 +378,15 @@ def _acts(work: Work) -> str:
 def _one_work(work: Work) -> Response:
     """One work and its record, with the forms of the acts the Warden may do."""
     versions = "".join(
-        f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version)}</section>"
+        f"<section><h3>{text.VERSION} {version.number}</h3>"
+        f"{version_shown(version, TO_THE_WARDEN)}</section>"
         for version in work.versions
     )
     body = (
-        f"<p>{escaped(work.client)}: {escaped(_member(work.member))}</p>"
-        f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}{_acts(work)}"
+        f"<p>{escaped(work.client)}: {escaped(member_shown(work.member, TO_THE_WARDEN))}</p>"
+        f"<h2>{text.WHERE_IT_STANDS}</h2>{where_shown(work, TO_THE_WARDEN)}{_acts(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
-        f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work)}{_back()}"
+        f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work, TO_THE_WARDEN)}"
+        f"{work_named(work.work)}{_back()}"
     )
-    return page(200, work.work, body, signed_in=True)
+    return page(200, work.title, body, signed_in=True)

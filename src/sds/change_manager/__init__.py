@@ -50,9 +50,10 @@ cookie; and for a sign-out, a 303 to `/` clearing the session cookie, or a 403 i
 shape from another origin. A session holds the person's login token until it ends, and gives it to
 whatever holds the session's id. Its pages (`pages`) give HTML: signed out, a link to sign in, or a
 401; signed in, every work waiting for the client's answer, the client's works newest first, a page
-at a time, and the unread ones, and one work's page with each proposal version's parts, its
-fingerprint, what happened, and the answer form only where the client may answer; and, where the
-client may accept the round the work stands in, a form to accept it and one not to accept it with a
+at a time, and the unread ones, and one work's page with each proposal version's parts in
+words (`version_shown`), what happened, a sentence for each entry (`entry_text`), and the answer
+form only where the client may answer; and, where the client may accept the round the work stands
+in, a form to accept it and one not to accept it with a
 reason; each onboarding proposed, listed on the client's home, and its page with the footprint in
 plain words, what's missing, each feature's readiness, and the client's answer, or the answer form
 while it has none; each member's directives, version limits, and switched-off house rules, with the

@@ -3,7 +3,7 @@ of change, with places that name a value and nothing else."""
 
 import pytest
 
-from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
+from sds.propose.proposal_texts import DependencyValues, Instead, ProposalText, ProposalTexts
 from sds.propose.what_it_may_touch import ItemKind
 
 VALUES = {"library": "fastjson", "version": "2.4.1"}
@@ -133,3 +133,24 @@ def test_each_name_in_a_declaration_is_a_name(which, value):
 def test_a_text_s_dependency_is_a_declaration_or_none(names):
     with pytest.raises(ValueError, match="dependency"):
         text(dependency=names)
+
+
+def test_another_text_is_what_the_client_sees_only_for_the_values_its_for():
+    instead = Instead(
+        when=lambda values: values["version"].startswith("2."),
+        what_the_client_sees="$library at $version may change.",
+    )
+    declared = text(instead=instead)
+    assert declared.filled(VALUES)["what_the_client_sees"] == "fastjson at 2.4.1 may change."
+    assert declared.filled(VALUES | {"version": "3.0.0"}) == text().filled(
+        VALUES | {"version": "3.0.0"}
+    )
+
+
+def test_another_text_is_checked_as_a_proposal_texts_own_are():
+    with pytest.raises(ValueError, match="is blank"):
+        Instead(when=bool, what_the_client_sees=" ")
+    with pytest.raises(ValueError, match="has a place that isn't a name"):
+        Instead(when=bool, what_the_client_sees="${library.__class__}")
+    with pytest.raises(ValueError, match="a proposal text's other text"):
+        text(instead="made up")

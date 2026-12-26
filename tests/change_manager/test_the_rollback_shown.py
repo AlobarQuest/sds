@@ -2,6 +2,8 @@
 rollback yet, and nothing of it otherwise. Its reader takes the commit as text or null, and a place
 whose value is of any other type, or that doesn't hold it, couldn't check (rule 30)."""
 
+import html
+
 import pytest
 
 from sds.change_manager import page_text
@@ -33,13 +35,13 @@ def test_the_page_says_which_version_runs_while_the_branch_catches_up(shown):
     page = shown(COMMIT)
     assert page_text.ROLLED_BACK_TO in page
     assert COMMIT in page
-    assert page_text.BRANCH_CATCHES_UP in page
+    assert html.escape(page_text.BRANCH_CATCHES_UP) in page
 
 
 def test_the_page_says_nothing_of_a_rollback_otherwise(shown):
     page = shown(None)
     assert page_text.ROLLED_BACK_TO not in page
-    assert page_text.BRANCH_CATCHES_UP not in page
+    assert html.escape(page_text.BRANCH_CATCHES_UP) not in page
 
 
 def test_the_commit_is_escaped(shown):

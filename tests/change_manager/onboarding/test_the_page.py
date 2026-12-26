@@ -59,11 +59,11 @@ def test_the_page_shows_the_footprint_in_plain_words_from_its_content(
     text = Page(response.text).text
     for said in (
         "Its GitHub repository example-owner/example-app",
-        "It uses npm Yes",
+        "It uses npm, a public source of code Yes",
         "Commands SDS may run test, build",
         "Its databases None",
-        "App app-resource-1. It reports its running commit at app.example.test/commit.",
-        "Its migrations None",
+        "App app-resource-1. It says which version it runs at app.example.test/commit.",
+        "Its migrations, which change how its databases are laid out None",
         "Deploy: a health address. It's added outside SDS.",
         "Update: Ready. It's on once you approve.",
         "Deploy: Not ready. It's off.",
@@ -80,13 +80,13 @@ def test_the_page_shows_what_is_created_why_an_item_couldnt_be_checked_and_what_
     text = Page(client.get(PAGE, headers=cookie).text).text
     for said in (
         "What's created once you approve",
-        "App app-resource-1, from the branch main, on port 3000, "
-        "with at most 500 thousandths of a CPU and 256 MiB of memory.",
+        "App app-resource-1, from the branch of its code called main, answering on port 3000, "
+        "with at most 0.5 of a processor's time and 256 MiB of memory.",
         "Database database-resource-1, "
-        "with at most 250 thousandths of a CPU and 512 MiB of memory.",
+        "with at most 0.25 of a processor's time and 512 MiB of memory.",
         "SDS couldn't read the landlord's list: the landlord didn't answer",
-        "It replaces the onboarding you approved before, whose fingerprint is "
-        f"{onboarding_proposed(MEMBER).fingerprint}",
+        "It replaces the onboarding you approved before.",
+        f"Fingerprint of the onboarding it replaces: {onboarding_proposed(MEMBER).fingerprint}",
     ):
         assert said in text
 

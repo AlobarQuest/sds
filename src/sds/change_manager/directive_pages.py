@@ -18,7 +18,7 @@ path takes them by (`sds.instance.web.wire`).
 forms share: exactly one of the forms' fields, and a count written as the page writes it. What the
 client typed loses the spaces around it. Whether the change may be made is the instance's to judge.
 
-Each value that isn't fixed text is escaped, as `pages` escapes it; the text is `directive_text`'s.
+Each value that isn't fixed text is escaped (`shown.escaped`); the text is `directive_text`'s.
 """
 
 from collections.abc import Callable
@@ -30,8 +30,9 @@ from sds.change_manager import directive_text as text
 from sds.change_manager import page_text
 from sds.change_manager.answer_form import fields_of
 from sds.change_manager.caller import PartChange
-from sds.change_manager.pages import escaped, page
+from sds.change_manager.pages import page
 from sds.change_manager.parts_reading import DirectiveInForce, LimitInForce, MemberParts, Parts
+from sds.change_manager.shown import escaped
 from sds.change_manager.sign_in_parts import DIRECTIVES_PATH, HOME_PATH
 from sds.instance.web.wire import (
     ANSWER,

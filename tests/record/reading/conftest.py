@@ -130,7 +130,11 @@ def something_happened(flow, asked=False):
     return flow
 
 
+THEIR_WORDS = "Add a page that only another client asked for."
+
+
 def requested_by_another(flow, client="client-2", member="member-1"):
     """The work's first entry names a member that isn't in `PORTFOLIO`."""
-    flow.record.add(replace(requested(flow), client=client, member=member))
+    asked = replace(requested(flow), client=client, member=member, text=THEIR_WORDS)
+    flow.record.add(asked)
     return flow

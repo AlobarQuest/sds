@@ -17,6 +17,9 @@ from sds.change_manager.page_text import (
     CANT_ACCEPT_TEXT,
     CANT_ANSWER_OTHERWISE,
     CANT_ANSWER_TEXT,
+    IS_CANCELLED,
+    IS_CLOSED,
+    IS_STOPPED,
     PART_LABELS,
     THE_CLIENTS_INSTANCE,
     UNREAD_OTHERWISE,
@@ -155,8 +158,8 @@ def test_signed_in_home_lists_the_clients_works_each_linked_to_its_page(
     assert response.status_code == 200
     page = Page(response.text)
     both = [work_path(WORK), work_path("made-up-work-2")]
-    # Both wait, so each is in the waiting list and in its place.
-    assert page.links == [DIRECTIVES_PATH, *both * 2]
+    # Both wait, so each is in the waiting list, which comes first, and in its place.
+    assert page.links == [*both, DIRECTIVES_PATH, *both]
     assert [form["action"] for form in page.forms] == [SIGN_OUT_PATH]
     [(method, url, headers, _body)] = instance.sent
     assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.RECORD}?{wire.PAGE}=1")
@@ -187,7 +190,7 @@ def test_unread_works_are_listed_as_unread_with_fixed_text(
     assert UNREAD_TEXT[Unreadable.ENTRIES.name] in text
     assert UNREAD_OTHERWISE in text
     assert "MADE_UP_WHY" not in text
-    assert Page(response.text).links == [DIRECTIVES_PATH, *[work_path()] * 2]
+    assert Page(response.text).links == [work_path(), DIRECTIVES_PATH, work_path()]
 
 
 def test_every_unreadable_has_fixed_text():
@@ -337,6 +340,9 @@ def test_a_work_cancelled_stopped_and_closed_again_shows_closed(
     read_body[wire.WORKS][0][wire.PLACE] = replied[wire.PLACE]
     instance.replies(200, read_body)
     text = Page(got(change_manager, work_path(), session).text).text
+    assert IS_CANCELLED in text
+    assert IS_CLOSED in text
+    assert IS_STOPPED not in text
     assert "stopped false cancelled true closed true" in text
 
 
@@ -448,6 +454,7 @@ def test_a_value_holding_markup_is_escaped_on_every_page(
 ):
     work = read_body[wire.WORKS][0]
     work[wire.WORK] = MARKED
+    work[wire.TITLE] = f"title {MARKED}"
     work[wire.MEMBER] = {wire.CLIENT: MARKED, wire.NAME: MARKED}
     work[wire.ENTRIES] = [{MARKED: MARKED}]
     read_body[wire.UNREAD] = [{wire.WORK: f"unread {MARKED}", wire.WHY: Unreadable.ENTRIES.name}]
@@ -492,12 +499,13 @@ def test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link(
     read_body[wire.WORKS][0][wire.ENTRIES] = [{"made_up": "made-up-\ud800-value"}]
     other = copy.deepcopy(read_body[wire.WORKS][0])
     other[wire.WORK] = "made-up-\udc00-work"
+    other[wire.TITLE] = "Made up \udc00 title"
     read_body[wire.WORKS].append(other)
     instance.replies(200, read_body)
     home = got(change_manager, HOME_PATH, session)
     assert home.status_code == 200
-    assert Page(home.text).links == [DIRECTIVES_PATH, *[work_path()] * 2]
-    assert "made-up-?-work" in Page(home.text).text
+    assert Page(home.text).links == [work_path(), DIRECTIVES_PATH, work_path()]
+    assert "Made up ? title" in Page(home.text).text
     page = got(change_manager, work_path(), session)
     assert page.status_code == 200
     assert "made-up-?-value" in Page(page.text).text
@@ -513,4 +521,4 @@ def test_the_instances_own_work_is_labelled_as_the_clients_instance(
     page = Page(got(change_manager, work_path(), session).text).text
     assert THE_CLIENTS_INSTANCE in home
     assert THE_CLIENTS_INSTANCE in page
-    assert "None" not in page
+    assert "client-1: None" not in page

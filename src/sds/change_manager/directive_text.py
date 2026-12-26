@@ -20,16 +20,17 @@ from sds.members_and_directives.kinds_of_change import (
 
 HEADING: Final = "Directives and version limits"
 WHAT_A_DIRECTIVE_APPROVES: Final = (
-    "A directive approves a kind of change in advance. While it's on for a member, SDS makes each"
-    " change of that kind without asking you first, once it passes the member's checks. Work you"
-    " ask for yourself still waits for your answer."
+    "A directive is a decision you make once: it approves a kind of change in advance. While it's"
+    " on for a member, SDS makes each change of that kind without asking you first, once it passes"
+    " the member's checks. Work you ask for yourself still waits for your answer."
 )
 WHAT_TURNING_OFF_LEAVES: Final = (
     "Turning a directive off doesn't undo what's already approved: a change it approved before then"
     " goes on. From then on, SDS asks you."
 )
 WHAT_A_LIMIT_STOPS: Final = (
-    "A version limit keeps one dependency of a member below the version you choose: SDS proposes no"
+    "A dependency is a piece of outside code that an app uses. A version limit keeps one"
+    " dependency of a member below the version you choose: SDS proposes no"
     " routine update to that version or a later one. A security patch still applies, even past a"
     " version limit, and SDS tells you when it goes past yours."
 )
@@ -40,10 +41,12 @@ DIRECTIVE_TEXT: Final = MappingProxyType(
     {
         WITHIN_ITS_MAJOR_VERSION.name: (
             "Dependency updates within a major version, such as from 2.3.1 to 2.4.0 and never to"
-            " 3.0.0"
+            " 3.0.0. This includes updates of a dependency below 1.0, such as from 0.2 to 0.3,"
+            " which may change how it behaves"
         ),
         TO_A_NEW_MAJOR_VERSION.name: (
-            "Dependency updates to a new major version, such as from 2.3.1 to 3.0.0"
+            "Dependency updates to a new major version, such as from 2.3.1 to 3.0.0, which may"
+            " change how it behaves"
         ),
     }
 )

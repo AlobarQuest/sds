@@ -26,7 +26,12 @@ from tests.change_manager.test_pages import Page
 
 
 def a_work(name, waits_for=None):
-    return {wire.WORK: name, wire.MEMBER: "member-1", wire.WAITS_FOR: waits_for}
+    return {
+        wire.WORK: name,
+        wire.TITLE: f"Title of {name}",
+        wire.MEMBER: "member-1",
+        wire.WAITS_FOR: waits_for,
+    }
 
 
 def a_page(number, pages, works=(), waiting=()):
@@ -126,8 +131,8 @@ def test_the_wardens_list_says_whom_each_work_waits_for(got, instance):
     waiting = [a_work("work-1", wire.THE_CLIENT), a_work("work-2", wire.THE_WARDEN)]
     instance.replies(200, a_page(1, 1, [*waiting, a_work("work-3")], waiting))
     text = Page(got(WARDENS_PATH).text).text
-    assert text.count("work-1 : member-1. Waiting for the client.") == 2
-    assert text.count("work-2 : member-1. Waiting for the Warden.") == 2
+    assert text.count("Title of work-1 : member-1. Waiting for the client.") == 2
+    assert text.count("Title of work-2 : member-1. Waiting for the Warden.") == 2
     assert text.count("Waiting for") == 4
 
 
