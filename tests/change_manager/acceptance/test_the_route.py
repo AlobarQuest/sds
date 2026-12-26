@@ -12,7 +12,7 @@ import pytest
 
 from sds.change_manager.acceptance_form import ACCEPTANCE
 from sds.change_manager.answer_form import MOST_BYTES, REASON
-from sds.change_manager.page_text import MOVED_ON, NO_SUCH_WORK, NOT_RECORDED, REFUSED
+from sds.change_manager.page_text import CANT_TELL, MOVED_ON, NO_SUCH_WORK, REFUSED
 from sds.change_manager.pages import PAGE_HEADERS
 from sds.change_manager.sign_in_parts import SIGN_IN_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
@@ -151,7 +151,7 @@ def test_a_read_again_that_couldnt_check_is_a_503_and_sends_nothing(posted, inst
     instance.replies(status, body)
     response = posted()
     assert response.status_code == 503
-    assert NOT_RECORDED in Page(response.text).text
+    assert CANT_TELL in Page(response.text).text
     assert instance.answers_sent() == []
 
 
@@ -281,5 +281,5 @@ def test_an_acceptance_that_couldnt_check_is_a_503_and_is_sent_once(posted, inst
     instance.answers(status, body)
     response = posted()
     assert response.status_code == 503
-    assert NOT_RECORDED in Page(response.text).text
+    assert CANT_TELL in Page(response.text).text
     assert len(instance.answers_sent()) == 1

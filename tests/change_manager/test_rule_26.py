@@ -34,5 +34,6 @@ def test_rule_26_the_caller_offers_only_its_calls(caller):
         "read_page",
         "read_parts",
         "read_work",
+        "switch_house_rule",
     ]
     assert [name for name in dir(Caller) if not name.startswith("_")] == public

@@ -14,6 +14,8 @@ as an alert. It says what SDS does about it (`Then`). An app that's back gives a
 resolves that alert, so each time an app goes down notifies the Warden. It's given at the first run
 that finds the app up, after it was down or after the instance starts, and, with an `AppDown`, when
 the app is down again and a restart brought it back since the last run. Couldn't check gives none.
+An app still down once house rule 4 is on again for its member gives an `OnAgain` before its
+`AppDown`, which ends the alert that says the rule is off, so the new one says what SDS does now.
 The restart starts by reporting the fact `APP_DOWN`, by the health module, through Intake's
 "something happened" door, whose rule gives a restart. None starts:
 
@@ -71,8 +73,9 @@ from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.orchestrator.this_round import TRIES
-from sds.record.changes_in_force import turned_off_for
+from sds.record.changes_in_force import Standing, switch_of
 from sds.record.member_entries import MemberName
+from sds.record.member_parts import HouseRuleSwitched
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 from sds.release.restart import RESTART
@@ -135,12 +138,20 @@ class AppBack:
     app: str
 
 
+@dataclass(frozen=True)
+class OnAgain:
+    """House rule 4 is on again for a member whose app is down, and the app's alert may still say
+    that it's off."""
+
+    member: MemberName
+
+
 # What SDS does when whether the app's restarts are past their limit wasn't asked.
 LIMIT_NOT_ASKED: Final = frozenset(
     {Then.ACTING, Then.RESTART_OPEN, Then.COULDNT_CHECK, Then.SWITCH_UNREAD}
 )
 
-type LaneReport = RestartReport | AppDown | AppBack
+type LaneReport = RestartReport | AppDown | AppBack | OnAgain
 
 
 @dataclass(frozen=True)
@@ -165,12 +176,14 @@ class RestartLane:
     acting. `_up` holds the members whose app was up when it was last known, and `_came_back` how
     many restarts brought each one's app back, when it was last down. After the instance starts both
     are empty, so an app that's down then, and that a restart ever brought back, notifies again:
-    twice is better than never. `looked` holds what the last run looked at whole: each member whose
-    app it could check, and, for one that's down, its restarts' limit too; and None for the members'
-    list. An app that was down when it was last known, and that the footprint no longer names, isn't
-    looked at. `_unread` holds each member with work that couldn't be read when it was last read,
-    and None for work that may be anyone's: each run reads it again, and reports it until it can be
-    read, also once the app is back."""
+    twice is better than never. `_said_off` holds whether each member's alert, if one is open, says
+    that house rule 4 is off. After the instance starts that isn't known, so for a member whose rule
+    was ever switched on again it's taken to. `looked` holds what the last run looked at whole: each
+    member whose app it could check, and, for one that's down, its restarts' limit too; and None for
+    the members' list. An app that was down when it was last known, and that the footprint no longer
+    names, isn't looked at. `_unread` holds each member with work that couldn't be read when it was
+    last read, and None for work that may be anyone's: each run reads it again, and reports it until
+    it can be read, also once the app is back."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -189,6 +202,7 @@ class RestartLane:
     _unread: set[MemberName | None] = field(default_factory=set, init=False)
     _up: set[MemberName] = field(default_factory=set, init=False)
     _came_back: dict[MemberName, int] = field(default_factory=dict, init=False)
+    _said_off: dict[MemberName, bool] = field(default_factory=dict, init=False)
     looked: set[MemberName | None] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[LaneReport, ...]:
@@ -237,6 +251,7 @@ class RestartLane:
                 self._sure(member)
                 back = () if member in self._up else (AppBack(member, part.app),)
                 self._up.add(member)
+                self._said_off[member] = False
                 return (*back, *self._still_unread(member))
             return self._unsure(member, f"the health of the app {part.app}", now)
         return self._down(member, part.app, listed, now)
@@ -259,23 +274,45 @@ class RestartLane:
         self._sure(member)
         self._was_read(member, standing.unread)
         self._was_read(None, standing.unread_of_anyone)
-        off = member.name in self.off or turned_off_for(self.record, member, THE_RULE)
-        then = self._then(standing, off, now)
+        switch = switch_of(self.record, member, THE_RULE)
+        then = self._then(standing, self._is_off(member, switch), now)
         if then in LIMIT_NOT_ASKED:
             self.looked.discard(member)
         known = self._came_back.get(member, 0)
         self._came_back[member] = max(standing.came_back, known)
         back = (AppBack(member, app),) if standing.came_back > known else ()
-        down = (*back, AppDown(member, app, then))
+        again = () if back else self._on_again(member, switch, then)
+        down = (*back, *again, AppDown(member, app, then))
         if standing.unread:
             return (*down, RestartReport(member, couldnt_check(unread_reason(standing.unread))))
-        if then is Then.SWITCH_UNREAD and isinstance(off, Unread):
-            return (*down, RestartReport(member, couldnt_check(off.reason)))
+        if then is Then.SWITCH_UNREAD and isinstance(switch, Unread):
+            return (*down, RestartReport(member, couldnt_check(switch.reason)))
         if then is Then.PAST_THE_LIMIT:
             return (*down, RestartReport(member, None))
         if then is not Then.RESTARTED:
             return down
         return (*down, RestartReport(member, self._start(member, app, listed, now)))
+
+    def _is_off(
+        self, member: MemberName, switch: Standing[HouseRuleSwitched] | None | Unread
+    ) -> bool | Unread:
+        if member.name in self.off:
+            return True
+        return switch if isinstance(switch, Unread) else not (switch is None or switch.in_force)
+
+    def _on_again(
+        self,
+        member: MemberName,
+        switch: Standing[HouseRuleSwitched] | None | Unread,
+        then: Then,
+    ) -> tuple[OnAgain, ...]:
+        """An `OnAgain` when the member's open alert may say the rule is off, and it's on now."""
+        if then is Then.SWITCH_UNREAD:
+            return ()
+        is_on_again = isinstance(switch, Standing) and switch.in_force
+        said_off = self._said_off.get(member, is_on_again)
+        self._said_off[member] = then is Then.TURNED_OFF
+        return (OnAgain(member),) if said_off and then is not Then.TURNED_OFF else ()
 
     def _then(self, standing: _Standing, off: bool | Unread, now: datetime) -> Then:
         if off is True:

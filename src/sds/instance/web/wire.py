@@ -15,7 +15,8 @@ instance's web framework, the record, Decide, or the orchestrator.
   proposed, told apart by `MEMBER`, or the client's mark that an exposed credential is rotated, told
   apart by `EXPOSURE`), and `REQUESTS` (add a request), with the fields each POST takes; and the
   acts on one work: the client's cancel (`CANCELS`), and the Warden's close (`CLOSES`), retry
-  (`RETRIES`), and lift (`LIFTS`).
+  (`RETRIES`), and lift (`LIFTS`); and the Warden's switch of a house rule for a member
+  (`SWITCHES`).
 - What a read is asked for, one query parameter each: `PAGE`, which `page_number` reads on both
   sides, `WORK`, and `MEMBER`. The read of what's in force is asked for with none.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
@@ -35,7 +36,9 @@ instance's web framework, the record, Decide, or the orchestrator.
   the secret, the member or null, how many times it was raised, and who marked it rotated, or null.
   What's in force (`MEMBERS`) is each onboarded member with its `PARTS`, null when they couldn't be
   read: its directives, its version limits, removed ones included, each with how many changes it
-  has had, and the house rules switched off for it.
+  has had, and the house rules switched off for it. The Warden's read gives, in place of the last,
+  each house rule that can be switched, with its newest switch's time and reason, which the
+  client's never gives.
 """
 
 from dataclasses import dataclass
@@ -76,6 +79,7 @@ CANCELS: Final = "/cancels"
 CLOSES: Final = "/closes"
 RETRIES: Final = "/retries"
 LIFTS: Final = "/lifts"
+SWITCHES: Final = "/switches"
 
 STATUSES: Final = MappingProxyType(
     {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
@@ -124,6 +128,14 @@ VERSION_LIMIT_FIELDS: Final = frozenset({MEMBER, VERSION_LIMIT, ANSWER, BELOW, C
 SET: Final = "set"
 REMOVE: Final = "remove"
 MOST_CHANGES: Final = 1_000_000_000
+
+# The Warden's switch of a house rule for a member: `HOUSE_RULE` is its number, `ON` true or false,
+# `REASON` at most `MOST_REASON_BYTES` of UTF-8, and `CHANGES` how many switches of the rule the
+# page showed.
+HOUSE_RULE: Final = "house_rule"
+ON: Final = "on"
+SWITCH_FIELDS: Final = frozenset({MEMBER, HOUSE_RULE, ON, REASON, CHANGES})
+MOST_REASON_BYTES: Final = 2_000
 
 # A request's fields.
 NAME: Final = "name"
@@ -202,15 +214,18 @@ ONBOARDINGS: Final = "onboardings"
 BY: Final = "by"
 # What's in force: `MEMBERS`, each `MEMBER` and `PARTS`, null for one that couldn't be read. Its
 # parts are `DIRECTIVES`, each `DIRECTIVE`, `ON`, `CHANGES`, and `ON_OFFER`; `VERSION_LIMITS`, each
-# `VERSION_LIMIT`, `BELOW` (null for a removed one), and `CHANGES`; and `HOUSE_RULES_OFF`, the
-# numbers of those the Warden switched off.
+# `VERSION_LIMIT`, `BELOW` (null for a removed one), and `CHANGES`; and, for the client,
+# `HOUSE_RULES_OFF`, the numbers of those the Warden switched off, or, for the Warden,
+# `HOUSE_RULES`, each that can be switched: `HOUSE_RULE`, `ON`, `CHANGES`, and its newest switch's
+# `AT` and `REASON`, both null for one never switched.
 MEMBERS: Final = "members"
 PARTS: Final = "parts"
 DIRECTIVES: Final = "directives"
-ON: Final = "on"
 ON_OFFER: Final = "on_offer"
 VERSION_LIMITS: Final = "version_limits"
 HOUSE_RULES_OFF: Final = "house_rules_off"
+HOUSE_RULES: Final = "house_rules"
+AT: Final = "at"
 # An exposed credential: `WORK`, `SECRET`, `MEMBER` (null for none), `TOLD` (how many
 # times it was raised), and `MARKED_BY` (the name of the person who marked it rotated, or null).
 EXPOSURES: Final = "exposures"

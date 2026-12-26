@@ -6,12 +6,12 @@ The newest is the last in the record's own order, never by a time or a number an
 on or sets the limit. A subject with no change is as it was before there were any: no directive, no
 version limit, and the house rule on.
 
-`directive_standings` and `limit_standings` give each subject's newest change with how many it has
-had, which is the count whoever makes the next one numbers it from.
+`directive_standings`, `limit_standings`, and `house_rule_standings` give each subject's newest
+change with how many it has had, which is the count whoever makes the next one numbers it from.
 
 Each reader of the entries raises what the record raised, so a record that can't be read is never
-read as no change. `turned_off_for` reads the record too, for a lane that acts under one house rule,
-and gives `Unread` for it.
+read as no change. `switch_of` reads the record too, for a lane that acts under one house rule, and
+gives `Unread` for it.
 """
 
 from collections.abc import Sequence
@@ -84,6 +84,14 @@ def limit_standings(
     return _standings(entries, VersionLimitSet, VersionLimitChanged)
 
 
+def house_rule_standings(
+    entries: Sequence[MemberEntry],
+) -> dict[int, Standing[HouseRuleSwitched]]:
+    """Each house rule ever switched for the member, by its number."""
+    switches = _standings(entries, HouseRuleSwitched).values()
+    return {switch.newest.rule: switch for switch in switches}
+
+
 def directives_on(entries: Sequence[MemberEntry], member: Member) -> tuple[Directive, ...]:
     return tuple(
         standing.newest.directive(member)
@@ -99,16 +107,18 @@ def limits_set(entries: Sequence[MemberEntry], member: Member) -> tuple[VersionL
 
 def rules_turned_off(entries: Sequence[MemberEntry]) -> tuple[int, ...]:
     """The numbers of the house rules turned off for the member."""
-    switches = _standings(entries, HouseRuleSwitched).values()
-    return tuple(switch.newest.rule for switch in switches if not switch.in_force)
+    switches = house_rule_standings(entries)
+    return tuple(rule for rule, switch in switches.items() if not switch.in_force)
 
 
-def turned_off_for(record: MemberRecord, member: MemberName, rule: int) -> bool | Unread:
-    """Whether the record says that house rule `rule` is turned off for the member. `Unread` is
-    neither: compare the answer with `is`. Its reason names an error by its type, never its text,
-    which can hold a row's."""
+def switch_of(
+    record: MemberRecord, member: MemberName, rule: int
+) -> Standing[HouseRuleSwitched] | None | Unread:
+    """The standing of house rule `rule`'s switch for the member, or None for a rule never switched,
+    which is on. `Unread` says neither on nor off. Its reason names an error by its type, never its
+    text, which can hold a row's."""
     try:
-        return rule in rules_turned_off(record.entries(member))
+        return house_rule_standings(record.entries(member)).get(rule)
     except Exception as error:
         # Not swallowed: couldn't check, with its reason.
         why = type(error).__name__

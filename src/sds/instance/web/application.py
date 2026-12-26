@@ -68,7 +68,8 @@ def web_application(
     The paths take the rest: `checker` checks the client's login token, `wardens_checker` the
     Warden's, `credential` is Change Manager's, `record` is the record the paths read and add to,
     `members` gives the client's members (a `Portfolio` or `Unread`), `onboardings` is the client's
-    member record, which the paths read onboardings from and add the client's answers to, `clock`
+    member record, which the paths read onboardings from and add the client's answers and changes
+    and the Warden's switches to, `clock`
     gives the time, with a zone, `limits` are the stages' time limits, and `draft_tries` is how
     many tries a draft at Propose gets, which the Warden's paths read. Health shows the last three:
     `alerts` says whether alerts reach alert-hub, `runner` what's known of the runner, and
@@ -100,7 +101,13 @@ def web_application(
     )
     application.include_router(
         wardens_paths(
-            wardens_checker, credential, record, clock, limits=limits, draft_tries=draft_tries
+            wardens_checker,
+            credential,
+            record,
+            onboardings,
+            clock,
+            limits=limits,
+            draft_tries=draft_tries,
         )
     )
     return application

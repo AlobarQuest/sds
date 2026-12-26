@@ -34,7 +34,8 @@ the one work, exposed credential, or onboarding it names, and no other.
 - `POST /works/{work}/cancel`: cancel the work, with the box that confirms it ticked (`act_forms`),
   through the answer's checks in the answer's order; then the work is read again, and the cancel is
   sent. Whether the client may cancel it is the instance's to judge. Stored is a 303 to the work's
-  page. One that couldn't check says so, and that the work's page shows what happened.
+  page. One that couldn't check says so, and that the work's page shows what happened, and so does
+  a read before it that couldn't.
 - `GET /onboarding/{member}`: the onboarding proposed for the member, from a read of it
   (`onboarding_pages`, D-174). A member with no onboarding is a 404 page.
 - `POST /onboarding/{member}/answer`: approve or refuse it, with a reason or none, as an answer
@@ -51,11 +52,12 @@ Signed out, with no session or one that ended, a work's page, an onboarding's pa
 the acceptance are the same 401 page, whether the work exists or not, and read and send nothing. A
 read, an answer, or an acceptance the instance refuses as `LOGIN_REFUSED` ends the session and
 clears its cookie: the token expired, or the person isn't the client's login, and Change Manager
-can't tell which. Any other refusal is its fixed text (`page_text.REFUSED`). A read that couldn't
-check is a 503, never an empty list or a 404; an answer or an acceptance that couldn't check, or
-whose read again couldn't or found the work unread, is a 503 saying it wasn't recorded, and it's
-never sent again. No page repeats the posted reason, the token, or the session's id, and the routes
-log nothing: the caller logs each call's path, status, and answer.
+can't tell which. Of something sent, the page also says that nothing was recorded. Any other refusal
+is its fixed text (`page_text.REFUSED`). A read that couldn't check is a 503, never an empty list or
+a 404; an answer or an acceptance that couldn't check, or whose read again couldn't or found the
+work unread, is a 503 saying that SDS can't tell whether it was recorded, since the person may have
+sent it before, and it's never sent again. No page repeats the posted reason, the token, or the
+session's id, and the routes log nothing: the caller logs each call's path, status, and answer.
 """
 
 from typing import Any, Final
@@ -105,6 +107,8 @@ ONBOARDING_PAGE: Final = f"{ONBOARDING_PATH}/{{member:path}}"
 ONBOARDING_ANSWER: Final = f"{ONBOARDING_PAGE}/answer"
 # A read's refusals that say the instance has nothing by the name asked for.
 NONE_BY_THE_NAME: Final = frozenset({Refusal.NO_SUCH_WORK, Refusal.NO_ONBOARDING})
+# What the page says when the login was refused for something the person sent.
+SENT_LOGIN_ENDED: Final = f"{text.LOGIN_ENDED} {text.NOTHING_RECORDED}"
 
 
 def page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
@@ -272,7 +276,7 @@ class _Pages:
         read = self._caller.read_onboarding(CLIENTS_READS, token, member)
         onboarding = read.given
         if onboarding is None:
-            return self._not_read(read, text.NOT_RECORDED, session_id, text.NO_SUCH_ONBOARDING)
+            return self._not_read_again(read, text.CANT_TELL, session_id, text.NO_SUCH_ONBOARDING)
         if posted.fingerprint != shown_onboarding_fingerprint(onboarding):
             return message(409, text.ONBOARDING_CHANGED, signed_in=True)
         given = self._caller.answer_onboarding(token, onboarding, posted.choice, posted.reason)
@@ -310,7 +314,7 @@ class _Pages:
     def _cancelled(self, token: SecretValue, session_id: str | None, work: str) -> Response:
         """The work read again, and the cancel sent. Whether the client may cancel it is the
         instance's to judge."""
-        named = self._work_again(token, session_id, work, text.NO_SUCH_WORK, act_text.NOTHING_SENT)
+        named = self._work_again(token, session_id, work, text.NO_SUCH_WORK, act_text.COULDNT_CHECK)
         if isinstance(named, Response):
             return named
         if named.place is None:
@@ -328,13 +332,13 @@ class _Pages:
         session_id: str | None,
         work: str,
         none_such: str,
-        not_sent: str = text.NOT_RECORDED,
+        cant_tell: str = text.CANT_TELL,
     ) -> Work | Response:
         """The work an answer or an acceptance names, read again before anything is sent; or, for a
         name with no work or no page, a 404 saying `none_such`; or `_read_again`'s page."""
         if link_to(work) is None:
             return message(404, none_such, signed_in=True)
-        named = self._read_again(token, session_id, work, none_such, not_sent)
+        named = self._read_again(token, session_id, work, none_such, cant_tell)
         if isinstance(named, Exposure):
             return message(404, none_such, signed_in=True)
         return named
@@ -345,25 +349,25 @@ class _Pages:
         session_id: str | None,
         work: str,
         none_such: str,
-        not_sent: str = text.NOT_RECORDED,
+        cant_tell: str = text.CANT_TELL,
     ) -> Work | Exposure | Response:
         """What the record holds by the name `work`, read again before anything is sent; or a 503
-        saying `not_sent`, when it couldn't be read; or the refusal's page."""
+        saying `cant_tell`, when it couldn't be read; or the refusal's page."""
         read = self._caller.read_work(CLIENTS_READS, token, work)
         if read.given is None:
-            return self._not_read(read, not_sent, session_id, none_such)
+            return self._not_read_again(read, cant_tell, session_id, none_such)
         if isinstance(read.given, UnreadWork):
-            return message(503, not_sent, signed_in=True)
+            return message(503, cant_tell, signed_in=True)
         return read.given
 
     def _sent(self, given: IntakeAnswer, back: str | None, session_id: str | None) -> Response:
         """Stored is a 303 to `back`, the page answered from, or home; refused is its page;
-        couldn't check is a 503 saying it wasn't recorded."""
+        couldn't check is a 503 saying SDS can't tell whether it was recorded."""
         if given.taken is Taken.STORED:
             return RedirectResponse(back or HOME_PATH, 303, headers=PAGE_HEADERS)
         if given.taken is Taken.REFUSED:
-            return self._refused(given.refusal, session_id)
-        return message(503, text.NOT_RECORDED, signed_in=True)
+            return self._refused(given.refusal, session_id, SENT_LOGIN_ENDED)
+        return message(503, text.CANT_TELL, signed_in=True)
 
     def _not_read(
         self,
@@ -371,30 +375,39 @@ class _Pages:
         couldnt_check: str,
         session_id: str | None,
         none_such: str = text.NO_SUCH_WORK,
+        ended: str = text.LOGIN_ENDED,
     ) -> Response:
         """The page for a read that gave nothing: a 404 saying `none_such` when the instance has
-        nothing by the name, another refusal's page, or a 503 saying `couldnt_check`."""
+        nothing by the name, another refusal's page, or a 503 saying `couldnt_check`. `ended` is
+        what it says when the login was refused."""
         if read.taken is not Taken.REFUSED:
             return message(503, couldnt_check, signed_in=True)
         if read.refusal in NONE_BY_THE_NAME:
             return message(404, none_such, signed_in=True)
-        return self._refused(read.refusal, session_id)
+        return self._refused(read.refusal, session_id, ended)
 
-    def _refused(self, refusal: Refusal | None, session_id: str | None) -> Response:
+    def _not_read_again(
+        self, read: ReadAnswer[Any], cant_tell: str, session_id: str | None, none_such: str
+    ) -> Response:
+        """`_not_read`'s page, for the read before something the person sent goes on."""
+        return self._not_read(read, cant_tell, session_id, none_such, SENT_LOGIN_ENDED)
+
+    def _refused(self, refusal: Refusal | None, session_id: str | None, ended: str) -> Response:
         """The page for a refusal: a refused login ends the session and clears its cookie. A
         refused answer always names its refusal; none would get the fixed text the rest get."""
         if refusal is Refusal.LOGIN_REFUSED:
-            return login_ended(self._sessions, session_id)
+            return login_ended(self._sessions, session_id, ended)
         status, said = (
             text.REFUSED[refusal] if refusal is not None else (409, text.REFUSED_OTHERWISE)
         )
         return message(status, said, signed_in=True)
 
 
-def login_ended(sessions: Sessions, session_id: str | None) -> Response:
-    """The page for a login the instance refused, which ends the session and clears its cookie."""
+def login_ended(sessions: Sessions, session_id: str | None, said: str) -> Response:
+    """The page for a login the instance refused, which ends the session and clears its cookie, and
+    says `said`."""
     sessions.end(session_id)
-    response = message(403, text.LOGIN_ENDED, signed_in=False)
+    response = message(403, said, signed_in=False)
     clear_cookie(response, SESSION_COOKIE)
     return response
 

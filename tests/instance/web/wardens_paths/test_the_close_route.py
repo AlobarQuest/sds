@@ -127,9 +127,15 @@ class OpensEverything:
     ids=["a subclass", "another kind", "none"],
 )
 def test_the_path_is_built_only_with_change_managers_credential(
-    wardens_checker, record, clock, limits, credential
+    wardens_checker, record, onboardings, clock, limits, credential
 ):
     with pytest.raises(ValueError, match="Change Manager's credential"):
         wardens_paths(
-            wardens_checker, credential, record, clock, limits=limits, draft_tries=MOST_TRIES
+            wardens_checker,
+            credential,
+            record,
+            onboardings,
+            clock,
+            limits=limits,
+            draft_tries=MOST_TRIES,
         )

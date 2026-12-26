@@ -13,6 +13,7 @@ EVERY_PATH = (
     wire.CLOSES,
     wire.RETRIES,
     wire.LIFTS,
+    wire.SWITCHES,
     wire.CLIENTS_READS.parts,
     wire.WARDENS_READS.parts,
 )

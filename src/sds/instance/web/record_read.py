@@ -9,7 +9,8 @@ Each person has four (`sds.instance.web.wire.ReadPaths`), and each reads only wh
   exposed credential's notice;
 - one onboarding, `?member=<name>`, the one proposed last for the member;
 - what's in force for each onboarded member, asked for with nothing, as
-  `sds.record.parts_in_force` gives it. A member whose record can't be read is given as that, beside
+  `sds.record.parts_in_force` gives it, with each house rule's switch and its reason only on the
+  Warden's. A member whose record can't be read is given as that, beside
   the others, and logged by its error's type.
 
 `sds.instance.web.record_reply` states each reply's form. A read adds nothing to the record.
@@ -78,7 +79,8 @@ LOG = structlog.get_logger(__name__)
 class Reader:
     """Whose reads they are: their log lines' prefix, their paths, their login checker and the kind
     of person it must name, the people whose waiting works they're shown, the time limits that
-    say which works are late, or None to show none as late, and what they may do to a work."""
+    say which works are late, or None to show none as late, what they may do to a work, and whether
+    they're shown each house rule's switch, with its reason, or only which rules are off."""
 
     prefix: str
     paths: ReadPaths
@@ -87,6 +89,7 @@ class Reader:
     waits_for: frozenset[WaitsFor]
     limits: Callable[[], LimitsAt | None]
     may_do: MayDo
+    switches: bool
 
 
 def members_of(prefix: str, path: str, members: Callable[[], object]) -> object:
@@ -225,7 +228,7 @@ class Reads:
             # The member's name is in the reply; its error goes only here, by its type's name.
             LOG.warning(f"{self.reader.prefix} member unread", path=path, error=each.error)
         counts = {"members": len(members) - len(unread), "unread": len(unread)}
-        return _Given(body=parts_reply(members), counts=counts)
+        return _Given(body=parts_reply(members, switches=self.reader.switches), counts=counts)
 
     def _members(self, path: str) -> object:
         return members_of(self.reader.prefix, path, self.members)

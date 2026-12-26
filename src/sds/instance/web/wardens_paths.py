@@ -1,6 +1,6 @@
-"""The Warden's acts, beside the client's paths and the Warden's reads (HQ decisions D-128 and
-D-131). Change Manager's credential opens it too, and it takes only the Warden's login,
-on a token made for the Warden's system-wide view.
+"""The Warden's acts, and their switch of a house rule, beside the client's paths and the
+Warden's reads (HQ decisions D-128 and D-131). Change Manager's credential opens it too, and it
+takes only the Warden's login, on a token made for the Warden's system-wide view.
 
 - `POST /closes` takes `work`, the work's name, and gives it to
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
@@ -26,15 +26,21 @@ on a token made for the Warden's system-wide view.
   D-156): work whose change was rolled back goes round again at Make, and work held with nothing
   rolled back is lifted only once it's closed or cancelled, and ends there (D-156 change 4).
 
+- `POST /switches` takes `member`, `house_rule`, 4 or 5, `on`, true or false, `reason`, and
+  `changes`, how many switches of the rule the page showed, and gives them to
+  `sds.instance.web.house_rule_switch` as a `SwitchArrival`, with the token and the instance's time.
+  The Warden turns the rule off or on again for the one member (rule 8). It adds a
+  `HouseRuleSwitched`, and nothing else, and no other path adds one.
+
 The close and the retry read the time limit of the stage where the work stands from the
 `TimeLimits` the path is given, at the instance's time; the lift reads no time limit.
 The Warden's page in Change Manager calls each, where `sds.instance.web.may_do` says the Warden may.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
-bearer token, then the body. `close_the_work`, `retry_the_work`, and `lift_the_hold` each check the
-token with the Warden's login checker before they read a field; the client's login checker never
-sees this path. The close, the retry, and the lift name the Warden the checker names (rule 11), and
-add no approval, answer, or directive (rule 7).
+bearer token, then the body. `close_the_work`, `retry_the_work`, `lift_the_hold`, and
+`switch_a_house_rule` each check the token with the Warden's login checker before they read a field;
+the client's login checker never sees this path. Each names the Warden the checker names (rule 11),
+and adds no approval, answer, or directive (rule 7).
 
 The answers are the client's paths' statuses: stored 200, refused 400 naming the `Refusal` member,
 and couldn't check 503 (build quality 2). No reply or log line repeats the work's name, the token,
@@ -51,13 +57,21 @@ from fastapi.responses import JSONResponse
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.instance.web.arriving import OpenedCall, arrived, given, only, ready, reply
+from sds.instance.web.house_rule_switch import SwitchArrival, switch_a_house_rule
 from sds.instance.web.wire import (
+    CHANGES,
     CLOSE_FIELDS,
     CLOSES,
+    HOUSE_RULE,
     LIFT_FIELDS,
     LIFTS,
+    MEMBER,
+    ON,
+    REASON,
     RETRIES,
     RETRY_FIELDS,
+    SWITCH_FIELDS,
+    SWITCHES,
 )
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
@@ -67,6 +81,7 @@ from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Arrival
 from sds.orchestrator.record import Record
 from sds.orchestrator.retry_the_work import RetryArrival, retry_the_work
+from sds.record.onboardings import Onboardings
 
 PREFIX: Final = "Warden's path"
 
@@ -75,12 +90,14 @@ def wardens_paths(
     checker: ChecksALogin,
     credential: ChangeManagerCredential,
     record: Record,
+    onboardings: Onboardings,
     clock: Callable[[], datetime],
     *,
     limits: TimeLimits,
     draft_tries: int,
 ) -> APIRouter:
-    """`checker` checks the Warden's login token; `clock` gives the time, with a zone; `limits` are
+    """`checker` checks the Warden's login token; `onboardings` is the client's member record, which
+    the switch reads and adds to; `clock` gives the time, with a zone; `limits` are
     the stages' time limits; `draft_tries` is how many tries a draft at Propose gets, which the
     retry reads."""
     if type(credential) is not ChangeManagerCredential:
@@ -119,5 +136,23 @@ def wardens_paths(
     @routes.post(LIFTS)
     def lift(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
         return one_work(call, LIFTS, LIFT_FIELDS, LiftArrival, lift_the_hold)
+
+    @routes.post(SWITCHES)
+    def switch(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+        taken = ready(call, clock)
+        if isinstance(taken, IntakeAnswer):
+            return reply(PREFIX, SWITCHES, taken)
+        token, at = taken
+        fields = only(call.fields, SWITCH_FIELDS)
+        sent = SwitchArrival(
+            member=given(fields, MEMBER),
+            house_rule=given(fields, HOUSE_RULE),
+            on=given(fields, ON),
+            reason=given(fields, REASON),
+            changes=given(fields, CHANGES),
+            token=token,
+            at=at,
+        )
+        return reply(PREFIX, SWITCHES, switch_a_house_rule(onboardings, checker, sent))
 
     return routes

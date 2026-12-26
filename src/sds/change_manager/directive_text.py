@@ -82,13 +82,11 @@ OFF_BY_A_SETTING: Final = (
 )
 
 MEMBER_UNREAD: Final = (
-    "This member's directives and version limits couldn't be checked. Try again in a few minutes."
+    "This member's directives, version limits, and house rules couldn't be checked. Try again in a"
+    " few minutes."
 )
 COULDNT_READ: Final = (
-    "The directives and version limits couldn't be checked. Try again in a few minutes."
-)
-NOT_RECORDED: Final = (
-    "SDS couldn't be asked what's set now, so your change wasn't recorded. Try again in a few"
+    "The directives, version limits, and house rules couldn't be checked. Try again in a few"
     " minutes."
 )
 CANT_TELL: Final = (
@@ -99,7 +97,8 @@ NO_SUCH_MEMBER: Final = "That member isn't one of yours, so nothing was recorded
 BACK: Final = "Back to the directives and version limits"
 
 WARDENS_SAYS: Final = (
-    "What the client has set for each member. Only the client sets, changes, or removes one."
+    "What the client has set for each member. Only the client sets, changes, or removes a directive"
+    " or a version limit."
 )
 
 ALREADY_LISTED: Final = (

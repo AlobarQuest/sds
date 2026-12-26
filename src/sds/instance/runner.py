@@ -41,7 +41,8 @@ that finds an expired version whose work hasn't ended raises it first. A report 
 or that Intake refused, is an alert, and so are a known vulnerability in a member's dependency that
 SDS doesn't fix (house rule 7), an app that's down, one whose restarts are past their limit (house
 rule 4), and a member whose last good backup is older than a night (house rule 5). An app's alert is
-resolved once the app is back. Each telling of an exposed credential SDS can't rotate is an alert
+resolved once the app is back, and raised anew once house rule 4 is on again for its member. Each
+telling of an exposed credential SDS can't rotate is an alert
 when the Warden is told too, and so is a client's own secret past its rotation age. An exposed
 secret SDS rotates is an alert from the report until its rotation ends with the new value in use,
 which resolves it, also after a restart. Change Manager's credential that isn't put back, or whose
@@ -99,7 +100,7 @@ from sds.intake.client_ages_lane import ClientAgeReport
 from sds.intake.exposed_rotations_lane import ExposedRotationReport
 from sds.intake.exposure_lane import ExposureReport
 from sds.intake.npm_reports import KnownVulnerability, NpmReport
-from sds.intake.restart_lane import AppBack, AppDown, RestartReport
+from sds.intake.restart_lane import AppBack, AppDown, OnAgain, RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.modules.alert_hub.alert import RESOLVED
 from sds.orchestrator.conveyor import Step, StepKind
@@ -486,8 +487,8 @@ class Runner:
             return report.member, self._restart_reported(report)
         if isinstance(report, AppDown):
             return report.member, self._app_down_reported(report)
-        if isinstance(report, AppBack):
-            self._app_back_reported(report)
+        if isinstance(report, AppBack | OnAgain):
+            self._app_alert_over(report)
             return report.member, None
         if isinstance(report, RotationReport):
             return report.secret, self._rotation_reported(report)
@@ -567,10 +568,14 @@ class Runner:
             down_key(self._wired.instance, report.member), RunnerAlert.APP_DOWN, message
         )
 
-    def _app_back_reported(self, report: AppBack) -> None:
+    def _app_alert_over(self, report: AppBack | OnAgain) -> None:
         """A member's app that's back resolves its alert, so the next time it goes down notifies the
-        Warden again."""
-        message = f"The app {report.app} of {report.member.name} answered since it was down."
+        Warden again. So does house rule 4 on again: the alert says that it's off, and the app
+        that's still down is told as new, with what SDS does now."""
+        if isinstance(report, AppBack):
+            message = f"The app {report.app} of {report.member.name} answered since it was down."
+        else:
+            message = f"House rule 4 is on again for {report.member.name}."
         key = down_key(self._wired.instance, report.member)
         send_alert(self._wired.sender, key, RunnerAlert.APP_DOWN, message, RESOLVED)
 
@@ -605,7 +610,7 @@ class Runner:
         key = backup_key(self._wired.instance, report.member)
         if isinstance(report, BackupMissed):
             message = (
-                f"The last good backup of {who} was at {report.since.isoformat()}, more than a"
+                f"{who} has had no good backup since {report.since.isoformat()}, more than a"
                 " night and the grace ago."
             )
             return self._alert(key, RunnerAlert.BACKUP_MISSED, message)

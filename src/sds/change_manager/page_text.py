@@ -133,7 +133,12 @@ SIGNED_OUT: Final = "Sign in to see your works and answer what's waiting for you
 NOT_SIGNED_IN: Final = "You aren't signed in, or your sign-in has ended."
 LOGIN_ENDED: Final = "Your sign-in wasn't accepted, so it has ended."
 COULDNT_READ: Final = "Your works couldn't be read. Try again in a few minutes."
-NOT_RECORDED: Final = "Your answer wasn't recorded."
+# What follows it when what was refused is something the person sent.
+NOTHING_RECORDED: Final = "Nothing was recorded."
+CANT_TELL: Final = (
+    "SDS couldn't tell whether your answer was recorded. Open the page you answered from again to"
+    " see whether it's there."
+)
 NO_SUCH_WORK: Final = "There's no such work among yours."
 NO_SUCH_VERSION: Final = "There's no such proposal version for this work."
 VERSION_CHANGED: Final = (

@@ -136,7 +136,7 @@ from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_reports import KnownVulnerability, NpmReport
 from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.npm_updates import NpmDependencies, NpmReporter
-from sds.intake.restart_lane import AppBack, AppDown, RestartLane, RestartReport
+from sds.intake.restart_lane import AppBack, AppDown, OnAgain, RestartLane, RestartReport
 from sds.intake.restart_settings import (
     HOUSE_RULE_4_OFF,
     RESTART_ATTEMPTS,
@@ -230,6 +230,7 @@ type Report = (
     | RestartReport
     | AppDown
     | AppBack
+    | OnAgain
     | BackupReport
     | BackupMissed
     | RotationReport

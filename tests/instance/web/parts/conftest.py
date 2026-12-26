@@ -16,7 +16,7 @@ from sds.instance.web.application import web_application
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
-from sds.record.member_parts import Change
+from sds.record.member_parts import Change, HouseRuleSwitched
 from sds.record.onboardings import Onboardings
 from tests.instance.web.conftest import BUILD
 from tests.instance.web.wardens_read.conftest import Counts
@@ -63,6 +63,9 @@ class Record(InMemoryMemberRecord):
 
     def changes(self):
         return [entry for entry in self.kept if isinstance(entry, Change)]
+
+    def switches(self):
+        return [entry for entry in self.kept if isinstance(entry, HouseRuleSwitched)]
 
 
 @pytest.fixture
@@ -149,6 +152,27 @@ def limit(below: str | None = "8.0.0", changes=0, **others):
         "changes": changes,
     }
     return body | ({} if below is None else {"below": below}) | others
+
+
+def switched(on=False, changes=0, **others):
+    """The Warden's switch of house rule 4 for the member, off unless `on`."""
+    return {
+        "member": MEMBER.name,
+        "house_rule": 4,
+        "on": on,
+        "reason": "the app is down by design",
+        "changes": changes,
+    } | others
+
+
+@pytest.fixture
+def send_switch(client, headers, wardens_token):
+    """Post a switch to `/switches`, as the Warden unless another's token is given."""
+
+    def sent(body, sent_token=wardens_token):
+        return answered(client.post("/switches", json=body, headers=headers(sent_token)))
+
+    return sent
 
 
 @pytest.fixture

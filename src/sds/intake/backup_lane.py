@@ -11,7 +11,11 @@ Warden's switch in the member's record turns the rule off, and either one is eno
 says on never overrides the setting (rule 32). For a member the switch turns off, the run raises no
 missed night, and one raised before is over; its work that can't be read is still reported. A switch
 that can't be read is reported as couldn't check, and the backup goes on as if it's on, since an
-extra backup harms nothing.
+extra backup harms nothing; it raises no missed night, since the rule may have been off.
+
+Once the Warden switches the rule on again for a member, a backup is due from the time of that
+switch, as from a backup time: the next run starts one, whatever became of a backup started before
+it, such as one that ended with nothing needed because the rule was off.
 
 - Reads the member's footprint's databases, and which of them are ready: a database that exists, and
   that onboarding didn't create, isn't (`onboarding_proposal.databases_not_ready`). Only those that
@@ -19,7 +23,8 @@ extra backup harms nothing.
   client's onboarding page names it as not backed up.
 - Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a
   member with a database ready: its last good backup, or, with none yet, its first
-  backup, is older than a day and `grace` (a setting). A backup is as old as its work: it started
+  backup, is older than a day and `grace` (a setting), and so is the Warden's switch that last
+  turned the rule on again, if there's one. A backup is as old as its work: it started
   when the backup was due, and no dump Release gets for it, even one a later retry gives again, is
   older, so `grace` covers the time a night's backup takes.
 - Starts nothing while one of the member's backups is open, at any stage, so a member has one open
@@ -58,8 +63,9 @@ from sds.orchestrator.place import backup_of, where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
-from sds.record.changes_in_force import turned_off_for
+from sds.record.changes_in_force import Standing, switch_of
 from sds.record.member_entries import MemberName, Reported
+from sds.record.member_parts import HouseRuleSwitched
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 
@@ -91,8 +97,9 @@ class BackupReport:
 
 @dataclass(frozen=True)
 class BackupMissed:
-    """The member's last good backup, or its first backup's start, `since`, is older than a day and
-    the grace."""
+    """The member had no good backup since `since`, more than a day and the grace ago: its last good
+    backup, or its first backup's start, or, when it's later, the switch that turned house rule 5
+    on again."""
 
     member: MemberName
     since: datetime
@@ -193,11 +200,12 @@ class BackupLane:
     ) -> list[BackupReport | BackupMissed]:
         """What the run reports for the member. `anyones` are the works that can't be read and may
         be any member's, so its backups too."""
-        off = turned_off_for(self.record, member, THE_RULE)
-        if off is True:
+        switch = switch_of(self.record, member, THE_RULE)
+        if isinstance(switch, Standing) and not switch.in_force:
             self._missed.discard(member)
             self.looked.add(member)
             return self._unread(member, standing)
+        due = max(due, _on_since(switch) or due)
         try:
             _, databases = self.databases.databases(member)
             told = not databases.ready and self._told(member, due)
@@ -205,16 +213,17 @@ class BackupLane:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
             return [BackupReport(member, couldnt_check(why))]
-        reports: list[BackupReport | BackupMissed] = []
-        if isinstance(off, Unread):
-            reports.append(BackupReport(member, couldnt_check(off.reason)))
-        since = standing.last_good or standing.first
-        if since is None or not is_missed(since, now, self.grace):
-            if not (standing.unread or anyones):
-                self._missed.discard(member)
-        elif databases.ready:
-            self._missed.add(member)
-            reports.append(BackupMissed(member, since))
+        if isinstance(switch, Unread):
+            # When the rule was last switched on isn't known, so neither is whether one was missed.
+            reports: list[BackupReport | BackupMissed] = [
+                BackupReport(member, couldnt_check(switch.reason))
+            ]
+        else:
+            since, on_since = standing.last_good or standing.first, _on_since(switch)
+            if since is not None and on_since is not None:
+                since = max(since, on_since)
+            unread = bool(standing.unread or anyones)
+            reports = self._missed_night(member, since, databases, now, unread=unread)
         if databases.ready or member not in self._missed:
             self.looked.add(member)
         if standing.unread:
@@ -223,6 +232,26 @@ class BackupLane:
             return reports
         answer = self._send(member, listed, databases, due, now)
         return [*reports, BackupReport(member, answer)]
+
+    def _missed_night(
+        self,
+        member: MemberName,
+        since: datetime | None,
+        databases: Databases,
+        now: datetime,
+        *,
+        unread: bool,
+    ) -> list[BackupReport | BackupMissed]:
+        """The member's missed night, counted from `since`, or none. `unread` says that a work that
+        may be its backup can't be read, so a night raised before isn't known to be over."""
+        if since is None or not is_missed(since, now, self.grace):
+            if not unread:
+                self._missed.discard(member)
+            return []
+        if not databases.ready:
+            return []
+        self._missed.add(member)
+        return [BackupMissed(member, since)]
 
     def _unread(self, member: MemberName, standing: _Standing) -> list[BackupReport | BackupMissed]:
         """Couldn't check, naming the member's works that can't be read; nothing for none."""
@@ -282,6 +311,11 @@ class BackupLane:
             elif its is not None:
                 found[its.member] = _with(found.get(its.member, _Standing()), its)
         return found
+
+
+def _on_since(switch: Standing[HouseRuleSwitched] | None | Unread) -> datetime | None:
+    """When the Warden switched the rule on again, for a rule that's on by its switch."""
+    return switch.newest.at if isinstance(switch, Standing) and switch.in_force else None
 
 
 def _due_fact(due: datetime) -> str:

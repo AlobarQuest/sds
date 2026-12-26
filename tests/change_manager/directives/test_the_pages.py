@@ -9,13 +9,15 @@ import pytest
 
 from sds.change_manager import directive_text as text
 from sds.change_manager.caller import Caller
-from sds.change_manager.page_text import LOGIN_ENDED, NOT_A_FORM
+from sds.change_manager.house_rule_pages import SWITCH_PATH, WARDENS_DIRECTIVES_PATH
+from sds.change_manager.house_rule_text import RULE_TEXT
+from sds.change_manager.page_text import LOGIN_ENDED, NOT_A_FORM, NOTHING_RECORDED
 from sds.change_manager.sign_in_parts import DIRECTIVES_PATH, HOME_PATH, SIGN_OUT_PATH, WARDENS_PATH
-from sds.change_manager.wardens_view import WARDENS_DIRECTIVES_PATH
 from sds.identity_and_secrets.outbound import NoAnswer, Reply
 from sds.instance.web import wire
 from sds.instance.web.wire import ANSWER, BELOW, CHANGES, DIRECTIVE, MEMBER, SET, VERSION_LIMIT
 from sds.intake.answers import Refusal, Taken
+from sds.members_and_directives.house_rules import CAN_BE_TURNED_OFF
 from sds.members_and_directives.kinds_of_change import TO_A_NEW_MAJOR_VERSION
 from sds.record.member_entries import MemberName
 from tests.change_manager.conftest import INSTANCE, to_the_instance
@@ -39,13 +41,20 @@ A_LIMIT = {
 COULDNT_CHECK = {wire.TAKEN: Taken.COULDNT_CHECK.value}
 
 
-def in_force(**others):
-    """A made-up instance's reply to the read of what's in force, for one member."""
+NEVER_SWITCHED = [
+    {wire.HOUSE_RULE: rule, wire.ON: True, CHANGES: 0, wire.AT: None, wire.REASON: None}
+    for rule in CAN_BE_TURNED_OFF
+]
+
+
+def in_force(*, warden=False, **others):
+    """A made-up instance's reply to the client's read of what's in force, or the Warden's, for one
+    member."""
     parts = {
         wire.DIRECTIVES: [{DIRECTIVE: KIND, wire.ON: False, CHANGES: 0, wire.ON_OFFER: True}],
         wire.VERSION_LIMITS: [],
-        wire.HOUSE_RULES_OFF: [],
     }
+    parts |= {wire.HOUSE_RULES: NEVER_SWITCHED} if warden else {wire.HOUSE_RULES_OFF: []}
     return {wire.MEMBERS: [{MEMBER: THE_NAME.name, wire.PARTS: parts | others}]}
 
 
@@ -77,7 +86,7 @@ def test_each_home_page_links_to_its_own(browser_of, caller, instance, read_body
         assert link in Page(response.text).links
 
 
-def test_the_wardens_page_shows_the_same_facts_with_no_form(
+def test_the_wardens_page_shows_the_same_facts_with_no_form_for_a_directive_or_a_limit(
     browser, wardens_browser, member_record
 ):
     assert recorded(browser.post(A_CHANGE))
@@ -89,13 +98,13 @@ def test_the_wardens_page_shows_the_same_facts_with_no_form(
     for fact in (
         f"{text.DIRECTIVE_TEXT[KIND]}: On. Times changed: 1.",
         f"{DEPENDENCY} stays below 8.0.0. Times changed: 1.",
-        text.HOUSE_RULE_OFF_TEXT[4],
-        text.OFF_BY_A_SETTING,
     ):
         assert fact in clients.text
         assert fact in wardens.text
-    assert text.HOUSE_RULE_OFF_TEXT[5] not in wardens.text
-    assert [form["action"] for form in wardens.forms] == [SIGN_OUT_PATH]
+    assert text.HOUSE_RULE_OFF_TEXT[4] in clients.text
+    assert text.OFF_BY_A_SETTING in clients.text
+    assert text.HOUSE_RULE_OFF_TEXT[5] not in clients.text
+    assert {form["action"] for form in wardens.forms} == {SIGN_OUT_PATH, SWITCH_PATH}
 
 
 def test_one_thats_no_longer_on_offer_can_be_turned_off_and_not_on_again(browser, member_record):
@@ -195,7 +204,8 @@ def test_a_member_that_couldnt_be_read_says_so_beside_the_others(
     page = browser_of(real_caller, warden=warden).page()
     unread, read = page.text.split(other.name)
     assert text.MEMBER_UNREAD in unread
-    for nothing_set in ("Off", text.NO_LIMITS, text.NO_HOUSE_RULE_OFF):
+    rules_on = f"{RULE_TEXT[5]}: On" if warden else text.NO_HOUSE_RULE_OFF
+    for nothing_set in ("Off", text.NO_LIMITS, rules_on):
         assert nothing_set not in unread
         assert nothing_set in read
 
@@ -204,7 +214,8 @@ def test_a_change_to_a_member_that_couldnt_be_read_isnt_sent(browser, member_rec
     member_record.unread = {THE_NAME}
     response = browser.post(A_CHANGE)
     assert response.status_code == 503
-    assert "your change wasn't recorded" in said(response)
+    assert text.CANT_TELL in said(response)
+    assert "wasn't recorded" not in said(response)
     assert member_record.changes() == []
 
 
@@ -248,7 +259,8 @@ def test_a_change_isnt_sent_when_whats_in_force_couldnt_be_checked(
         instance.reply = reply
     response = browser_of(caller).post(A_CHANGE)
     assert response.status_code == 503
-    assert "your change wasn't recorded" in said(response)
+    assert text.CANT_TELL in said(response)
+    assert "wasn't recorded" not in said(response)
     assert [method for method, *_ in instance.sent if method == "POST"] == []
 
 
@@ -299,24 +311,39 @@ def test_a_login_the_instance_refuses_ends_the_session(browser_of, caller, insta
     browser = browser_of(caller)
     response = browser.post(A_CHANGE) if sends else browser.get()
     assert (response.status_code, LOGIN_ENDED in said(response)) == (403, True)
+    assert (NOTHING_RECORDED in said(response)) is sends
     assert browser.get().status_code == 401
 
 
 def test_every_value_is_escaped(browser_of, caller, instance):
     marked = "<b>\"zz\" & 'zz'</b>"
-    body = in_force(
-        directives=[{DIRECTIVE: marked, wire.ON: True, CHANGES: 1, wire.ON_OFFER: False}],
-        version_limits=[{VERSION_LIMIT: marked, BELOW: marked, CHANGES: 1}],
-        house_rules_off=[9],
-    )
-    body[wire.MEMBERS][0][MEMBER] = marked
-    instance.replies(200, body)
-    for warden in (False, True):
+    switched = {wire.ON: False, CHANGES: 1, wire.AT: "2026-01-02T03:04:05+00:00"}
+    for warden, rules, times in (
+        (False, {wire.HOUSE_RULES_OFF: [9]}, 4),
+        (
+            True,
+            {
+                wire.HOUSE_RULES: [
+                    {wire.HOUSE_RULE: rule, wire.REASON: marked} | switched
+                    for rule in CAN_BE_TURNED_OFF
+                ]
+            },
+            6,
+        ),
+    ):
+        body = in_force(
+            warden=warden,
+            directives=[{DIRECTIVE: marked, wire.ON: True, CHANGES: 1, wire.ON_OFFER: False}],
+            version_limits=[{VERSION_LIMIT: marked, BELOW: marked, CHANGES: 1}],
+            **rules,
+        )
+        body[wire.MEMBERS][0][MEMBER] = marked
+        instance.replies(200, body)
         response = browser_of(caller, warden=warden).get()
         assert response.status_code == 200
         assert "<b>" not in response.text
-        assert said(response).count(marked) == 4
-        assert f"{text.HOUSE_RULE_OFF} 9." in said(response)
+        assert said(response).count(marked) == times
+        assert (f"{text.HOUSE_RULE_OFF} 9." in said(response)) is not warden
 
 
 def test_a_client_with_no_onboarded_member_is_told_so(browser_of, caller, instance):

@@ -1,6 +1,6 @@
 """Rule 25, the caller's part: its permit lets the guard send only a `GET` of each of the client's
-reads and the Warden's, and a `POST` of an answer and of each act on a work, to the instance's
-address. Anything else is refused before it's sent."""
+reads and the Warden's, and a `POST` of an answer, of each act on a work, and of a house rule's
+switch, to the instance's address. Anything else is refused before it's sent."""
 
 import secrets
 
@@ -28,7 +28,14 @@ READS = [*vars(wire.CLIENTS_READS).values(), *vars(wire.WARDENS_READS).values()]
         *(("GET", path) for path in READS),
         *(
             ("POST", path)
-            for path in (wire.ANSWERS, wire.CANCELS, wire.CLOSES, wire.RETRIES, wire.LIFTS)
+            for path in (
+                wire.ANSWERS,
+                wire.CANCELS,
+                wire.CLOSES,
+                wire.RETRIES,
+                wire.LIFTS,
+                wire.SWITCHES,
+            )
         ),
     ],
 )
@@ -44,6 +51,8 @@ def test_rule_25_the_permit_allows_its_reads_the_answer_and_the_acts(method, pat
         ("GET", INSTANCE, wire.CLOSES),
         ("PUT", INSTANCE, wire.RETRIES),
         ("DELETE", INSTANCE, wire.LIFTS),
+        ("GET", INSTANCE, wire.SWITCHES),
+        ("POST", "other.example.test", wire.SWITCHES),
         ("POST", INSTANCE, wire.CLOSES + "/another"),
         ("POST", "other.example.test", wire.CLOSES),
         ("POST", INSTANCE, wire.WARDENS_RECORD),
