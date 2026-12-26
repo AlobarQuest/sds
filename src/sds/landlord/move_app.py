@@ -122,7 +122,7 @@ def _act(asked: Any, given: Callable[[], bytes]) -> Callable[[MoveSteps], str]:
     if not is_a_name(asked.client) or not is_a_name(asked.app):
         raise CouldntCheck("the client or the app isn't a lowercase name")
     if asked.what == SHOW:
-        return partial(show, client=asked.client, app=asked.app)
+        return partial(show_the_move, client=asked.client, app=asked.app)
     return partial(put_back, client=asked.client, app=asked.app, not_onboarded=asked.not_onboarded)
 
 
@@ -147,6 +147,11 @@ def run(steps: MoveSteps, what: str, act: Callable[[MoveSteps], str]) -> Result:
     except (CouldntCheck, ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check, with its reason, which holds no secret.
         return Result(check, Answer.COULDNT_CHECK, str(error))
+
+
+def show_the_move(steps: MoveSteps, client: str, app: str) -> str:
+    """Prints the move's record as it's now, changing nothing; what was done."""
+    return show(steps.records.read(), steps.landlord.launches.now(), client, app)
 
 
 def move(steps: MoveSteps, approval: Approval) -> str:

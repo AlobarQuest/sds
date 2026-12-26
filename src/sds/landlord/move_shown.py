@@ -10,11 +10,11 @@ such line, and the answer says which it is.
 """
 
 import json
+from datetime import datetime
 from typing import Any
 
 from sds.landlord.created import APP
 from sds.landlord.move_checks import MoveRefused, move_of
-from sds.landlord.move_steps import MoveSteps
 from sds.landlord.moves import Move, Moves
 from sds.landlord.take_over_run import CouldntCheck
 
@@ -30,10 +30,10 @@ def the_move_of(moves: Moves, client: str, app: str) -> Move:
     raise MoveRefused("no move of the app is recorded for the client")
 
 
-def show(steps: MoveSteps, client: str, app: str) -> str:
-    """Prints the record of the move of `client`'s `app`; what was done."""
-    move = the_move_of(steps.records.read(), client, app)
-    now = steps.landlord.launches.now()
+def show(moves: Moves, now: datetime, client: str, app: str) -> str:
+    """Prints the record of the move of `client`'s `app`, from `moves`, read at `now`; what was
+    done."""
+    move = the_move_of(moves, client, app)
     print(json.dumps(_shown(move) | {"printed_at": now.isoformat()}), flush=True)
     return f"the record of the app's move is printed: it's {move.state.value}"
 

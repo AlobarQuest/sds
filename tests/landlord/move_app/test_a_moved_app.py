@@ -21,6 +21,13 @@ from sds.members_and_directives.readiness import ReadyFor
 from sds.members_and_directives.readiness_checks import Readers
 from sds.record.member_parts import Onboarded
 from sds.record.onboarding_in_force import in_force
+from tests.instance.onboard.conftest import (
+    landlord,
+    record,
+    settings_file,
+    structlog_as_it_was,
+    values,
+)
 from tests.landlord.move_app.conftest import moving_landlord
 from tests.landlord.take_over.conftest import APP, DATABASE, taking
 from tests.members_and_directives.onboarding import conftest as onboardings
@@ -37,7 +44,7 @@ from tests.members_and_directives.readiness.conftest import (
     FakeRepository,
 )
 
-__all__ = ["taking"]
+__all__ = ["landlord", "record", "settings_file", "structlog_as_it_was", "taking", "values"]
 
 MIGRATIONS = f"""\
 [migrations]

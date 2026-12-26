@@ -17,8 +17,7 @@ from sds.instance.places import WARDENS_STOP_FILE
 from sds.landlord.approval_file import approval_from
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_labels import APP_LABEL, DATABASE_LABEL, PREVIEW_LABEL
-from sds.landlord.move_app import MOVE, PUT_BACK, SHOW, move, run
-from sds.landlord.move_shown import show
+from sds.landlord.move_app import MOVE, PUT_BACK, SHOW, move, run, show_the_move
 from sds.landlord.move_steps import MoveSteps
 from sds.landlord.pace import Pace
 from sds.landlord.put_back_app import put_back
@@ -253,7 +252,7 @@ class Moving:
         return run(self.steps, PUT_BACK, lambda steps: put_back(steps, client, app, not_onboarded))
 
     def show(self, client="client-a", app=APP):
-        return run(self.steps, SHOW, lambda steps: show(steps, client, app))
+        return run(self.steps, SHOW, lambda steps: show_the_move(steps, client, app))
 
     def moved(self):
         """The same, once the app has moved."""
