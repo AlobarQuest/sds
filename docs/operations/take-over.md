@@ -1,13 +1,12 @@
-# Taking over an existing app: the list and the proven backup
+# Taking over an existing app: the list, the proven backup, the move, and the way back
 
 How to see what SDS would take over of an app that already runs on its server, and to prove that a
-backup of each of its databases restores. The command is `src/sds/landlord/take_over.py`. A person runs
-it on the server; no instance can start it.
+backup of each of its databases restores; then how to [move it](#moving-the-app) onto its client's own network, and
+how to [put it back](#putting-the-app-back). The first command is `src/sds/landlord/take_over.py`. A person runs it on
+the server; no instance can start it.
 
-**The move isn't built yet.** This command changes nothing in the app: it only reads from Coolify and
-the database, and the app keeps running as it is. Nothing here puts the app on a client's list, changes
-its networks, or asks the client to approve anything. The landlord already
-[holds the networks a move's record names](#what-the-landlord-holds-for-a-move), and nothing writes one yet.
+**The first command changes nothing in the app:** it only reads from Coolify and the database, and the app keeps
+running as it is. The move is a command of its own, for after the client has approved the list.
 
 `sds-onboard` then proposes what this lists to the client:
 [how](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs).
@@ -108,12 +107,174 @@ approves the list as it was at this run.
 The backup stays in the client's bucket. A later run for the same database deletes the ones older than
 `SDS_LANDLORD_BACKUP_RETENTION_DAYS`, naming each first.
 
+## Moving the app
+
+The move takes the app and its databases off the hosting's shared network and onto the client's own, where they run.
+It deploys the very commit that runs now. No database and no volume is created, copied, or deleted. The command is
+`src/sds/landlord/move_app.py`. The Warden runs it on the server; no instance can start it.
+
+**It isn't for a client's app yet.** A later release has onboarding give the approval file and record the member as
+onboarded once the app has moved. It hasn't run against a real server either: the tests run it against a fake Coolify
+and a fake Docker.
+
+### Before it
+
+1. **[Run the list and the proofs](#running-it)** until they pass, and have the client approve that list. Run them
+   again if the app has changed since: the move refuses then.
+2. **Put the client's part on the landlord's list** ([how](server-run.md#changing-the-landlords-list)): its hosting,
+   its share, the app's repository, and each of the app's domains among its public names for apps. Don't add the app or
+   its databases: the move records them itself.
+3. **Set a CPU limit and a memory limit** in Coolify for the app and for each database, and deploy or restart each
+   one, so that it runs with them. They count toward the client's share.
+4. **Find out who else uses each database.** The command refuses when anything but the app is connected at that
+   moment, or when a container on the shared network is told the database's uuid. It can't see a job that connects once
+   a night, or a person's own tool. Ask whoever runs the app, look in Coolify for scheduled tasks, and look again at a
+   busy time:
+
+   ```sh
+   docker exec <the database's uuid> sh -c 'psql -U "$POSTGRES_USER" -d postgres \
+     -c "SELECT client_addr, usename, application_name, datname, backend_start FROM pg_stat_activity
+         WHERE client_addr IS NOT NULL"'
+   ```
+
+   Whatever uses it from the shared network, or through the server's own address, stops reaching it once it has moved.
+   The command also misses a public name that leads to this server but isn't on the landlord's list or in a label of
+   the proxy's, such as one that the proxy serves from a file of its own or by a pattern, or a DNS service's name with the
+   server's address in it. The firewall refuses a call to such a name once the app has moved. It misses a setting that
+   the app reads from a mounted file, and a public IPv6 address too: a client's network has no IPv6. Look for each.
+5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
+   is clear.**
+
+### Running the move
+
+Put the approval on the server, as one JSON object with just these keys:
+
+```json
+{
+  "client": "<client>",
+  "list_fingerprint": "<the kept list's fingerprint>",
+  "proposal_fingerprint": "<the fingerprint of the onboarding the client approved>",
+  "app": {"name": "<the landlord's name for it>", "uuid": "<its uuid>"},
+  "databases": [{"name": "<the landlord's name for it>", "uuid": "<its uuid>"}]
+}
+```
+
+Then, on the server, as root:
+
+```sh
+docker exec -i <landlord> /app/.venv/bin/python -m sds.landlord.move_app move < <the approval>
+```
+
+Use `-i` alone. Ctrl-C then ends only what you see, and the move goes on: a second run says that another one is
+running until it ends.
+
+1. **It checks everything**, and refuses before it changes anything, with every reason at once.
+2. **It says what it will do**, in the line `what the move will do`: the app, its commit, its databases, both
+   networks, and the names it records for the client.
+3. **It writes `prepared`**, then records the app and its databases as the client's, with their limits.
+4. **It writes `moving`**, and waits until the landlord has put each database on both networks.
+5. **It deploys the commit that runs**, pinned. The old container serves until the new one is healthy. The landlord puts
+   the new one on the client's network as it starts.
+6. **It waits** until that one is the only one, is healthy, and is on the client's network alone, until the app
+   answers at its own address, and until nothing but the app uses its databases.
+7. **It writes `moved`**, waits until the databases have left the shared network, and looks at the app once more.
+
+The last line, `takeover move ended`, holds the answer:
+
+| Exit | Answer | What it means |
+|---|---|---|
+| 0 | `passed` | The app and its databases are on the client's network alone. The app stays pinned to its commit |
+| 1 | `failed` | `reason` starts with `refused, and nothing is changed`, or with `it isn't done`: the Warden's stop is set, or the new app didn't come up. The old one still runs then |
+| 3 | `couldn't check` | `reason` says what couldn't be read or didn't happen in time |
+
+**Run it again** with the same approval after anything but a refusal: that's always safe. It goes on from the state it
+left, and never deploys another commit. Before it deploys, it makes its checks again: one that fails now holds it, with
+`it isn't done` and the reason. Look at a deployment that failed in Coolify first. To give up instead,
+[put the app back](#putting-the-app-back).
+
+**The Warden's stop** holds it before it starts, before the deployment, and before it writes `moved`. A stop that can't
+be read counts as set. The app keeps running beside its databases meanwhile, and the landlord goes on holding their
+networks. Once the stop is cleared, run it again.
+
+### What it refuses, and what to do
+
+Each is found before anything changes. Deploy or restart in Coolify only while nothing is being moved. A change in
+Coolify can change the list: run the list and proofs again, and have the client approve it again.
+
+| `reason` says | What to do |
+|---|---|
+| `no list is kept`, `the list kept didn't pass whole`, `no backup of … is proven good` | [Run the list and the proofs](#running-it) until they pass |
+| `the list kept isn't the one approved`, `what runs now isn't what the approved list says`, `a part of the list couldn't be read` | Run the list and proofs again, and have the client approve the new list |
+| `… has no CPU limit or no memory limit` | Set both in Coolify, and deploy or restart it |
+| `… runs with other limits than the hosting gives it` | Deploy or restart it in Coolify |
+| `… has other limits than when the move began` | Set them back in Coolify, and restart it. To move it with new limits, [put the app back](#putting-the-app-back) and start again |
+| `… take more than the client's share has left` | Lower the limits, or ask the Warden about the share |
+| `the app's health check is off`, `the app isn't healthy now` | Turn the health check on in Coolify, deploy, and wait until it's healthy |
+| `the app has previews on`, `a push deploys the app` | Turn it off in Coolify |
+| `… has a fixed name`, `… a fixed address`, `… other names on its network` | Take the container name, the `--ip` option, or the network aliases out in Coolify, and deploy. If something else uses that name, it has to stop first |
+| `the app is given host entries of its own` | Take the `--add-host` option out in Coolify, and deploy. The app has to reach that host another way first |
+| `… publishes a port of the server's`, `the database … is public` | Take it out in Coolify, once nothing uses it |
+| `the app isn't on one shared network alone`, `… isn't on the app's shared network alone` | Take the container off the other network, once nothing there needs it |
+| `the app isn't on a network the hosting shares` | It's on a client's network already. Ask the Warden |
+| `… has to be deployed again, so that its container names it` | Deploy it in Coolify |
+| `the app has … running containers` | Wait for the deployment to end, or find out in Coolify which one is left over |
+| `a deployment of the app is under way` | Wait until it ends |
+| `the app's image doesn't say the one full commit it runs` | Deploy it from its repository. An app Coolify doesn't build from a commit can't be moved |
+| `the commit the app runs isn't on its branch` | Deploy a commit that is |
+| `the app's repository isn't on the client's list`, `one of the app's domains isn't among the client's public names` | Check that it's the client's, and add it to the landlord's list |
+| `settings that name a private service it couldn't reach` | The app uses another container on the shared network, or a private or link-local address, IPv4 or IPv6, that it couldn't reach once it has moved. It needs another way first |
+| `settings that name this server's own public names` | The firewall refuses those calls from the client's network. Find out what each setting is for: one the app only prints still refuses |
+| `settings that name this server's own address` | The firewall refuses every port of the server's own address from the client's network, a database's or another service's among them. Give the app another way to the service first, or take the setting out if nothing uses it |
+| `settings that name a database the approval doesn't`, `settings whose database couldn't be told`, `settings whose value the hosting hides` | Look at each one in Coolify. Give each database of the app's to the list, or unlock the setting |
+| `the database … has another user connected`, `the database … is in the settings of …` | Find out what it is. It has to stop using the database, or the app can't be moved |
+| `… is another client's`, `… is on this client's list already`, `the name … is taken` | Give another name, or ask the Warden whose it is. If a put-back was stopped before it ended, run it again |
+| `another move is under way`, `another move names the app or a database` | Finish that move, or its put-back. If it's one that was put back, its record still counts: tell the Warden |
+| `a move's record is damaged` | Don't edit it. Tell the Warden |
+| `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
+| `its put-back is under way` | Run the put-back until it passes |
+| `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to the same path at another of them that does. A redirect elsewhere refuses |
+| `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read. `Docker doesn't say the container's names on a network` can be about any container on the shared network: run it again, and tell the Warden if it stays |
+
+## Putting the app back
+
+This takes the app and its databases back to the shared network, as they were. **It's for before the client's member is
+onboarded to the app.** After that, an instance deploys the app and backs its databases up by the landlord's names for
+them, which a put-back removes. The command can't tell whether that has happened, so ask the Warden first. What was
+written to the databases since the move stays: nothing here restores one.
+
+On the server, as root:
+
+```sh
+docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_app put-back \
+  --client <client> --app <the app's uuid>
+```
+
+It works from any state, and when the new app is unhealthy or never came up.
+
+1. **It says what it will do**, in the line `what the put-back will do`.
+2. **It writes `putting_back`**, and puts each database on the shared network too.
+3. **It deploys the same commit**, unless the app stands well on the shared network already. It waits until the app is
+   healthy there and answers at its own address. It never deploys over another commit: with `someone deployed another
+   commit than the move's`, deploy the commit the app should run in Coolify, and run the put-back again.
+4. **It sets the pin in Coolify** to what it was before the move.
+5. **It writes `put_back`.** Only then does it take the databases off the client's network, and remove the landlord's
+   records of the app and its databases, naming each first. The record says `put_back` from the start of this step, so
+   it's done only when the command says `passed`: run it again if it didn't.
+
+A move that got no further than `prepared` left the app alone, so its put-back does too: it goes straight to 5.
+
+The answers and exit codes are the move's, and so is running it again. `failed` with `no move of the app is recorded`
+means there's nothing to put back. The Warden's stop holds its deployment. If the app doesn't come up on the shared
+network either, the databases stay on both networks. Mend the app in Coolify at the same commit, and run it again.
+
+An app that's been put back can be moved again.
+
 ## What the landlord holds for a move
 
 A move takes an app and its databases off the hosting's shared network and onto the client's own. Coolify
 makes each new container on the shared network alone, so the landlord (`src/sds/landlord/hold_moves.py`) puts
-it where the move's record says, each time one starts. **No code writes such a record yet, and none is
-written by hand,** so for now the landlord holds nothing and asks Docker nothing for this.
+it where the move's record says, each time one starts. [The move and the put-back](#moving-the-app) write that record,
+and **none is written by hand.** While none holds anything, the landlord asks Docker nothing for this.
 
 The record is `moves/<client>.<the app's uuid>.json` in the landlord's state, one for each move
 (`src/sds/landlord/moves.py`). What's held goes by its state:
@@ -122,7 +283,7 @@ The record is `moves/<client>.<the app's uuid>.json` in the landlord's state, on
 |---|---|---|
 | `prepared`, `put_back` | Left as they are | Left as they are |
 | `moving` | Each new one is taken off the shared network and put on the client's. The ones from before the move are left | On both |
-| `moved` | On the client's | On the client's; on both while another move of the same client names it and that app hasn't moved |
+| `moved` | On the client's | On the client's; on both while another move of the same client names it and that app hasn't moved, or while a record that may be that client's is damaged |
 | `putting_back` | Left as they are | On both |
 
 - **When.** The landlord listens for each container that starts, and looks at them all every 30 seconds and
@@ -141,10 +302,12 @@ The record is `moves/<client>.<the app's uuid>.json` in the landlord's state, on
 | `<container> has the label of <uuid> and isn't named for it` | It isn't touched. Find out in Coolify whose it is |
 | `the proxy can't be made to read Docker again: …` | The landlord tries again by itself. Until then the app may not answer at its address |
 
-## If it's interrupted
+The holding goes on while the Warden's stop is set: it only keeps a running app beside its databases.
+
+## If the list or a proof is interrupted
 
 Run it again: that's always safe. If it was killed before it could remove its container, the next run
 removes it first, and the landlord removes it by itself once it's past its time limit, about two and a half
 hours. A dump that was under way ends by itself, at its own time limit at the latest.
 
-Only one runs at a time. A second one says that another is running, and does nothing.
+Only one runs at a time, the move and the put-back among them. A second one says that another is running, and does nothing.

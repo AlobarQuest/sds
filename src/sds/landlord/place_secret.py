@@ -93,7 +93,7 @@ def apps_container(docker: Docker, app: str) -> str:
 def _place(docker: Docker, container: str, resource: str, name: str, value: str) -> Answer:
     placed = Answer(200, {RESOURCE: resource, NAME_KEY: name}, resource)
     if name in PLACED_ONCE:
-        held = _held(docker, container, f"{PLACED_FOLDER}/{name}")
+        held = file_in(docker, container, f"{PLACED_FOLDER}/{name}")
         if held is not None:
             same = hmac.compare_digest(held, value.encode())
             return placed if same else refused(resource)
@@ -108,7 +108,7 @@ def _place(docker: Docker, container: str, resource: str, name: str, value: str)
     return placed
 
 
-def _held(docker: Docker, container: str, path: str) -> bytes | None:
+def file_in(docker: Docker, container: str, path: str) -> bytes | None:
     """What the file at `path` in the container holds, or None when nothing is there."""
     kind = docker.kind(container, path)
     if kind is None:
