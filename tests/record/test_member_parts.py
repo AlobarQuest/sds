@@ -15,9 +15,12 @@ from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import (
     ONBOARDING,
+    DirectiveChanged,
     DirectiveSet,
+    HouseRuleSwitched,
     HowOnboarded,
     Onboarded,
+    VersionLimitChanged,
     VersionLimitSet,
 )
 from sds.record.rows import MEMBER_ROWS, is_same_entry
@@ -122,6 +125,69 @@ def test_a_version_limit_is_below_a_release_version():
     for wrong in ({"below": "2.x"}, {"dependency": " "}, {"by": WARDEN}):
         with pytest.raises(ValueError):
             replace(entry, **wrong)
+
+
+DIRECTIVE = DirectiveChanged(
+    member=MEMBER, kind=WITHIN_ITS_MAJOR_VERSION.name, number=2, on=True, by=CLIENT, at=NOON
+)
+LIMIT = VersionLimitChanged(
+    member=MEMBER, dependency="left-pad", number=2, below="2.0.0", by=CLIENT, at=NOON
+)
+SWITCH = HouseRuleSwitched(
+    member=MEMBER, rule=4, number=2, on=False, reason="down by design", by=WARDEN, at=NOON
+)
+
+
+@pytest.mark.parametrize(
+    ("entry", "wrong"),
+    [
+        (DIRECTIVE, {"kind": "a kind nobody declared"}),
+        (DIRECTIVE, {"on": 1}),
+        (DIRECTIVE, {"number": 0}),
+        (DIRECTIVE, {"number": True}),
+        (LIMIT, {"below": "2.x"}),
+        (LIMIT, {"dependency": " ", "below": None}),
+        (SWITCH, {"on": "off"}),
+        (SWITCH, {"reason": " "}),
+    ],
+    ids=str,
+)
+def test_a_change_refuses_what_fails_its_checks(entry, wrong):
+    with pytest.raises(ValueError):
+        replace(entry, **wrong)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        DIRECTIVE,
+        LIMIT,
+        SWITCH,
+        replace(LIMIT, below=None),
+        replace(LIMIT, dependency="a, change 1"),
+    ],
+    ids=lambda entry: entry.name,
+)
+def test_a_change_comes_back_from_its_row(entry):
+    row = MEMBER_ROWS.row_of(entry)
+    assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"name": "left-pad"},
+        {"name": "left-pad, change 02"},
+        {"name": "left-pad, change two"},
+        {"body": {}},
+        {"body": {"below": None, "color": "red"}},
+    ],
+    ids=str,
+)
+def test_a_changes_row_that_isnt_whole_cant_be_read(wrong):
+    row = MEMBER_ROWS.row_of(LIMIT) | {"number": 1} | wrong
+    with pytest.raises(UnreadableEntryError):
+        MEMBER_ROWS.entry_of(row)
 
 
 @pytest.mark.parametrize("deploys", ["deploys", None])

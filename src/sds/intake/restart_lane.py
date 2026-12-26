@@ -17,7 +17,11 @@ the app is down again and a restart brought it back since the last run. Couldn't
 The restart starts by reporting the fact `APP_DOWN`, by the health module, through Intake's
 "something happened" door, whose rule gives a restart. None starts:
 
-- while house rule 4 is turned off for the member (`off`, a setting), or with zero `attempts`;
+- while house rule 4 is turned off for the member, or with zero `attempts`. A setting (`off`) or
+  the Warden's switch in the member's record turns it off, and either one is enough: a switch that
+  says on never overrides the setting (rule 32);
+- while the switch can't be read, since the app may be down by design. The lane reports that it
+  couldn't check, beside the app that's down;
 - while a work of the member's is acting on the app, a deploy or a rollback that SDS asked for and
   still waits on, within its stage's time limit (`sds.orchestrator.under_way`). That's read from the
   record after the app's health, since the runner steps works while the lane runs, so a deploy that
@@ -38,8 +42,8 @@ The restart starts by reporting the fact `APP_DOWN`, by the health module, throu
 The fact's name holds the app and the time of the run, so a later run that finds the app down again
 after its restart ended starts a new work. What arrives from the footprint and the members' list is
 checked by the door (rule 30); a reader that raises is couldn't check, naming the error's type and
-never its text. The members it's turned off for, how often it runs, and the restarts it may start
-in a window are house rule 4's settings (`restart_settings`).
+never its text. The members a setting turns it off for, how often it runs, and the restarts it may
+start in a window are house rule 4's settings (`restart_settings`).
 """
 
 from collections.abc import Callable, Sequence
@@ -53,6 +57,7 @@ from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.kinds_of_fact import APP_DOWN, KINDS_OF_FACT
 from sds.intake.members import CantReadMembers, members_in
 from sds.intake.something_happened import ReportedFact, something_happened
+from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.footprint import Deploys, ReadsReleaseParts
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.health.answers import HealthAnswer
@@ -66,12 +71,15 @@ from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.orchestrator.this_round import TRIES
+from sds.record.changes_in_force import turned_off_for
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 from sds.release.restart import RESTART
 
 REPORTER: Final = Actor(ActorKind.MODULE, HEALTH)
+# The house rule the lane acts under.
+THE_RULE: Final = 4
 type ReadsHealth = Callable[[str, str], HealthAnswer]
 
 
@@ -104,6 +112,9 @@ class Then(Enum):
     PAST_THE_LIMIT = "SDS doesn't restart it: its restarts are past their limit"
     STOPPED = "SDS doesn't restart it while the Warden's stop is set, missing, or can't be read"
     COULDNT_CHECK = "SDS doesn't restart it now: the member's work couldn't be checked"
+    SWITCH_UNREAD = (
+        "SDS doesn't restart it now: whether house rule 4 is on for the member couldn't be checked"
+    )
 
 
 @dataclass(frozen=True)
@@ -125,7 +136,9 @@ class AppBack:
 
 
 # What SDS does when whether the app's restarts are past their limit wasn't asked.
-LIMIT_NOT_ASKED: Final = frozenset({Then.ACTING, Then.RESTART_OPEN, Then.COULDNT_CHECK})
+LIMIT_NOT_ASKED: Final = frozenset(
+    {Then.ACTING, Then.RESTART_OPEN, Then.COULDNT_CHECK, Then.SWITCH_UNREAD}
+)
 
 type LaneReport = RestartReport | AppDown | AppBack
 
@@ -147,17 +160,17 @@ class _Standing:
 @dataclass(kw_only=True)
 class RestartLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
-    `health` reads one host and path once. `off` names the members house rule 4 is turned off
+    `health` reads one host and path once. `off` names the members a setting turns house rule 4 off
     for. `limits` are the stages' time limits, which bound how long a deploy or a rollback counts as
     acting. `_up` holds the members whose app was up when it was last known, and `_came_back` how
     many restarts brought each one's app back, when it was last down. After the instance starts both
     are empty, so an app that's down then, and that a restart ever brought back, notifies again:
     twice is better than never. `looked` holds what the last run looked at whole: each member whose
-    app it could check, and, for one that's down, its restarts' limit too; and None for the
-    members' list. An app that was down when it was last known, and that the footprint no longer
-    names, isn't looked at. `_unread` holds each member with work that couldn't be read when it was
-    last read, and None for work that may be anyone's: each run reads it again, and reports it until
-    it can be read, also once the app is back."""
+    app it could check, and, for one that's down, its restarts' limit too; and None for the members'
+    list. An app that was down when it was last known, and that the footprint no longer names, isn't
+    looked at. `_unread` holds each member with work that couldn't be read when it was last read,
+    and None for work that may be anyone's: each run reads it again, and reports it until it can be
+    read, also once the app is back."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -246,7 +259,8 @@ class RestartLane:
         self._sure(member)
         self._was_read(member, standing.unread)
         self._was_read(None, standing.unread_of_anyone)
-        then = self._then(member, standing, now)
+        off = member.name in self.off or turned_off_for(self.record, member, THE_RULE)
+        then = self._then(standing, off, now)
         if then in LIMIT_NOT_ASKED:
             self.looked.discard(member)
         known = self._came_back.get(member, 0)
@@ -255,17 +269,21 @@ class RestartLane:
         down = (*back, AppDown(member, app, then))
         if standing.unread:
             return (*down, RestartReport(member, couldnt_check(unread_reason(standing.unread))))
+        if then is Then.SWITCH_UNREAD and isinstance(off, Unread):
+            return (*down, RestartReport(member, couldnt_check(off.reason)))
         if then is Then.PAST_THE_LIMIT:
             return (*down, RestartReport(member, None))
         if then is not Then.RESTARTED:
             return down
         return (*down, RestartReport(member, self._start(member, app, listed, now)))
 
-    def _then(self, member: MemberName, standing: _Standing, now: datetime) -> Then:
-        if member.name in self.off:
+    def _then(self, standing: _Standing, off: bool | Unread, now: datetime) -> Then:
+        if off is True:
             return Then.TURNED_OFF
         if not self.attempts:
             return Then.NO_ATTEMPTS
+        if off is not False:
+            return Then.SWITCH_UNREAD
         if standing.unread:
             return Then.COULDNT_CHECK
         if standing.acting:

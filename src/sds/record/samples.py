@@ -87,9 +87,12 @@ from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import (
     AppAt,
+    DirectiveChanged,
     DirectiveSet,
+    HouseRuleSwitched,
     HowOnboarded,
     Onboarded,
+    VersionLimitChanged,
     VersionLimitSet,
 )
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
@@ -551,14 +554,39 @@ def replied(work: str, call_name: str, reply: Reply, stood_in_for: str | None = 
 
 def about_member(member: MemberName) -> tuple[MemberEntry, ...]:
     """An entry of each kind about a member: the facts `reported_about` gives, the onboarding
-    proposed and the client's approval of it, onboarding's entry, a directive, and a version
-    limit."""
+    proposed and the client's approval of it, onboarding's entry, a directive, a version limit, a
+    change to each, the limit's removal, and house rule 4 turned off."""
     return (
         *reported_about(member),
         *onboarding_approved(member),
         onboarded(member),
         DirectiveSet(member=member, kind=WITHIN_ITS_MAJOR_VERSION.name, by=CLIENT, at=ODD),
         VersionLimitSet(member=member, dependency="left-pad", below="2.0.0", by=CLIENT, at=WEST),
+        DirectiveChanged(
+            member=member,
+            kind=WITHIN_ITS_MAJOR_VERSION.name,
+            number=2,
+            on=False,
+            by=CLIENT,
+            at=NAMED,
+        ),
+        _limit_changed(member, 2, "3.0.0"),
+        _limit_changed(member, 3, None),
+        HouseRuleSwitched(
+            member=member,
+            rule=4,
+            number=1,
+            on=False,
+            reason="the app is down by design this week",
+            by=WARDEN,
+            at=NOON,
+        ),
+    )
+
+
+def _limit_changed(member: MemberName, number: int, below: str | None) -> VersionLimitChanged:
+    return VersionLimitChanged(
+        member=member, dependency="left-pad", number=number, below=below, by=CLIENT, at=ODD
     )
 
 

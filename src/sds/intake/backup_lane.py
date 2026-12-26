@@ -6,7 +6,11 @@ A backup is due once a day, at `at` minutes after midnight, UTC (a setting): the
 latest such time at or before now. The runner asks the lane on every pass, and it runs when a new
 due time has come since its last run, and otherwise once `CHECK_EVERY` has passed. Each run reads
 the client's members and the record of work, then, for each member house rule 5 isn't turned off
-for (`off`, a setting), asks the Warden's stop at Intake (rule 35), and:
+for, asks the Warden's stop at Intake (rule 35), and does what's below. A setting (`off`) or the
+Warden's switch in the member's record turns the rule off, and either one is enough: a switch that
+says on never overrides the setting (rule 32). For a member the switch turns off, the run raises no
+missed night, and one raised before is over. A switch that can't be read is reported as couldn't
+check, and the backup goes on as if it's on, since an extra backup harms nothing.
 
 - Reads the member's footprint's databases, and which of them are ready: a database that exists, and
   that onboarding didn't create, isn't (`onboarding_proposal.databases_not_ready`). Only those that
@@ -44,6 +48,7 @@ from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.kinds_of_fact import BACKUP_DUE, DATABASES, KINDS_OF_FACT, databases_value
 from sds.intake.members import CantReadMembers, members_in
 from sds.intake.something_happened import ReportedFact, something_happened
+from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.footprint import Databases, ReadsDatabases
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.orchestrator.actors import Actor, ActorKind
@@ -52,12 +57,15 @@ from sds.orchestrator.place import backup_of, where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.record.changes_in_force import turned_off_for
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import Gist, UnreadWork, WorkList, unread_reason
 
 # The secret store module holds the landlord's backup caller, so it reports a backup that's due.
 REPORTER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
+# The house rule the lane acts under.
+THE_RULE: Final = 5
 # How often a run checks again for a missed night, and for a backup that couldn't start.
 CHECK_EVERY: Final = timedelta(hours=1)
 A_DAY: Final = timedelta(days=1)
@@ -117,11 +125,12 @@ def due_at(now: datetime, at: int) -> datetime:
 @dataclass(kw_only=True)
 class BackupLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
-    `off` names the members house rule 5 is turned off for; `at` is the backup's time, in minutes
-    after midnight, UTC; `grace` is the time past a day before a missed night is raised. `looked`
-    holds what the last run looked at: None for the members' list and the record, and each member
-    whose footprint's databases it read, but for one in `_missed` with no database ready, since a
-    night with nothing backed up makes no other good. A work that can't be read is told by its
+    `off` names the members a setting turns house rule 5 off for; `at` is the backup's time, in
+    minutes after midnight, UTC; `grace` is the time past a day before a missed night is raised.
+    `looked` holds what the last run looked at: None for the members' list and the record, each
+    member the Warden's switch turns the rule off for, and each member whose footprint's databases
+    it read, but for one in `_missed` with no database ready, since a night with nothing backed up
+    makes no other good. A work that can't be read is told by its
     report, not here: that report says that its member, or every member when it may be anyone's,
     wasn't looked at whole. `_missed` holds the members whose missed night was raised, each until a
     run that could read every work that may be its backup finds no night missed."""
@@ -183,6 +192,11 @@ class BackupLane:
     ) -> list[BackupReport | BackupMissed]:
         """What the run reports for the member. `anyones` are the works that can't be read and may
         be any member's, so its backups too."""
+        off = turned_off_for(self.record, member, THE_RULE)
+        if off is True:
+            self._missed.discard(member)
+            self.looked.add(member)
+            return []
         try:
             _, databases = self.databases.databases(member)
             told = not databases.ready and self._told(member, due)
@@ -191,6 +205,8 @@ class BackupLane:
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
             return [BackupReport(member, couldnt_check(why))]
         reports: list[BackupReport | BackupMissed] = []
+        if isinstance(off, Unread):
+            reports.append(BackupReport(member, couldnt_check(off.reason)))
         since = standing.last_good or standing.first
         if since is None or not is_missed(since, now, self.grace):
             if not (standing.unread or anyones):
