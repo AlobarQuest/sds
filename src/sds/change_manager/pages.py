@@ -120,8 +120,8 @@ def signed_out_home() -> HTMLResponse:
 
 def works_page(listed: Page, before: str = "") -> HTMLResponse:
     """The works that wait for the person, then a page of all of them, each linked to its page, and
-    each work met that couldn't be read, after `before`, the lists of the client's exposed
-    credentials and onboardings, already escaped."""
+    each work met that couldn't be read, after `before`, the link to the client's directives and the
+    lists of their exposed credentials and onboardings, already escaped."""
     waiting = works_list(text.WAITING_WORKS, listed.waiting, _work_item)
     works = works_list(text.ALL_WORKS, listed.works, _work_item)
     works = works or no_works(listed, text.NO_WORKS)

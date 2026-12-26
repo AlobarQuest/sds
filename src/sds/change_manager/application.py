@@ -10,14 +10,14 @@ without a final slash, is a 404, never a redirect that would hold its query.
 It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
 app's running commit (D-142), the check of its credential (`credential_check`), which a rotation
 asks, the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out,
-the client's pages (`page_routes`), which read and answer through the caller, and the Warden's pages
-(`wardens_view`), which read, and act only as the Warden. The client's and the Warden's sign-ins
-each have their own pending sign-ins, sealed with its own key, and sessions. Sign-out and every form
-take a POST only from Change Manager's own origin, `SignInParts.origin`. There's no `/health/ready`:
-Change Manager has no database, and what ready would mean for it isn't settled. An exception nothing
-else answers gets the server error's answer, a 500 in the one error shape and one log line naming
-the exception's type, with no alert: the instance's alarm needs an alert sender, and how Change
-Manager's alerts are set up isn't settled.
+the client's pages (`page_routes`, `directive_routes`), which read and answer through the caller,
+and the Warden's pages (`wardens_view`), which read, and act only as the Warden. The client's and
+the Warden's sign-ins each have their own pending sign-ins, sealed with its own key, and sessions.
+Sign-out and every form take a POST only from Change Manager's own origin, `SignInParts.origin`.
+There's no `/health/ready`: Change Manager has no database, and what ready would mean for it isn't
+settled. An exception nothing else answers gets the server error's answer, a 500 in the one error
+shape and one log line naming the exception's type, with no alert: the instance's alarm needs an
+alert sender, and how Change Manager's alerts are set up isn't settled.
 
 The middleware, from the outside in: a fresh request id, then the id bound into the log's context,
 then the server error's answer, then FastAPI's handlers, which give a refused or invalid request
@@ -31,6 +31,7 @@ from starlette.exceptions import HTTPException
 
 from sds.change_manager.caller import Caller
 from sds.change_manager.credential_check import credential_check_route
+from sds.change_manager.directive_routes import directive_routes
 from sds.change_manager.page_routes import page_routes
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
@@ -92,6 +93,7 @@ def change_manager_application(
     signed_in = ((sessions, SESSION_COOKIE), (wardens.sessions, WARDENS_SESSION_COOKIE))
     application.include_router(sign_out_route(sign_in_parts.origin, signed_in))
     application.include_router(page_routes(caller, sessions, sign_in_parts.origin))
+    application.include_router(directive_routes(caller, sessions, sign_in_parts.origin))
     application.include_router(wardens_page_routes(caller, wardens.sessions, sign_in_parts.origin))
     return application
 

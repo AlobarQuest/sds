@@ -1,9 +1,10 @@
-"""The Warden's reads: `GET /warden/record`, `GET /warden/record/work`, and
-`GET /warden/record/onboarding`, beside the client's paths and the Warden's act (HQ decisions D-128,
-D-129, and D-131).
+"""The Warden's reads: `GET /warden/record`, `GET /warden/record/work`,
+`GET /warden/record/onboarding`, and `GET /warden/record/parts`, beside the client's paths and the
+Warden's act (HQ decisions D-128, D-129, and D-131).
 
-They give this instance's client's works, by the page and one at a time, and one onboarding, in the
-forms the client's reads give them, to the Warden, for Change Manager's Warden's view. The works
+They give this instance's client's works, by the page and one at a time, one onboarding, and what's
+in force for each member, in the forms the client's reads give them, to the Warden, for Change
+Manager's Warden's view. The works
 that wait are those that wait for the client or for the Warden, work past its time limit among the
 Warden's, and one work says which of the Warden's acts it would take now
 (`sds.instance.web.may_do`). Change Manager's credential opens them, as it opens every path, and

@@ -18,7 +18,7 @@ from sds.change_manager.page_text import (
     WARDENS_COULDNT_READ,
     WARDENS_WAITING,
 )
-from sds.change_manager.sign_in_parts import HOME_PATH, WARDENS_PATH
+from sds.change_manager.sign_in_parts import DIRECTIVES_PATH, HOME_PATH, WARDENS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, WARDENS_SESSION_COOKIE
 from sds.instance.web import wire
 from tests.change_manager.conftest import INSTANCE_URL
@@ -87,7 +87,7 @@ def test_a_page_begins_with_the_old_work_that_waits_then_its_own_in_order(
 def test_a_page_links_to_the_newer_and_the_older_one_it_has(got, instance, number, beside):
     instance.replies(200, a_page(number, 3))
     page = Page(got(f"{HOME_PATH}?page={number}").text)
-    assert page.links == [f"{HOME_PATH}?page={each}" for each in beside]
+    assert page.links == [DIRECTIVES_PATH, *(f"{HOME_PATH}?page={each}" for each in beside)]
     assert NO_WORKS_ON_THIS_PAGE in page.text
     assert NO_WORKS not in page.text
 

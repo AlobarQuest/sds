@@ -5,8 +5,9 @@ Change Manager's credential opens them all (D-131), as it opens the Warden's rea
 (`sds.instance.web.wardens_read`) and the Warden's acts (`sds.instance.web.wardens_paths`). The
 steps they share are `sds.instance.web.arriving`'s.
 
-- `GET /record`, `GET /record/work`, and `GET /record/onboarding` give the client a page of their
-  works, one work, and one onboarding, as `sds.instance.web.record_read` states. They read no body.
+- `GET /record`, `GET /record/work`, `GET /record/onboarding`, and `GET /record/parts` give the
+  client a page of their works, one work, one onboarding, and what's in force for each member, as
+  `sds.instance.web.record_read` states. They read no body.
 
 - `POST /answers` takes an approval or an acceptance, told apart by `round`. A body whose fields
   hold `round` is the client's acceptance of that round: `work`, `round`, `answer` (`accept` or
@@ -18,7 +19,10 @@ steps they share are `sds.instance.web.arriving`'s.
   `answer`, and `reason` (optional), given to `sds.instance.web.onboarding_answer`. A body whose
   fields hold `exposure` is the client's mark that an exposed credential SDS can't rotate is
   rotated: `exposure`, the notice's name, and `answer` (`rotated`), given to
-  `sds.instance.web.exposure_answer`. Each takes only
+  `sds.instance.web.exposure_answer`. A body whose fields hold `directive` or `version_limit` is the
+  client's change to that part of a member (rule 7): `member`, `directive`, the kind of change, or
+  `version_limit`, the dependency, `answer` (`set` or `remove`), `below` (only to set a limit), and
+  `changes`, how many the page showed, given to `sds.instance.web.part_change`. Each takes only
   its own fields: a body with a field its kind doesn't take, such as `round` with `number`, arrives
   with none, and is refused after the token's check.
 - `POST /requests` takes `name`, `text`, and `member`, and gives them to `sds.intake.add_a_request`,
@@ -71,15 +75,20 @@ from sds.instance.web.arriving import (
 from sds.instance.web.exposure_answer import MarkArrival, add_a_mark
 from sds.instance.web.may_do import the_client_may
 from sds.instance.web.onboarding_answer import OnboardingAnswerArrival, add_an_onboarding_answer
+from sds.instance.web.part_change import PartArrival, change_a_part
 from sds.instance.web.record_read import Reader, Reads, members_of
 from sds.instance.web.wire import (
     ACCEPTANCE_FIELDS,
     ANSWER,
     ANSWER_FIELDS,
     ANSWERS,
+    BELOW,
     CANCEL_FIELDS,
     CANCELS,
+    CHANGES,
     CLIENTS_READS,
+    DIRECTIVE,
+    DIRECTIVE_FIELDS,
     EXPOSURE,
     EXPOSURE_FIELDS,
     FINGERPRINT,
@@ -93,6 +102,8 @@ from sds.instance.web.wire import (
     REQUESTS,
     ROUND,
     TEXT,
+    VERSION_LIMIT,
+    VERSION_LIMIT_FIELDS,
     WORK,
 )
 from sds.intake.add_a_request import Request as RequestArrival
@@ -137,6 +148,8 @@ def client_paths(
         token, at = taken
         if ROUND in call.fields:
             return reply(PREFIX, ANSWERS, _acceptance(record, checker, call, token, at))
+        if DIRECTIVE in call.fields or VERSION_LIMIT in call.fields:
+            return reply(PREFIX, ANSWERS, _part(onboardings, checker, call, token, at))
         if MEMBER in call.fields:
             return reply(PREFIX, ANSWERS, _onboarding(onboardings, checker, call, token, at))
         if EXPOSURE in call.fields:
@@ -242,6 +255,29 @@ def _onboarding(
         at=at,
     )
     return add_an_onboarding_answer(onboardings, checker, answer)
+
+
+def _part(
+    onboardings: Onboardings,
+    checker: ChecksALogin,
+    call: OpenedCall,
+    token: SecretValue,
+    at: datetime,
+) -> IntakeAnswer:
+    """The client's change to a directive or a version limit, given to `change_a_part`."""
+    taken = DIRECTIVE_FIELDS if DIRECTIVE in call.fields else VERSION_LIMIT_FIELDS
+    fields = only(call.fields, taken)
+    change = PartArrival(
+        member=given(fields, MEMBER),
+        directive=given(fields, DIRECTIVE),
+        version_limit=given(fields, VERSION_LIMIT),
+        answer=given(fields, ANSWER),
+        below=given(fields, BELOW),
+        changes=given(fields, CHANGES),
+        token=token,
+        at=at,
+    )
+    return change_a_part(onboardings, checker, change)
 
 
 def _fingerprint(given: Any) -> Any:

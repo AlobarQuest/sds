@@ -312,7 +312,7 @@ class Page:
 def page_of(reply: object, number: int) -> Page:
     """Page `number`. Raises `NotItsForm` for a reply that isn't in its closed form, or is another
     page."""
-    fields = _fields(reply, PAGE_FORM, "the reply")
+    fields = in_form(reply, PAGE_FORM, "the reply")
     if fields[PAGE] != number:
         raise NotItsForm("the reply isn't the page asked for")
     if fields[PAGES] < 1:
@@ -327,7 +327,7 @@ def page_of(reply: object, number: int) -> Page:
         works=tuple(_listed(given) for given in fields[WORKS]),
         unread=tuple(_unread(given) for given in fields[UNREAD]),
         onboardings=tuple(
-            ListedOnboarding(**_fields(given, LISTED_ONBOARDING_FORM, "a listed onboarding"))
+            ListedOnboarding(**in_form(given, LISTED_ONBOARDING_FORM, "a listed onboarding"))
             for given in fields[ONBOARDINGS]
         ),
         exposures=tuple(_exposure(given) for given in fields[EXPOSURES]),
@@ -337,7 +337,7 @@ def page_of(reply: object, number: int) -> Page:
 def one_work_of(reply: object, name: str) -> Work | UnreadWork | Exposure:
     """The work named `name`. Raises `NotItsForm` for a reply that isn't in its closed form, that
     names another work, or that holds a fingerprint that isn't its content's."""
-    fields = _fields(reply, ONE_WORK_FORM, "the reply")
+    fields = in_form(reply, ONE_WORK_FORM, "the reply")
     if [given is None for given in fields.values()].count(False) != 1:
         raise NotItsForm("the reply doesn't hold exactly one work")
     found: Work | UnreadWork | Exposure
@@ -354,29 +354,29 @@ def one_work_of(reply: object, name: str) -> Work | UnreadWork | Exposure:
 
 def one_onboarding_of(reply: object, member: str) -> Onboarding:
     """`member`'s onboarding. Raises `NotItsForm` as `one_work_of` does."""
-    onboarding = _onboarding(_fields(reply, ONE_ONBOARDING_FORM, "the reply")[ONBOARDING])
+    onboarding = _onboarding(in_form(reply, ONE_ONBOARDING_FORM, "the reply")[ONBOARDING])
     if onboarding.member != member:
         raise NotItsForm("the reply isn't the onboarding asked for")
     return onboarding
 
 
 def _listed(given: object) -> ListedWork:
-    work = ListedWork(**_fields(given, LISTED_WORK_FORM, "a listed work"))
+    work = ListedWork(**in_form(given, LISTED_WORK_FORM, "a listed work"))
     if work.waits_for is not None and work.waits_for not in PEOPLE:
         raise NotItsForm(f"a listed work's {WAITS_FOR} isn't a person")
     return work
 
 
 def _unread(given: object) -> UnreadWork:
-    return UnreadWork(**_fields(given, UNREAD_FORM, "an unread work"))
+    return UnreadWork(**in_form(given, UNREAD_FORM, "an unread work"))
 
 
 def _exposure(given: object) -> Exposure:
-    return Exposure(**_fields(given, EXPOSURE_FORM, "an exposed credential"))
+    return Exposure(**in_form(given, EXPOSURE_FORM, "an exposed credential"))
 
 
 def _onboarding(given: object) -> Onboarding:
-    fields = _fields(given, ONBOARDING_FORM, "an onboarding")
+    fields = in_form(given, ONBOARDING_FORM, "an onboarding")
     where = f"member {fields[MEMBER]}'s onboarding"
     try:
         encoding = onboarding_encoding_of(fields[CONTENT])
@@ -388,7 +388,7 @@ def _onboarding(given: object) -> Onboarding:
     given_answer = fields[ANSWER]
     answer = None
     if given_answer is not None:
-        answer = OnboardingAnswer(**_fields(given_answer, ONBOARDING_ANSWER_FORM, "an answer"))
+        answer = OnboardingAnswer(**in_form(given_answer, ONBOARDING_ANSWER_FORM, "an answer"))
     if fields[MAY_ANSWER] is not (answer is None):
         raise NotItsForm(f"{where}: its {MAY_ANSWER} disagrees with its {ANSWER}")
     return Onboarding(
@@ -397,8 +397,8 @@ def _onboarding(given: object) -> Onboarding:
 
 
 def _work(given: object) -> Work:
-    fields = _fields(given, WORK_FORM, "a work")
-    member = _fields(fields[MEMBER], MEMBER_FORM, "a work's member")
+    fields = in_form(given, WORK_FORM, "a work")
+    member = in_form(fields[MEMBER], MEMBER_FORM, "a work's member")
     place = fields[PLACE]
     return Work(
         work=fields[WORK],
@@ -411,7 +411,7 @@ def _work(given: object) -> Work:
 
 
 def _place(work: str, given: object) -> Place:
-    fields = _fields(given, PLACE_FORM, "a work's place")
+    fields = in_form(given, PLACE_FORM, "a work's place")
     _may_agrees(fields, MAY_ACCEPT, f"work {work}'s place")
     may_do = fields[MAY_DO]
     if any(type(act) is not str or act not in ACTS for act in may_do):
@@ -438,7 +438,7 @@ def _entry(given: object) -> Mapping[str, object]:
 
 
 def _version(work: str, given: object) -> Version:
-    fields = _fields(given, VERSION_FORM, "a proposal version")
+    fields = in_form(given, VERSION_FORM, "a proposal version")
     number = fields[NUMBER]
     try:
         encoding = encoding_of(fields[CONTENT])
@@ -463,7 +463,7 @@ def _may_agrees(fields: Mapping[str, Any], may: str, where: str) -> None:
         raise NotItsForm(f"{where}: its {may} disagrees with its {REFUSAL}")
 
 
-def _fields(given: object, form: Form, what: str) -> dict[str, Any]:
+def in_form(given: object, form: Form, what: str) -> dict[str, Any]:
     """`given`, when it's a JSON object with exactly the form's keys, each of one of its types."""
     if type(given) is not dict:
         raise NotItsForm(f"{what} isn't a JSON object")

@@ -6,12 +6,16 @@ The newest is the last in the record's own order, never by a time or a number an
 on or sets the limit. A subject with no change is as it was before there were any: no directive, no
 version limit, and the house rule on.
 
+`directive_standings` and `limit_standings` give each subject's newest change with how many it has
+had, which is the count whoever makes the next one numbers it from.
+
 Each reader of the entries raises what the record raised, so a record that can't be read is never
 read as no change. `turned_off_for` reads the record too, for a lane that acts under one house rule,
 and gives `Unread` for it.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.directives import Directive
@@ -29,13 +33,36 @@ from sds.record.member_parts import (
 from sds.record.member_record import MemberRecord
 
 
-def _newest[E: MemberEntry](entries: Sequence[MemberEntry], *kinds: type[E]) -> tuple[E, ...]:
-    """The last entry of `kinds` for each subject."""
-    found: dict[str, E] = {}
+@dataclass(frozen=True)
+class Standing[E: MemberEntry]:
+    """One subject's newest change, and how many changes it has had."""
+
+    newest: E
+    changes: int
+
+    @property
+    def in_force(self) -> bool:
+        """Whether the newest change turns its subject on or sets it: a first entry always does."""
+        match self.newest:
+            case DirectiveChanged(on=on) | HouseRuleSwitched(on=on):
+                return on
+            case VersionLimitChanged(below=below):
+                return below is not None
+            case _:
+                return True
+
+
+def _standings[E: MemberEntry](
+    entries: Sequence[MemberEntry], *kinds: type[E]
+) -> dict[str, Standing[E]]:
+    """The standing of each subject of `kinds`, by the subject."""
+    found: dict[str, Standing[E]] = {}
     for entry in entries:
         if isinstance(entry, kinds):
-            found[_subject(entry)] = entry
-    return tuple(found.values())
+            subject = _subject(entry)
+            before = found[subject].changes if subject in found else 0
+            found[subject] = Standing(entry, before + 1)
+    return found
 
 
 def _subject(entry: MemberEntry) -> str:
@@ -43,24 +70,37 @@ def _subject(entry: MemberEntry) -> str:
     return entry.subject if isinstance(entry, Change) else entry.name
 
 
+def directive_standings(
+    entries: Sequence[MemberEntry],
+) -> dict[str, Standing[DirectiveSet | DirectiveChanged]]:
+    """Each directive ever set or changed for the member, by its kind of change's name."""
+    return _standings(entries, DirectiveSet, DirectiveChanged)
+
+
+def limit_standings(
+    entries: Sequence[MemberEntry],
+) -> dict[str, Standing[VersionLimitSet | VersionLimitChanged]]:
+    """Each version limit ever set or changed for the member, by its dependency's name."""
+    return _standings(entries, VersionLimitSet, VersionLimitChanged)
+
+
 def directives_on(entries: Sequence[MemberEntry], member: Member) -> tuple[Directive, ...]:
     return tuple(
-        entry.directive(member)
-        for entry in _newest(entries, DirectiveSet, DirectiveChanged)
-        if isinstance(entry, DirectiveSet) or entry.on
+        standing.newest.directive(member)
+        for standing in directive_standings(entries).values()
+        if standing.in_force
     )
 
 
 def limits_set(entries: Sequence[MemberEntry], member: Member) -> tuple[VersionLimit, ...]:
-    limits = (
-        entry.limit(member) for entry in _newest(entries, VersionLimitSet, VersionLimitChanged)
-    )
+    limits = (standing.newest.limit(member) for standing in limit_standings(entries).values())
     return tuple(limit for limit in limits if limit is not None)
 
 
 def rules_turned_off(entries: Sequence[MemberEntry]) -> tuple[int, ...]:
     """The numbers of the house rules turned off for the member."""
-    return tuple(entry.rule for entry in _newest(entries, HouseRuleSwitched) if not entry.on)
+    switches = _standings(entries, HouseRuleSwitched).values()
+    return tuple(switch.newest.rule for switch in switches if not switch.in_force)
 
 
 def turned_off_for(record: MemberRecord, member: MemberName, rule: int) -> bool | Unread:

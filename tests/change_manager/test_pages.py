@@ -24,7 +24,13 @@ from sds.change_manager.page_text import (
     WORK_COULDNT_BE_READ,
 )
 from sds.change_manager.pages import PAGE_HEADERS, link_to
-from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
+from sds.change_manager.sign_in_parts import (
+    DIRECTIVES_PATH,
+    HOME_PATH,
+    SIGN_IN_PATH,
+    SIGN_OUT_PATH,
+    WORKS_PATH,
+)
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.decide.answering import CantAnswer
 from sds.identity_and_secrets.values import fingerprint_of
@@ -149,7 +155,8 @@ def test_signed_in_home_lists_the_clients_works_each_linked_to_its_page(
     assert response.status_code == 200
     page = Page(response.text)
     both = [work_path(WORK), work_path("made-up-work-2")]
-    assert page.links == both * 2  # Both wait, so each is in the waiting list and in its place.
+    # Both wait, so each is in the waiting list and in its place.
+    assert page.links == [DIRECTIVES_PATH, *both * 2]
     assert [form["action"] for form in page.forms] == [SIGN_OUT_PATH]
     [(method, url, headers, _body)] = instance.sent
     assert (method, url) == ("GET", f"{INSTANCE_URL}{wire.RECORD}?{wire.PAGE}=1")
@@ -180,7 +187,7 @@ def test_unread_works_are_listed_as_unread_with_fixed_text(
     assert UNREAD_TEXT[Unreadable.ENTRIES.name] in text
     assert UNREAD_OTHERWISE in text
     assert "MADE_UP_WHY" not in text
-    assert Page(response.text).links == [work_path()] * 2
+    assert Page(response.text).links == [DIRECTIVES_PATH, *[work_path()] * 2]
 
 
 def test_every_unreadable_has_fixed_text():
@@ -354,7 +361,7 @@ def test_any_works_name_goes_from_its_link_to_its_page(
 ):
     read_body[wire.WORKS][0][wire.WORK] = work
     instance.replies(200, read_body)
-    [link] = set(Page(got(change_manager, HOME_PATH, session).text).links)
+    [link] = set(Page(got(change_manager, HOME_PATH, session).text).links) - {DIRECTIVES_PATH}
     assert link == link_to(work)
     response = got(change_manager, link, session)
     assert response.status_code == 200
@@ -370,7 +377,7 @@ def test_a_name_no_link_can_hold_is_listed_without_one(
     instance.replies(200, read_body)
     response = got(change_manager, HOME_PATH, session)
     assert response.status_code == 200
-    assert Page(response.text).links == []
+    assert Page(response.text).links == [DIRECTIVES_PATH]
     assert link_to(work) is None
 
 
@@ -489,7 +496,7 @@ def test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link(
     instance.replies(200, read_body)
     home = got(change_manager, HOME_PATH, session)
     assert home.status_code == 200
-    assert Page(home.text).links == [work_path()] * 2
+    assert Page(home.text).links == [DIRECTIVES_PATH, *[work_path()] * 2]
     assert "made-up-?-work" in Page(home.text).text
     page = got(change_manager, work_path(), session)
     assert page.status_code == 200

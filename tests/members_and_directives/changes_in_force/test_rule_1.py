@@ -40,12 +40,14 @@ def at_decide(reads, kind):
 
 
 def decided(reads, kind=WITHIN_ITS_MAJOR_VERSION):
-    """What approves new work of `kind`, or that the client is asked."""
+    """What approves new work of `kind`, that nothing was needed, or that the client is asked."""
     flow = at_decide(reads, kind).flow
     flow.step()
     if any(entry.stage is Stage.DECIDE for entry in flow.of(Called)):
         return THE_CLIENT_IS_ASKED
     [line] = [entry for entry in flow.of(StageLine) if entry.stage is Stage.DECIDE]
+    if line.outcome is Outcome.NOTHING_NEEDED:
+        return line.outcome
     return APPROVED_BY.read(line.facts)
 
 
@@ -83,7 +85,7 @@ def test_rule_1_a_directive_turned_off_undoes_no_approval_in_the_record(record, 
 def test_rule_1_house_rule_4_approves_a_restart_only_while_its_on(record, reads):
     assert decided(reads, RESTART) is Approval.A_HOUSE_RULE
     record.add(switch(4, 1, on=False))
-    assert decided(reads, RESTART) == THE_CLIENT_IS_ASKED
+    assert decided(reads, RESTART) is Outcome.NOTHING_NEEDED
     assert decided(reads, SECURITY_PATCH) is Approval.A_HOUSE_RULE
     record.add(switch(4, 2, on=True))
     assert decided(reads, RESTART) is Approval.A_HOUSE_RULE

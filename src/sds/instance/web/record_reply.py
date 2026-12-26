@@ -39,6 +39,12 @@ as its stored content (`sds.members_and_directives.onboarding_proposal`, D-174),
 it has no answer. An answer gives approve or refuse, its reason or null, and the name of the person
 who gave it.
 
+What's in force (`parts_reply`) is `members`: each onboarded member's name and its `parts`, null for
+one whose record couldn't be read. The parts are each directive by its kind of change, whether it's
+on, how many changes it has had, and whether it's on offer; each version limit by its dependency,
+the version to stay below, null for a removed one, and how many changes it has had; and the numbers
+of the house rules the Warden switched off.
+
 An exposed credential is its notice's name, the secret by the store's name, the member it's for or
 null, how many times it was raised, and the name of the person who marked it rotated, or null.
 
@@ -52,28 +58,37 @@ from sds.instance.web.may_do import MayDo
 from sds.instance.web.never_shown import rows_shown
 from sds.instance.web.wire import (
     ANSWER,
+    BELOW,
     BY,
     CANCELLED,
+    CHANGES,
     CLIENT,
     CLOSED,
     CONTENT,
+    DIRECTIVE,
+    DIRECTIVES,
     ENTRIES,
     EXPOSURE,
     EXPOSURES,
     FINGERPRINT,
     FINISHED,
+    HOUSE_RULES_OFF,
     MARKED_BY,
     MAY_ACCEPT,
     MAY_ANSWER,
     MAY_DO,
     MEMBER,
+    MEMBERS,
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
+    ON,
+    ON_OFFER,
     ONBOARDING,
     ONBOARDINGS,
     PAGE,
     PAGES,
+    PARTS,
     PLACE,
     REASON,
     REFUSAL,
@@ -85,6 +100,8 @@ from sds.instance.web.wire import (
     STOPPED,
     TOLD,
     UNREAD,
+    VERSION_LIMIT,
+    VERSION_LIMITS,
     VERSIONS,
     WAITING,
     WAITS_FOR,
@@ -97,6 +114,7 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.onboardings import ShownOnboarding
+from sds.record.parts_in_force import ShownParts, UnreadParts
 from sds.record.read_the_record import (
     ListedWork,
     RecordPage,
@@ -139,6 +157,29 @@ def work_reply(work: Shown | UnreadWork, may_do: MayDo) -> dict[str, Any]:
 
 def onboarding_reply(onboarding: ShownOnboarding) -> dict[str, Any]:
     return {ONBOARDING: _onboarding(onboarding)}
+
+
+def parts_reply(members: tuple[ShownParts | UnreadParts, ...]) -> dict[str, Any]:
+    return {
+        MEMBERS: [
+            {MEMBER: each.member, PARTS: None if isinstance(each, UnreadParts) else _parts(each)}
+            for each in members
+        ]
+    }
+
+
+def _parts(parts: ShownParts) -> dict[str, object]:
+    return {
+        DIRECTIVES: [
+            {DIRECTIVE: each.kind, ON: each.on, CHANGES: each.changes, ON_OFFER: each.on_offer}
+            for each in parts.directives
+        ],
+        VERSION_LIMITS: [
+            {VERSION_LIMIT: each.dependency, BELOW: each.below, CHANGES: each.changes}
+            for each in parts.limits
+        ],
+        HOUSE_RULES_OFF: list(parts.rules_off),
+    }
 
 
 def _listed(work: ListedWork) -> dict[str, object]:

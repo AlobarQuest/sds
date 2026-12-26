@@ -184,3 +184,6 @@ the client approves it again.
   so at a first onboarding too, such as for a port changed and changed back before it's approved. A refusal is
   final for what was refused, whatever couldn't be read since, or why. The order of `commands` and of
   `databases` is part of what's approved, so either in another order is a new proposal.
+
+Once a member is onboarded, its client sets its [directives and version limits](directives-and-limits.md) in
+Change Manager.

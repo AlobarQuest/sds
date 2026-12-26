@@ -36,6 +36,8 @@ class Refusal(Enum):
     `sds.orchestrator.accepting.CantAccept`.
     An answer to an onboarding gives `NO_ONBOARDING`, `NOT_THE_ONBOARDING`, or
     `ANOTHER_ONBOARDING_ANSWER` (D-174).
+    A change to a directive or a version limit gives `NOT_ON_OFFER`, `NOT_A_DEPENDENCY`,
+    `NOT_A_RELEASE_VERSION`, or, when the page it was sent from is out of date, `CHANGED_SINCE`.
     A mark that an exposed credential is rotated gives `NO_EXPOSURE` or `ANOTHER_MARK`.
     A move of a dependency that Make would refuse gives `CANT_UPDATE`, and its detail holds the
     reason, from `sds.modules.toolchain.npm.Refusal`.
@@ -67,6 +69,10 @@ class Refusal(Enum):
     NO_ONBOARDING = "no onboarding is proposed for its member"
     NOT_THE_ONBOARDING = "its fingerprint isn't the onboarding proposed last"
     ANOTHER_ONBOARDING_ANSWER = "another answer is stored for its onboarding"
+    NOT_ON_OFFER = "its kind of change isn't one a directive is on offer for"
+    NOT_A_DEPENDENCY = "its dependency's name isn't in npm's form"
+    NOT_A_RELEASE_VERSION = "its version to stay below isn't a release version"
+    CHANGED_SINCE = "what it changes has been changed since the page showed it"
     NO_EXPOSURE = "no exposed credential goes by its name"
     CANT_UPDATE = "Make can't update the dependency as the member's manifest writes it"
     ANOTHER_MARK = "another person's mark is stored for the exposed credential"

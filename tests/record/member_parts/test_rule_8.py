@@ -1,10 +1,14 @@
 """Rule 8: the house rules aren't the client's choice. The record holds a house rule's switch only
 by the Warden, and only for house rules 4 and 5, which the model says can be turned off."""
 
+from dataclasses import replace
+
 import pytest
 
+from sds.checks.result import Answer
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.record.last_release import check_the_last_release, the_last_release
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import HouseRuleSwitched
 from sds.record.samples import NOON
@@ -41,3 +45,20 @@ def test_rule_8_only_house_rules_4_and_5_are_ever_switched(rule, on):
         return
     with pytest.raises(ValueError, match="house rule"):
         switched(rule, on)
+
+
+def test_rule_8_nothing_but_the_samples_switches_a_house_rule_yet():
+    """The last release's check finds where a kind it doesn't read is made. Told that the last
+    release reads no switch, it finds none made, and told that it reads no change to a directive or
+    a version limit, it finds the one file that makes them."""
+    last = the_last_release()
+
+    def without(kind):
+        reads = {name: fields for name, fields in last.reads.items() if name != kind}
+        return check_the_last_release(replace(last, reads=reads))
+
+    assert without("HouseRuleSwitched").answer is Answer.PASSED
+    for kind in ("DirectiveChanged", "VersionLimitChanged"):
+        assert without(kind).reason == (
+            f"instance/web/part_change.py writes {kind}, which the last release doesn't read"
+        )

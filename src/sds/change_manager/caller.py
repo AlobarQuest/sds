@@ -1,7 +1,8 @@
 """Change Manager's caller: the one part that calls its instance, to read a page of the works, one
-work, or one onboarding, for the client or for the Warden's view, to add an answer to a proposal
-version or to an onboarding proposed, to add the client's acceptance of a round, or that they don't
-accept it, to add the client's mark that an exposed credential is rotated, and to act on a work: the
+work, one onboarding, or what's in force for each member, for the client or for the Warden's view,
+to add an answer to a proposal version or to an onboarding proposed, to add the client's acceptance
+of a round, or that they don't accept it, to add the client's change to a directive or a version
+limit, to add the client's mark that an exposed credential is rotated, and to act on a work: the
 client's cancel, and the Warden's close, retry, and lift (HQ decisions D-105, D-109, D-128, D-129,
 D-132, and D-174).
 
@@ -9,7 +10,8 @@ Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`),
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
 `GET` of each of the client's and the Warden's reads (`CLIENTS_READS`, `WARDENS_READS`) and a `POST`
 of `ANSWERS` and of each act's own path there (`ACT_PATHS`), and nothing else (rule 25): an answer,
-an onboarding's answer, an acceptance, and a mark all go to `ANSWERS`, told apart by their fields.
+an onboarding's answer, an acceptance, a change to a directive or a version limit, and a mark all go
+to `ANSWERS`, told apart by their fields.
 The instance takes the cancel only with the client's login token, and the Warden's three only with
 the Warden's. Each read is told whose paths it's at, so the Warden's reads are the client's at the
 Warden's paths, with the Warden's login token: their replies have the same closed forms, and are
@@ -29,7 +31,8 @@ Change Manager's credential and never its value, and nothing is sent.
 Every reply is one of three answers (build quality 2), using Intake's `Taken` and `Refusal`:
 
 - 200: stored, for an answer or an acceptance whose reply is exactly `{taken: stored}`; what was
-  asked for, for a read whose reply is in its closed form (`sds.change_manager.reading`, rule 30).
+  asked for, for a read whose reply is in its closed form (`sds.change_manager.reading` and
+  `sds.change_manager.parts_reading`, rule 30).
 - 400 that's exactly `{taken: refused, refusal: <a Refusal member's name>}`: refused, naming it.
 - 403: couldn't check, naming Change Manager's credential, which the instance refused. It's never
   refused: the person did nothing wrong.
@@ -37,9 +40,9 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
   guard's refusal or `NoAnswer`, named by the error's type. A read's reply that holds either
   secret couldn't check too, before it's read, so no work given back holds one.
 
-An answer, an onboarding's answer, an acceptance, or an act is sent once. With no reply it's
-couldn't check, and the caller never sends it again: the person is told so. A read
-is a `GET`, which the guard may try again.
+An answer, an onboarding's answer, an acceptance, a change, or an act is sent once. With no reply
+it's couldn't check, and the caller never sends it again: the person is told so. A read is a `GET`,
+which the guard may try again.
 
 `check_credential` is the check, for a rotation (rule 16) and for the instance's lane that puts a
 credential back, that the instance takes Change Manager's credential as it's placed now: one read of
@@ -52,13 +55,14 @@ answer is one of the three, holding no value.
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
 from typing import Any, Final, NoReturn
 
 import structlog
 
+from sds.change_manager.parts_reading import MemberParts, members_parts_of
 from sds.change_manager.reading import (
     Exposure,
     NotItsForm,
@@ -91,13 +95,16 @@ from sds.instance.web.wire import (
     ANSWER,
     ANSWERS,
     APPROVE,
+    BELOW,
     CANCEL,
     CANCELS,
+    CHANGES,
     CLIENTS_READS,
     CLOSE,
     CLOSES,
     CREDENTIAL_HEADER,
     CREDENTIAL_REFUSED,
+    DIRECTIVE,
     EXPOSURE,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
@@ -111,12 +118,15 @@ from sds.instance.web.wire import (
     RECORD,
     REFUSAL,
     REFUSE,
+    REMOVE,
     RETRIES,
     RETRY,
     ROTATED,
     ROUND,
+    SET,
     STATUSES,
     TAKEN,
+    VERSION_LIMIT,
     WARDENS_READS,
     WORK,
     ReadPaths,
@@ -130,6 +140,7 @@ __all__ = [
     "Exposure",
     "Onboarding",
     "Page",
+    "PartChange",
     "Place",
     "ReadAnswer",
     "UnreadWork",
@@ -149,7 +160,7 @@ ALLOWED: Final = frozenset(
         *(
             ("GET", path)
             for reads in (CLIENTS_READS, WARDENS_READS)
-            for path in (reads.page, reads.work, reads.onboarding)
+            for path in (reads.page, reads.work, reads.onboarding, reads.parts)
         ),
     }
 )
@@ -177,6 +188,25 @@ class Acceptance(Enum):
 
     ACCEPT = ACCEPT
     NOT_ACCEPT = NOT_ACCEPT
+
+
+@dataclass(frozen=True, kw_only=True)
+class PartChange:
+    """The person's change to one of a member's parts: `part` is `wire.DIRECTIVE` or
+    `wire.VERSION_LIMIT`, and `name` the kind of change or the dependency. It's set or removed.
+    `below` is the version to stay below for a limit that's set, or None. `changes` is how many
+    changes the page showed that it had had."""
+
+    member: str
+    part: str
+    name: str = field(repr=False)
+    sets: bool
+    below: str | None = field(repr=False)
+    changes: int
+
+    def __post_init__(self) -> None:
+        if self.part not in (DIRECTIVE, VERSION_LIMIT):
+            raise ValueError("a change is to a directive or a version limit")
 
 
 @dataclass(frozen=True)
@@ -255,15 +285,28 @@ class Caller:
             reads.onboarding, query, token, lambda reply: one_onboarding_of(reply, member)
         )
 
+    def read_parts(
+        self, reads: ReadPaths, token: SecretValue
+    ) -> ReadAnswer[tuple[MemberParts, ...]]:
+        """What's in force for each onboarded member: its directives, its version limits, and its
+        switched-off house rules."""
+        return self._read(reads.parts, None, token, members_parts_of)
+
     def _read[T](
-        self, path: str, query: tuple[str, str], token: SecretValue, form: Callable[[object], T]
+        self,
+        path: str,
+        query: tuple[str, str] | None,
+        token: SecretValue,
+        form: Callable[[object], T],
     ) -> ReadAnswer[T]:
-        """What the read at `path` gives for `query`, read with `token`, in its `form`."""
+        """What the read at `path` gives for `query`, when it takes one, read with `token`, in its
+        `form`."""
         _check_token(token)
         credential = read_placed(self._credential, CREDENTIAL)
         if isinstance(credential, str):
             return self._logged(path, None, _not_given(couldnt_check(credential)))
-        given = self._send("GET", path, token, credential, None, query)
+        asked = () if query is None else (query,)
+        given = self._send("GET", path, token, credential, None, *asked)
         if isinstance(given, IntakeAnswer):
             return self._logged(path, None, _not_given(given))
         if given.status != STATUSES[Taken.STORED]:
@@ -344,6 +387,22 @@ class Caller:
             ANSWER: choice.value,
             REASON: reason,
         }
+        return self._posted(token, body)
+
+    def change_part(self, token: SecretValue, change: PartChange) -> IntakeAnswer:
+        """The person's change to a directive or a version limit: stored, refused, or couldn't
+        check. It's sent once."""
+        _check_token(token)
+        if type(change) is not PartChange:
+            raise ValueError("a change to a directive or a version limit is a `PartChange`")
+        body: dict[str, object] = {
+            MEMBER: change.member,
+            change.part: change.name,
+            ANSWER: SET if change.sets else REMOVE,
+            CHANGES: change.changes,
+        }
+        if change.below is not None:
+            body[BELOW] = change.below
         return self._posted(token, body)
 
     def mark_rotated(self, token: SecretValue, exposure: Exposure) -> IntakeAnswer:

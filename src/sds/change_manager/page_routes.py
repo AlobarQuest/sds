@@ -6,7 +6,8 @@ page and its answer (HQ decisions D-106, D-109, D-129, D-132, and D-174; rules 8
 Each route reads only what it shows or answers: the list a page of the works, and every other route
 the one work, exposed credential, or onboarding it names, and no other.
 
-- `GET /`: signed out, a page with a link to sign in. Signed in, each exposed credential SDS can't
+- `GET /`: signed out, a page with a link to sign in. Signed in, a link to the client's directives
+  and version limits (`directive_routes`, which has their page), each exposed credential SDS can't
   rotate the read gives, with the form to mark it rotated, each onboarding, linked to its page,
   every work that waits for the person, then a page of the works, newest first, each linked to its
   page, and each work met that the instance couldn't read. `?page=<number>` says which page, the
@@ -69,6 +70,7 @@ from sds.change_manager.acceptance_form import PostedAcceptance, posted_acceptan
 from sds.change_manager.act_forms import is_confirmed
 from sds.change_manager.answer_form import Posted, posted_answer
 from sds.change_manager.caller import Caller, ReadAnswer
+from sds.change_manager.directive_pages import directives_link
 from sds.change_manager.exposure_pages import MARK_PATH, exposures_list, posted_exposure
 from sds.change_manager.onboarding_pages import (
     onboarding_link,
@@ -140,14 +142,18 @@ class _Pages:
             return self._not_read(read, text.COULDNT_READ, session_id)
         if number > read.given.pages:
             return message(404, text.NO_SUCH_PAGE, signed_in=True)
-        before = exposures_list(read.given.exposures) + onboardings_list(read.given.onboardings)
+        before = (
+            directives_link()
+            + exposures_list(read.given.exposures)
+            + onboardings_list(read.given.onboardings)
+        )
         return works_page(read.given, before)
 
     def one_work(self, request: Request) -> Response:
         session_id = request.cookies.get(SESSION_COOKIE)
         token = self._sessions.token_of(session_id)
         if token is None:
-            return _signed_out()
+            return signed_out()
         name = request.path_params["work"]
         if link_to(name) is None:
             return message(404, text.NO_SUCH_WORK, signed_in=True)
@@ -165,7 +171,7 @@ class _Pages:
         session_id = request.cookies.get(SESSION_COOKIE)
         token = self._sessions.token_of(session_id)
         if token is None:
-            return _signed_out()
+            return signed_out()
         member = request.path_params["member"]
         if onboarding_link(member) is None:
             return message(404, text.NO_SUCH_ONBOARDING, signed_in=True)
@@ -378,17 +384,22 @@ class _Pages:
         """The page for a refusal: a refused login ends the session and clears its cookie. A
         refused answer always names its refusal; none would get the fixed text the rest get."""
         if refusal is Refusal.LOGIN_REFUSED:
-            self._sessions.end(session_id)
-            response = message(403, text.LOGIN_ENDED, signed_in=False)
-            clear_cookie(response, SESSION_COOKIE)
-            return response
+            return login_ended(self._sessions, session_id)
         status, said = (
             text.REFUSED[refusal] if refusal is not None else (409, text.REFUSED_OTHERWISE)
         )
         return message(status, said, signed_in=True)
 
 
-def _signed_out() -> Response:
+def login_ended(sessions: Sessions, session_id: str | None) -> Response:
+    """The page for a login the instance refused, which ends the session and clears its cookie."""
+    sessions.end(session_id)
+    response = message(403, text.LOGIN_ENDED, signed_in=False)
+    clear_cookie(response, SESSION_COOKIE)
+    return response
+
+
+def signed_out() -> Response:
     return message(401, text.NOT_SIGNED_IN, signed_in=False)
 
 
