@@ -46,7 +46,7 @@ The client's page says that a rule is off, and never shows the reason. Tell the 
 
 | Rule | Switched off | Switched on again |
 |---|---|---|
-| 4 | SDS no longer restarts the app. It still reports it down, and the alert says the rule is off | An app that's down is restarted on the lane's next run, and its alert no longer says that the rule is off |
+| 4 | SDS no longer restarts the app. It still reports it down, and an alert raised from then on says the rule is off. One already open keeps its text until the app is back | An app that's down is restarted on the lane's next run, and its alert no longer says that the rule is off |
 | 5 | SDS makes no nightly backup, and raises no missed one | A backup starts on the lane's next run, also on a day that already had one. A missed one is counted from the later of the last good backup and the switch, so none is raised for the time it was off |
 
 A setting of the instance can also keep a rule off for a member (`restarts_off_for`, `backups_off_for`). Either one is
@@ -60,7 +60,7 @@ On and does nothing may be off by it.
 | This was changed after you opened the page, or this house rule was switched after you opened the page | Someone changed the same directive, limit, or house rule since the page was opened, so the choice was made on old facts | Look at the page again, and choose again |
 | This house rule is already switched that way | The rule was already in that state for the member | Nothing |
 | SDS couldn't tell whether your change, or the switch, was recorded | The instance couldn't be asked, or no whole answer came back. The change may have been recorded, also by an earlier send of the same form | Open the page again to see what's in force now. Sending the same form again from the old page is safe: it's recorded once. If it goes on, see the instance's health |
-| Your sign-in has ended, and nothing was recorded | The session or the login token ended before the change was taken | Sign in again, and choose again |
+| Your sign-in has ended, and nothing was recorded this time | The session or the login token ended, so this send was refused. An earlier send of the same form may have been recorded | Sign in again, and see what's in force before you choose again |
 | The directives, version limits, and house rules couldn't be checked | The read failed, or the instance and Change Manager are of different releases and only one has these pages. The rest of Change Manager works | Put both on the same release |
 | This member's directives, version limits, and house rules couldn't be checked | That member's record couldn't be read. The other members are shown | Look for `member unread` in the instance's log: it names the error's type |
 

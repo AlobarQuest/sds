@@ -66,3 +66,25 @@ def test_an_app_that_went_down_after_the_switch_is_told_once(down_app, hub):
 
     assert len(hub.outages()) == 1
     assert hub.took == ["resolved", "firing"]
+
+
+@pytest.mark.parametrize("restarted", [False, True], ids=["the same process", "a new process"])
+def test_an_app_down_again_after_a_restart_is_told_once_for_each_switch(down_app, hub, restarted):
+    """A restart brought the app back between two runs, so the rule off is first said by the alert
+    of the next time it's down."""
+    down_app.look()
+    down_app.restarts_it()
+    down_app.flow.app.up = False
+    switches(down_app, 1, on=False)
+    if restarted:
+        down_app.start()
+    down_app.look()
+    assert Then.TURNED_OFF.value in last_said(hub)
+    told = len(hub.outages())
+
+    switches(down_app, 2, on=True)
+    for _ in range(3):
+        down_app.look()
+
+    assert Then.TURNED_OFF.value not in last_said(hub)
+    assert len(hub.outages()) == told + 1

@@ -133,8 +133,9 @@ SIGNED_OUT: Final = "Sign in to see your works and answer what's waiting for you
 NOT_SIGNED_IN: Final = "You aren't signed in, or your sign-in has ended."
 LOGIN_ENDED: Final = "Your sign-in wasn't accepted, so it has ended."
 COULDNT_READ: Final = "Your works couldn't be read. Try again in a few minutes."
-# What follows it when what was refused is something the person sent.
-NOTHING_RECORDED: Final = "Nothing was recorded."
+# What follows it when what was refused is something the person sent. An earlier send of the same
+# form may have been stored, so it's said of this one.
+NOTHING_RECORDED: Final = "Nothing was recorded this time."
 CANT_TELL: Final = (
     "SDS couldn't tell whether your answer was recorded. Open the page you answered from again to"
     " see whether it's there."

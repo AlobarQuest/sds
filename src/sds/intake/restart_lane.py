@@ -281,8 +281,11 @@ class RestartLane:
         known = self._came_back.get(member, 0)
         self._came_back[member] = max(standing.came_back, known)
         back = (AppBack(member, app),) if standing.came_back > known else ()
-        again = () if back else self._on_again(member, switch, then)
-        down = (*back, *again, AppDown(member, app, then))
+        # An `AppBack` ends the open alert already, so what follows it says nothing of the old one.
+        over = back or self._on_again(member, switch, then)
+        if back or not isinstance(switch, Unread):
+            self._said_off[member] = then is Then.TURNED_OFF
+        down = (*over, AppDown(member, app, then))
         if standing.unread:
             return (*down, RestartReport(member, couldnt_check(unread_reason(standing.unread))))
         if then is Then.SWITCH_UNREAD and isinstance(switch, Unread):
@@ -307,12 +310,10 @@ class RestartLane:
         then: Then,
     ) -> tuple[OnAgain, ...]:
         """An `OnAgain` when the member's open alert may say the rule is off, and it's on now."""
-        if then is Then.SWITCH_UNREAD:
+        if then is Then.TURNED_OFF or isinstance(switch, Unread):
             return ()
-        is_on_again = isinstance(switch, Standing) and switch.in_force
-        said_off = self._said_off.get(member, is_on_again)
-        self._said_off[member] = then is Then.TURNED_OFF
-        return (OnAgain(member),) if said_off and then is not Then.TURNED_OFF else ()
+        was_switched = switch is not None
+        return (OnAgain(member),) if self._said_off.get(member, was_switched) else ()
 
     def _then(self, standing: _Standing, off: bool | Unread, now: datetime) -> Then:
         if off is True:
