@@ -54,6 +54,7 @@ MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
 # The name of a backup's proof's container, as `backup_proof` makes it.
 PROOF_NAME: Final = re.compile(r"proof-[0-9a-f]{32}")
 # What a probe's name is, before its launch's: one on the launch's network, and its control.
+# What has the proxy read Docker again is named as the first (`wake_proxy`).
 PROBE_PREFIX: Final = "probe-"
 CONTROL_PREFIX: Final = "control-"
 LOCK_TAKEN: Final = "its lock is taken, so it's left for the next pass"

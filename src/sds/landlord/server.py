@@ -8,9 +8,10 @@ request on each connection; nothing is ever redirected.
   `list` (`client_list`), `coolify`, its version's (`coolify_version`), and `docker_replies`,
   `coolify_replies`, `reaper`, and `disk` (`health_checks`); `state_backup`, the last good copy of
   its own state (`state_copy`), or `no backup`, which changes no status; `age_s`, the probe's age in
-  seconds, null before the first; `heartbeat`, whether its address is placed (`heartbeat`); and
-  `credential_ages`, whether every client's credential is within its age (`credential_times`).
-  Neither of the last two changes the status. It asks no vendor. While the list in place is bad,
+  seconds, null before the first; `heartbeat`, whether its address is placed (`heartbeat`);
+  `credential_ages`, whether every client's credential is within its age (`credential_times`); and
+  `moves_held`, whether the networks each takeover's move names are held (`hold_moves`). None of the
+  last three changes the status. It asks no vendor. While the list in place is bad,
   asks are still answered from the last good one. A reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
@@ -49,6 +50,7 @@ from sds.landlord.backups import answer_backup_ask
 from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
 from sds.landlord.credential_times import CREDENTIAL_AGES
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
+from sds.landlord.hold_moves import MOVES_HELD
 from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
@@ -197,7 +199,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _ready(landlord: Landlord) -> Answer:
     found = readiness_of(landlord)
-    whole, ages = found.whole, ages_of(landlord)
+    whole, ages, moves = found.whole, ages_of(landlord), landlord.moves.look()
     ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
@@ -207,8 +209,9 @@ def _ready(landlord: Landlord) -> Answer:
         "age_s": None if found.age_s is None else round(found.age_s),
         "heartbeat": landlord.heartbeat.set_up().value,
         CREDENTIAL_AGES: ages.answer.value,
+        MOVES_HELD: moves.answer.value,
     }
-    reason = "; ".join(each.reason for each in (whole, ages) if each.reason)
+    reason = "; ".join(each.reason for each in (whole, ages, moves) if each.reason)
     return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
 
 

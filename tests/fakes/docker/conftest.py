@@ -6,11 +6,12 @@ import os
 import shutil
 import tarfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 from sds.landlord.docker import ERRORS_CAP
+from sds.landlord.docker_proof import NO_NETWORK
 from sds.landlord.launch_network import CONNECTED, CONTROL_NETWORK, REFUSED
 from sds.landlord.vendors import (
     Container,
@@ -65,7 +66,8 @@ class FakeDocker:
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
     method in `failing` raises `VendorFailed`; a probe exits `probe_exit`, and a migration's run
     `run_exit`; `start_run` and `wait_run` in `failing` fail a migration's run alone. A network with
-    a container attached isn't removed. `id` gives `process_user`'s uid or gid. Each build is
+    a container attached isn't removed. `id` gives `process_user`'s uid or gid. The first
+    `failing_connects` connects of the hosting's containers fail. Each build is
     recorded with all it was given and its network's subnet and labels, and raises `build_raises`
     when it's set; each container, image, and network removed is recorded by its name."""
 
@@ -76,6 +78,9 @@ class FakeDocker:
         # Each container outside the launches, by its name; and each connect and disconnect of one.
         self.others: dict[str, FakeProxy] = {}
         self.moved: list[tuple[str, ...]] = []
+        # Each container of the hosting's, by its id; its connects and disconnects are in `moved`.
+        self.hosted: dict[str, Container] = {}
+        self.failing_connects = 0
         self.failing: set[str] = set()
         self.probe_exit = REFUSED
         self.control_exit = CONNECTED
@@ -136,7 +141,7 @@ class FakeDocker:
         self._fail("create_container")
         if name in self.containers_:
             raise VendorFailed("Docker answered 409 to POST /containers/create")
-        if new.network not in self.networks_ and new.network != CONTROL_NETWORK:
+        if new.network not in {*self.networks_, CONTROL_NETWORK, NO_NETWORK}:
             raise VendorFailed("Docker answered 404 to POST /containers/create")
         root = self.root / name
         (root / new.folder.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -176,7 +181,9 @@ class FakeDocker:
         self.created_runs.append((name, new))
 
     def start(self, name):
-        self._fail("start")
+        if "start" in self.failing:
+            # As the adapter says it, with the call's path.
+            raise VendorFailed(f"Docker answered 500 to POST /containers/{name}/start")
         is_a_run = isinstance(self.containers_[name].new, NewRun)
         if is_a_run:
             self._fail("start_run")
@@ -200,6 +207,8 @@ class FakeDocker:
 
     def inspect(self, name):
         self._fail("inspect")
+        if name in self.hosted:
+            return self.hosted[name]
         if name in self.others:
             other = self.others[name]
             return Container(name, {}, tuple(sorted(other.addresses)), other.running, other.image)
@@ -215,15 +224,32 @@ class FakeDocker:
             raise VendorFailed("Docker answered 404 to GET /networks")
         return IPv4Network(self.networks_[network][0])
 
-    def connect(self, name, network, address):
+    def connect(self, name, network, address=None):
         self._fail("connect")
+        if name in self.hosted:
+            self._connect_hosted(name, network)
+            return
         if network in self.others[name].addresses:
             raise VendorFailed("Docker answered 403 to POST /networks/connect")
+        assert address is not None, "the proxy is only ever put at a fixed address"
         self.others[name].addresses[network] = address
         self.moved.append(("connect", name, network))
 
+    def _connect_hosted(self, container, network):
+        found = self.hosted[container]
+        if self.failing_connects:
+            self.failing_connects -= 1
+            raise VendorFailed("Docker answered 500 to POST /networks/connect")
+        if network not in self.networks_ or network in found.networks:
+            raise VendorFailed("Docker answered 403 to POST /networks/connect")
+        self.hosted[container] = replace(found, networks=(*found.networks, network))
+        self.moved.append(("connect", found.name, network))
+
     def containers(self, label):
-        return [self._as_listed(n) for n, c in self.containers_.items() if label in c.new.labels]
+        self._fail("containers")
+        key, _, value = label.partition("=")
+        listed = [*map(self._as_listed, self.containers_), *self.hosted.values()]
+        return [e for e in listed if key in e.labels and value in ("", e.labels[key])]
 
     def running_named(self, prefix):
         self._fail("running_named")
@@ -242,6 +268,13 @@ class FakeDocker:
             self.removed.append(name)
 
     def disconnect(self, name, network):
+        self._fail("disconnect")
+        if name in self.hosted:
+            found = self.hosted[name]
+            left = tuple(each for each in found.networks if each != network)
+            self.hosted[name] = replace(found, networks=left)
+            self.moved.append(("disconnect", found.name, network))
+            return
         if name in self.others:
             del self.others[name].addresses[network]
             self.moved.append(("disconnect", name, network))

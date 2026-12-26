@@ -31,6 +31,7 @@ from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.credentials import hash_of
 from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Reaped, free_disk
 from sds.landlord.heartbeat import Heartbeat
+from sds.landlord.hold_moves import MoveHolder
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.release_note import RELEASE_NOTE
@@ -229,6 +230,12 @@ class Running:
             return reply
 
 
+@contextmanager
+def no_starts(seconds):
+    """Docker's events, in which no container starts."""
+    yield iter(())
+
+
 def write_hashes(path, credentials):
     path.write_text(json.dumps({client: hash_of(value) for client, value in credentials.items()}))
 
@@ -259,10 +266,11 @@ def running_landlord(
     def seconds():
         return launches.now().timestamp()
 
+    listed = ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE)
     address = tmp_path / "heartbeat-address"
     nowhere = outbound(FakeSender())
     served = Landlord(
-        clients=ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE),
+        clients=listed,
         hashes=hashes,
         tokens=tokens,
         hosting=hosting,
@@ -285,6 +293,7 @@ def running_landlord(
             Heartbeat(PlacedFile(tmp_path / "release-heartbeat-address"), nowhere),
             launches.now,
         ),
+        moves=MoveHolder(tmp_path / "state", listed, launches, no_starts, seconds),
         backups=backups,
         migrations=migrations,
         state_copies=state_copies,
@@ -308,6 +317,7 @@ def check_all_but_the_firewall(served):
     served.checks.docker.ask_on_schedule()
     served.checks.coolify.ask_on_schedule()
     served.checks.reaper.finished()
+    served.moves.hold_on_schedule()
 
 
 @pytest.fixture
@@ -545,10 +555,21 @@ class _DockerApi(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in headers[0] if headers else []:
             self.send_header(name, value)
+        if not isinstance(body, bytes):
+            self._stream(body)
+            return
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def _stream(self, pieces):
+        self.send_header("Connection", "close")
+        self.end_headers()
+        for piece in pieces:
+            self.wfile.write(piece)
+            self.wfile.flush()
+        self.close_connection = True
 
     do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = _answer
 
@@ -567,7 +588,8 @@ class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 @dataclass
 class DockerApi:
     """Docker's Engine API on a Unix socket: each request's method, path, and body, and the
-    replies it gives in turn, each a status, a body, and any headers."""
+    replies it gives in turn, each a status, a body, and any headers. A body that isn't bytes
+    is its pieces, each sent as it comes."""
 
     path: str
     asked: list = field(default_factory=list)

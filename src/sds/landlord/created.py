@@ -33,7 +33,7 @@ from typing import Any, Final
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.clients import Client
-from sds.landlord.journal import CLIENT, CreatedFile, Journal, JournalError
+from sds.landlord.journal import CLIENT, Journal, JournalError, RecordFile
 from sds.landlord.launches import (
     CLIENT_LABEL,
     CPU_LABEL,
@@ -109,7 +109,7 @@ def read_records(journal: Journal) -> Records:
     return Records(whole, damaged)
 
 
-def _damaged(file: CreatedFile) -> Damaged:
+def _damaged(file: RecordFile) -> Damaged:
     problem = file.problem or "isn't of its shape"
     if file.client is None:
         raise JournalError(f"the landlord's record of {file.name} {problem}")
@@ -207,7 +207,7 @@ def _is_a_record(record: Mapping[str, Any]) -> bool:
     uuid = record.get(UUID)
     return (
         set(record) - {ASKED_AT} == RECORD_KEYS
-        and (ASKED_AT not in record or _is_a_time(record[ASKED_AT]))
+        and (ASKED_AT not in record or is_a_time(record[ASKED_AT]))
         and is_a_name(record[CLIENT])
         and isinstance(record[KIND], str)
         and record[KIND] in KINDS
@@ -216,7 +216,7 @@ def _is_a_record(record: Mapping[str, Any]) -> bool:
     )
 
 
-def _is_a_time(given: object) -> bool:
+def is_a_time(given: object) -> bool:
     if not isinstance(given, str):
         return False
     try:

@@ -6,7 +6,8 @@ it on the server; no instance can start it.
 
 **The move isn't built yet.** This command changes nothing in the app: it only reads from Coolify and
 the database, and the app keeps running as it is. Nothing here puts the app on a client's list, changes
-its networks, or asks the client to approve anything.
+its networks, or asks the client to approve anything. The landlord already
+[holds the networks a move's record names](#what-the-landlord-holds-for-a-move), and nothing writes one yet.
 
 `sds-onboard` then proposes what this lists to the client:
 [how](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs).
@@ -106,6 +107,39 @@ approves the list as it was at this run.
 
 The backup stays in the client's bucket. A later run for the same database deletes the ones older than
 `SDS_LANDLORD_BACKUP_RETENTION_DAYS`, naming each first.
+
+## What the landlord holds for a move
+
+A move takes an app and its databases off the hosting's shared network and onto the client's own. Coolify
+makes each new container on the shared network alone, so the landlord (`src/sds/landlord/hold_moves.py`) puts
+it where the move's record says, each time one starts. **No code writes such a record yet, and none is
+written by hand,** so for now the landlord holds nothing and asks Docker nothing for this.
+
+The record is `moves/<client>.<the app's uuid>.json` in the landlord's state, one for each move
+(`src/sds/landlord/moves.py`). What's held goes by its state:
+
+| State | The app's containers | Each database's |
+|---|---|---|
+| `prepared`, `put_back` | Left as they are | Left as they are |
+| `moving` | Each new one is taken off the shared network and put on the client's. The ones from before the move are left | On both |
+| `moved` | On the client's | On the client's; on both while another move of the same client names it and that app hasn't moved |
+| `putting_back` | Left as they are | On both |
+
+- **When.** The landlord listens for each container that starts, and looks at them all every 30 seconds and
+  when it starts itself. It never puts a container on the hosting's network.
+- **Which.** Only a container that Coolify's label and its own name both say is the app's or the database's, and
+  never a preview's.
+- **The proxy** finds a moved container once any container starts or stops, so the landlord starts a throwaway
+  one after each app's swap, named `probe-launch-` and 32 characters. The reaper removes it a minute or two later.
+- **When it fails.** The log line `a move's networks aren't held` gives the reason once, and the heartbeat
+  reports a failure until it's mended. `/health/ready` gives `moves_held`, which changes no status: other asks go on.
+
+| `reason` says | What to do |
+|---|---|
+| `the move's record <name>: …` | The record is damaged, or names what isn't its client's. Nothing is held for that move, so a container that Coolify makes stays on the shared network alone. Don't edit the file: tell the Warden |
+| `<container> can't be put on <network>: …` | The landlord tries again by itself. If the network doesn't exist, nothing was taken off its own |
+| `<container> has the label of <uuid> and isn't named for it` | It isn't touched. Find out in Coolify whose it is |
+| `the proxy can't be made to read Docker again: …` | The landlord tries again by itself. Until then the app may not answer at its address |
 
 ## If it's interrupted
 

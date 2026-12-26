@@ -271,14 +271,15 @@ class PathKind(Enum):
 @dataclass(frozen=True)
 class Container:
     """A container as Docker gives it: its name, its labels, the networks it's on, whether it
-    runs, and the image it was created from, as it was named then. Only an inspect gives the
-    image."""
+    runs, the image it was created from, as it was named then, and Docker's id for it. Only an
+    inspect gives the image."""
 
     name: str
     labels: Mapping[str, str]
     networks: tuple[str, ...] = ()
     running: bool = False
     image: str = ""
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -411,7 +412,7 @@ class Docker(RestoringDocker, Protocol):
         ...
 
     def inspect(self, name: str) -> Container | None:
-        """The container named `name`, or None when there's none."""
+        """The container named `name`, or whose id that is, or None when there's none."""
         ...
 
     def address_on(self, name: str, network: str) -> IPv4Address | None:
@@ -420,7 +421,7 @@ class Docker(RestoringDocker, Protocol):
         ...
 
     def containers(self, label: str) -> list[Container]:
-        """Each container, running or not, that has the label `label`."""
+        """Each container, running or not, that has the label `label`, a name or `name=value`."""
         ...
 
     def running_named(self, prefix: str) -> list[Container]:
@@ -435,8 +436,8 @@ class Docker(RestoringDocker, Protocol):
         """The one IPv4 subnet of `network`."""
         ...
 
-    def connect(self, name: str, network: str, address: IPv4Address) -> None:
-        """Puts the container on `network`, at `address`."""
+    def connect(self, name: str, network: str, address: IPv4Address | None = None) -> None:
+        """Puts the container on `network`, at `address`, or at one Docker picks."""
         ...
 
     def disconnect(self, name: str, network: str) -> None: ...

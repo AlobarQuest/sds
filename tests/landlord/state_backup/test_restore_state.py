@@ -20,6 +20,7 @@ from tests.landlord.creates.conftest import (
     CreatingHosting,
     database_body,
 )
+from tests.landlord.moves.conftest import move_record, place_move
 from tests.landlord.state_backup.conftest import names_in, passed
 
 
@@ -57,6 +58,12 @@ def test_a_landlord_started_on_a_restored_state_is_equal_and_creates_nothing_twi
         assert read_records(again.launches.journal).whole == created
         assert again.ask(CREATE_DATABASE_PATH, database_body()) == first
         assert len(hosting.created) == 1
+
+
+def test_a_moves_record_is_put_back_as_it_was(copying, into):
+    placed = place_move(copying.folder / "state", move_record("moved"))
+    assert passed(copying.restore(copying.copied(), into))
+    assert (into / "state" / "moves" / placed.name).read_bytes() == placed.read_bytes()
 
 
 def test_what_is_restored_is_the_landlords_alone(copying, into):

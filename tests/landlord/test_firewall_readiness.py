@@ -41,6 +41,7 @@ OTHERS = {
     # No time is known for the made-up credentials, which changes no status.
     "credential_ages": "couldn't check",
     "state_backup": "no backup",
+    "moves_held": "passed",
 }
 
 

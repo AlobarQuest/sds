@@ -1,9 +1,10 @@
 """What the landlord does on a schedule, each on a thread of its own: the time limit's reaper
 (`reaper`), the firewall's probe (`launch_network`), the proxy's place on each client's networks
-(`proxy_networks`), the read of Coolify's version (`coolify_version`), the asks of whether Docker
-and Coolify reply (`health_checks`), the copy of its own state (`state_copy`), the check of the
-running release (`running_release`), and the heartbeat (`heartbeat`). A pass that fails is logged,
-and the next tries again (rule 21).
+(`proxy_networks`), the hold of the networks a takeover's move names (`hold_moves`), the read of
+Coolify's version (`coolify_version`), the asks of whether Docker and Coolify reply
+(`health_checks`), the copy of its own state (`state_copy`), the check of the running release
+(`running_release`), and the heartbeat (`heartbeat`). A pass that fails is logged, and the next
+tries again (rule 21).
 """
 
 import threading

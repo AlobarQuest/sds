@@ -6,7 +6,10 @@ which are the server's own. That copy is a check only once it's set (`state_copy
 Each client's credential's age (`credential_times`) is beside those checks, not one of them: a
 landlord is as ready with an old credential, and the kit, which waits for it to be ready, is what
 places a new one. The health answer shows it, and the heartbeat sends what both call for
-(`health_of`), so an old one, or one whose time isn't known, is an alert."""
+(`health_of`), so an old one, or one whose time isn't known, is an alert.
+
+So is the hold of the networks each takeover's move names (`hold_moves`): a failed one, or a move's
+damaged record, is one client's, and mustn't make the landlord not ready for the others."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -45,8 +48,10 @@ def ages_of(landlord: Landlord) -> Result:
 
 
 def health_of(landlord: Landlord) -> Result:
-    """What the heartbeat sends: the readiness, and each client's credential's age."""
-    return _whole("the landlord's health", readiness_of(landlord).whole, ages_of(landlord))
+    """What the heartbeat sends: the readiness, each client's credential's age, and the hold of the
+    moves' networks."""
+    beside = (ages_of(landlord), landlord.moves.look())
+    return _whole("the landlord's health", readiness_of(landlord).whole, *beside)
 
 
 def readiness_of(landlord: Landlord) -> Readiness:

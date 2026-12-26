@@ -16,10 +16,11 @@ from sqlalchemy import text
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.coolify import Coolify
+from sds.landlord.coolify_labels import APP_LABEL, DATABASE_LABEL, PREVIEW_LABEL
 from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.launches import LABEL
 from sds.landlord.take_over import take_over
-from sds.landlord.take_over_refusals import APP_LABEL, DATABASE_LABEL, PREVIEW_LABEL, Asked
+from sds.landlord.take_over_refusals import Asked
 from sds.landlord.vendors import Container, VendorFailed
 from tests.landlord.backups.conftest import FakeStorage, backing_landlord
 from tests.landlord.conftest import Placed, Sent, json_reply, outbound

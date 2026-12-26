@@ -68,6 +68,7 @@ def test_nothing_at_a_path_is_none(docker_api):
 
 def test_a_launch_that_isnt_there_is_none_and_one_that_is_gives_its_labels(docker_api):
     inspected = {
+        "Id": "0a" * 32,
         "Name": "/launch-x",
         "Config": {"Labels": {"sds.landlord": "launch"}, "Image": PINNED_IMAGE},
         "NetworkSettings": {"Networks": {"launch-x": {}}},
@@ -77,7 +78,8 @@ def test_a_launch_that_isnt_there_is_none_and_one_that_is_gives_its_labels(docke
     assert docker.inspect("launch-x") is None
     found = docker.inspect("launch-x")
     assert found is not None
-    assert (found.name, found.labels, found.networks, found.image) == (
+    assert (found.id, found.name, found.labels, found.networks, found.image) == (
+        "0a" * 32,
         "launch-x",
         {"sds.landlord": "launch"},
         ("launch-x",),

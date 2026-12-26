@@ -58,6 +58,7 @@ from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.health_checks import HealthChecks
 from sds.landlord.heartbeat import Heartbeat
+from sds.landlord.hold_moves import MoveHolder
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.on_branch import on_branch
@@ -74,8 +75,9 @@ class Landlord:
     launches, the caps on a read of logs, what was found of Coolify's version, the public names
     served on this server that SDS's own containers call, and what a backup needs, none when backups
     aren't set. The health checks, the heartbeat, and the copies of its own state are its health's
-    alone, with the age past which a client's credential is raised, and the check of the running
-    release is for its schedule: no ask reads them."""
+    alone, with the age past which a client's credential is raised, and the hold of the moves'
+    networks, which its schedule does too. The check of the running release is for its schedule. No
+    ask reads any of them."""
 
     clients: ClientList
     hashes: Path
@@ -88,6 +90,7 @@ class Landlord:
     checks: HealthChecks
     heartbeat: Heartbeat
     running_release: RunningRelease
+    moves: MoveHolder
     backups: Backups | None = None
     migrations: MigrationSettings | None = None
     state_copies: StateCopies | None = None
