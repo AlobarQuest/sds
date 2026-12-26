@@ -227,7 +227,9 @@ def test_a_listed_test_that_isnt_a_clean_failure_blocks(answer, text, answer_is,
     assert result.answer is answer_is
     assert f"{RULE_TEST} " in result.reason
     assert reason in result.reason
-    assert result.notes[:1] in ((), ("recorded failures: 0 failed",))
+    assert result.notes[0] == "recorded failures: 0 failed"
+    assert result.notes[1].startswith("why the tests didn't pass: ")
+    assert any(RULE_TEST in note and reason in note for note in result.notes[2:])
 
 
 @pytest.mark.parametrize("options", ["--runxfail", "-o xfail_strict=true", "-p no:skipping"])
