@@ -178,30 +178,27 @@ def features_on(content: Mapping[str, Any]) -> tuple[ReadyFor, ...]:
     what comes in force from it, and Change Manager's page what it shows, so the client approves
     what comes in force.
 
-    A feature is on when it passed. Two are also on when they couldn't be checked:
+    A feature is on when it passed. Two are also on when they didn't:
 
-    - Deploy, when all that couldn't be read is at the addresses of an app that isn't deployed yet,
-      which `ADDRESSES_ITEM` says.
-    - Backups, when what's missing says which databases aren't ready, and at least one is: one
-      that isn't never turns the others off (house rule 5). `databases_not_ready` names those.
+    - Deploy, when it couldn't be checked, and all that couldn't be read is at the addresses of an
+      app that isn't deployed yet, which `ADDRESSES_ITEM` says.
+    - Backups, when it failed or couldn't be checked, what's missing says which databases aren't
+      ready, and at least one is: one that isn't never turns the others off (house rule 5).
+      `databases_not_ready` names those.
 
     Migrations is on only with Deploy, since the app would keep running its old code."""
     missing, databases = content["missing"], content["footprint"]["databases"]
     some_ready = len(databases_not_ready(databases, missing)) < len(databases)
-    on_all_the_same = {
-        ReadyFor.DEPLOY: any(each["missing"] == ADDRESSES_ITEM for each in missing),
-        ReadyFor.BACKUPS: some_ready
-        and any(each["feature"] == ReadyFor.BACKUPS.value for each in missing),
-    }
+    on_with = {feature: {Answer.PASSED.value} for feature in ReadyFor}
+    if any(each["missing"] == ADDRESSES_ITEM for each in missing):
+        on_with[ReadyFor.DEPLOY].add(Answer.COULDNT_CHECK.value)
+    if some_ready and any(each["feature"] == ReadyFor.BACKUPS.value for each in missing):
+        on_with[ReadyFor.BACKUPS] |= {Answer.COULDNT_CHECK.value, Answer.FAILED.value}
     answers = [(each["feature"], each["answer"]) for each in content["readiness"]]
     on = [
         feature
         for feature in ReadyFor
-        if (feature.value, Answer.PASSED.value) in answers
-        or (
-            on_all_the_same.get(feature, False)
-            and (feature.value, Answer.COULDNT_CHECK.value) in answers
-        )
+        if any((feature.value, answer) in answers for answer in on_with[feature])
     ]
     if ReadyFor.DEPLOY not in on:
         on = [feature for feature in on if feature is not ReadyFor.MIGRATIONS]

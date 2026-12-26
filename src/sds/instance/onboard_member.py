@@ -13,7 +13,12 @@ what changed, by the same steps.
 
 To propose taking over an app that already runs, the Warden also gives `--take-over <file>`, the
 landlord's kept list of what that would take, and the footprint file names the same app and
-databases by their ids at the hosting (`sds.members_and_directives.take_over_file`).
+databases by their ids at the hosting (`sds.members_and_directives.take_over_file`). Once the
+client has approved that, a run with the same files changes nothing, and prints the approval that
+the landlord's `move_app move` reads, as a line of its own before the log line. Once the app has
+moved, the Warden runs it again with `--moved <file>` too, what the landlord's `move_app show`
+printed within the last hour, and the member is onboarded
+(`sds.members_and_directives.take_over_move`).
 
 To see which checks run on the branches SDS pushes, the first run pushes one branch to the member's
 repository at its default branch's head, waits for its checks, up to 30 minutes, and deletes it
@@ -31,8 +36,8 @@ checks' secrets, and never repeats the file's text, a setting's value, or a row.
 awaiting the client's answer, it gives the address of the member's onboarding page in Change
 Manager. When the file's footprint lacks something the one in force names, it names that: nothing is
 removed. It exits 0 when the onboarding is on the record, or nothing changed, 4 when the client's
-answer is awaited, 2 when onboarding is refused (the file, the settings, the landlord, the record,
-or the client), and 3 when it couldn't check.
+answer is awaited, 5 when the app has to be moved next, 2 when onboarding is refused (the file, the
+settings, the landlord, the record, or the client), and 3 when it couldn't check.
 """
 
 import argparse
@@ -75,6 +80,7 @@ from sds.members_and_directives.onboarding_file import (
 )
 from sds.members_and_directives.readiness_checks import Readers
 from sds.members_and_directives.take_over_file import take_over_from
+from sds.members_and_directives.take_over_move import moved_from
 from sds.modules.github.branch_deleter import GitHubBranchDeleter
 from sds.modules.github.onboarding_brancher import GitHubOnboardingBrancher
 from sds.modules.github.pushed_checks import PushedChecks
@@ -95,15 +101,21 @@ ON_THE_RECORD: Final = 0
 REFUSED: Final = 2
 COULDNT_CHECK: Final = 3
 AWAITING_THE_CLIENT: Final = 4
+AWAITING_THE_MOVE: Final = 5
 EXIT_CODES: Final = {
     Step.ONBOARDED: ON_THE_RECORD,
     Step.ALREADY_ONBOARDED: ON_THE_RECORD,
     Step.PROPOSED: AWAITING_THE_CLIENT,
     Step.AWAITING: AWAITING_THE_CLIENT,
+    Step.TO_MOVE: AWAITING_THE_MOVE,
     Step.REFUSED_BY_THE_CLIENT: REFUSED,
     Step.REFUSED: REFUSED,
     Step.COULDNT_CHECK: COULDNT_CHECK,
 }
+NEXT: Final = (
+    "give the line before this one to the landlord's `move_app move`; once that passes, run this"
+    " again with the same files, and `--moved` with what `move_app show` prints"
+)
 
 
 def instances_outbound(settings: Settings) -> Outbound:
@@ -183,6 +195,7 @@ def main(
     parser.add_argument("--settings", type=Path, required=True, help="the instance's settings")
     parser.add_argument("--footprint", type=Path, required=True, help="the footprint's file")
     parser.add_argument("--take-over", type=Path, help="the landlord's list of what's taken over")
+    parser.add_argument("--moved", type=Path, help="what the landlord printed of the app's move")
     parser.add_argument("--by", required=True, help="the name of the Warden running it")
     arguments = parser.parse_args(argv)
     configure_logging()
@@ -190,8 +203,8 @@ def main(
         settings = read_the_instances_settings(arguments.settings)
         configure_logging(settings.value_of(INSTANCE_NAME))
         text = _text_of(arguments.footprint, "the footprint file")
-        listed = arguments.take_over
-        kept = None if listed is None else _text_of(listed, "the landlord's list")
+        kept = _text_if_given(arguments.take_over, "the landlord's list")
+        shown = _text_if_given(arguments.moved, "the file of the app's move")
         by = Actor(ActorKind.WARDEN, arguments.by)
         footprint = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())
         creates = creates_from(
@@ -202,6 +215,7 @@ def main(
         )
         checks_hold_secrets = checks_hold_secrets_from(text)
         take_over = take_over_from(kept, takes_over_from(text, footprint, creates), footprint)
+        moved = None if shown is None else moved_from(shown)
     except SettingsRefusedError as refusal:
         LOG.error("onboarding is refused: the settings", problems=list(refusal.problems))
         return REFUSED
@@ -211,7 +225,10 @@ def main(
         why = str(error) if type(error) is OnboardingFileError else type(error).__name__
         LOG.error(Step.REFUSED.value, reason=why)
         return REFUSED
-    outcome = onboard(footprint, creates, checks_hold_secrets, parts_of(settings, now), take_over)
+    parts = parts_of(settings, now)
+    outcome = onboard(footprint, creates, checks_hold_secrets, parts, take_over, moved)
+    if outcome.approval:
+        print(outcome.approval, flush=True)
     said = {
         "member": footprint.member.name,
         "by": by.name,
@@ -219,6 +236,10 @@ def main(
     }
     _log(outcome, said, footprint.member.name, settings.value_of(CHANGE_MANAGER_HOST))
     return EXIT_CODES[outcome.step]
+
+
+def _text_if_given(path: Path | None, what: str) -> str | None:
+    return None if path is None else _text_of(path, what)
 
 
 def _text_of(path: Path, what: str) -> str:
@@ -234,6 +255,8 @@ def _log(outcome: Outcome, said: dict[str, object], member: str, change_manager_
         said["reason"] = outcome.reason
     if outcome.left:
         said["left_the_footprint"] = list(outcome.left)
+    if outcome.step is Step.TO_MOVE:
+        said["next"] = NEXT
     if outcome.step in (Step.PROPOSED, Step.AWAITING):
         link = onboarding_link(member)
         if link is not None:

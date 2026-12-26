@@ -1,5 +1,7 @@
 """Puts an app that `move_app` moved, or began to, back as it was, from whatever state its record
-gives. It's for before the client's member is onboarded to the app.
+gives. It's for before the client's member is onboarded to the app: after that, an instance goes by
+the records this removes. The landlord can't see an instance's record, so the caller has to say that
+the member isn't onboarded, each time it's run, or nothing is done.
 
 A move that's only `prepared` changed nothing but the landlord's records. So the app, its pin, and
 its databases are left as they are, and it goes on at 4.
@@ -17,25 +19,31 @@ its databases are left as they are, and it goes on at 4.
 Run again after it was stopped anywhere, it does what's left (rule 21).
 """
 
+from typing import Final
+
 from sds.landlord.app_standing import runs_another_commit, why_not_standing
 from sds.landlord.created import UUID, read_records
 from sds.landlord.journal import CLIENT
 from sds.landlord.logs import log
-from sds.landlord.move_checks import MoveRefused, move_of
+from sds.landlord.move_checks import MoveRefused
 from sds.landlord.move_records import pin_before
+from sds.landlord.move_shown import the_move_of
 from sds.landlord.move_steps import HeldUp, MoveSteps, databases_of, shared_network_of
 from sds.landlord.moves import Move, State
 from sds.landlord.take_over_run import CouldntCheck
 
+NOT_ONBOARDED: Final = "--not-onboarded"
 
-def put_back(steps: MoveSteps, client: str, app: str) -> str:
-    """Puts `client`'s `app` back, for a caller that holds the takeover's lock; what was done."""
-    moves = steps.records.read()
-    move = move_of(moves, client, app)
-    if move is None:
-        if moves.is_unsure_of(client):
-            raise CouldntCheck(f"a move's record is damaged: {'; '.join(moves.damaged)}")
-        raise MoveRefused("no move of the app is recorded for the client")
+
+def put_back(steps: MoveSteps, client: str, app: str, not_onboarded: bool) -> str:
+    """Puts `client`'s `app` back, for a caller that holds the takeover's lock; what was done.
+    `not_onboarded` is the caller's word that no member of the client's is onboarded to the app."""
+    if not not_onboarded:
+        raise MoveRefused(
+            "an app is never put back once its member is onboarded, and this can't see whether it "
+            f"is: look, and give {NOT_ONBOARDED} if it isn't"
+        )
+    move = the_move_of(steps.records.read(), client, app)
     pin, shared = pin_before(move), shared_network_of(move)
     log(
         "what the put-back will do",

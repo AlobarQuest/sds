@@ -18,6 +18,10 @@ git clone https://github.com/<owner>/<repository> <clone>
 - **`--address`** is the host alone, such as `app.example.com`. Leave it out for an app that isn't deployed.
 - **`--out`** can't be in the clone. A draft that's there already is never written over.
 
+**For an app SDS is to take over,** run this before you [propose it](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs),
+with `--address`. Deploy and Migrations go by these same checks at that moment, and the client approves them once, as
+they're found then. What the app lacks then is off after the move, until a correction the client approves.
+
 It only reads. It changes nothing in the clone, runs nothing in it, and follows no link out of it. It sends the
 app's address the instance's own three reads: the running commit, the health check, and whether plain HTTP is
 redirected to HTTPS.
@@ -52,7 +56,8 @@ comment above it:
 
 1. Put the answer in place of `["?"]`. `sds-onboard` refuses the file while one is left.
 2. Take out the parts the comments say don't apply, such as `[creates.app]` for an app that's on the landlord's
-   list already.
+   list already. For an app SDS is to take over, take out `[creates]`'s app and databases, and add
+   [`[takes_over]`](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs).
 3. Give the file to `sds-onboard` as it is. Its form is in `src/sds/members_and_directives/onboarding_file.py`.
 
 ## What Node apps most often lack

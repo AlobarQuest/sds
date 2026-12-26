@@ -1,6 +1,6 @@
 """Rule 31: an approval is tied to the fingerprint of the exact thing approved. A takeover is part
-of what the client approves, so the fingerprint covers all of it; and an approved takeover isn't one
-that has happened, so nothing is recorded as onboarded for it."""
+of what the client approves, so the fingerprint covers all of it; and nothing is recorded as
+onboarded for one before the client approves it."""
 
 import copy
 from dataclasses import replace
@@ -10,13 +10,8 @@ import pytest
 from sds.members_and_directives.onboarding_proposal import fingerprint_of_content
 from sds.record.errors import RefusedOnboardingError
 from sds.record.last_release import MEMBER
-from sds.record.onboarding_approval import (
-    NOT_TAKEN_OVER,
-    approved,
-    asked_before,
-    refusal_of_onboarding,
-)
-from sds.record.onboarding_in_force import correction_in_force
+from sds.record.onboarding_approval import asked_before
+from sds.record.onboarding_in_force import correction_in_force, in_force
 from sds.record.samples import (
     NOON,
     WARDEN,
@@ -87,27 +82,33 @@ def test_rule_31_a_proposal_with_no_takeover_keeps_the_fingerprint_it_had():
     assert onboarding_correction(MEMBER).name == CORRECTION_NAME
 
 
-def test_rule_31_an_approved_takeover_isnt_recorded_as_onboarded():
+def test_rule_31_a_takeover_is_recorded_as_onboarded_only_once_the_client_approved_it():
     record = InMemoryMemberRecord()
     proposed = proposed_of(WHOLE)
     record.add(proposed)
-    record.add(approval(proposed))
-    assert approved(record.entries(MEMBER)) == proposed
     assert proposed.footprint() == ENTRY.footprint()
-    assert refusal_of_onboarding(record.entries(MEMBER), ENTRY) == NOT_TAKEN_OVER
     with pytest.raises(RefusedOnboardingError):
         record.add(ENTRY)
+    record.add(approval(proposed))
+    with pytest.raises(RefusedOnboardingError):
+        record.add(replace(ENTRY, databases=()))
+    record.add(ENTRY)
+    force = in_force(record.entries(MEMBER))
+    assert force is not None and force.proposed == proposed
 
 
-def test_rule_31_an_approved_takeover_puts_no_correction_in_force():
+def test_rule_31_a_takeover_corrects_an_onboarding_only_once_the_client_approved_it():
     record = InMemoryMemberRecord()
     proposed = proposed_of(WHOLE)
-    for entry in (*onboarding_approved(MEMBER), onboarded(MEMBER), proposed, approval(proposed)):
+    for entry in (*onboarding_approved(MEMBER), onboarded(MEMBER), proposed):
         record.add(entry)
     correction = correction_in_force(proposed, WARDEN, NOON)
-    assert refusal_of_onboarding(record.entries(MEMBER), correction) == NOT_TAKEN_OVER
     with pytest.raises(RefusedOnboardingError):
         record.add(correction)
+    record.add(approval(proposed))
+    record.add(correction)
+    force = in_force(record.entries(MEMBER))
+    assert force is not None and force.proposed == proposed
 
 
 def test_rule_31_a_takeover_never_asks_what_an_onboarding_without_one_asked():

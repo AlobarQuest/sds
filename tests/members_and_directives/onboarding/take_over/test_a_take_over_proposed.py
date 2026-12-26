@@ -6,6 +6,8 @@ import pytest
 from sds.checks.result import Answer as CheckAnswer
 from sds.members_and_directives.onboard import CREATED_BEFORE, Step
 from sds.members_and_directives.readiness import ReadyFor
+from sds.members_and_directives.readiness_checks import DOCKERFILE_ITEM
+from sds.modules.github.answers import GitHubAnswer, Read
 from sds.orchestrator.entries import Answer
 from sds.record.onboarding_in_force import (
     came_in_force,
@@ -125,6 +127,27 @@ def test_a_database_is_ready_for_backups_when_its_backup_passed(
     assert (ReadyFor.BACKUPS in features_once_created(proposed)) is on
     [once_moved] = came_in_force([proposed, correction_in_force(proposed, WARDEN, NOW)])
     assert once_moved.databases_not_ready == not_ready
-    assert len([f for f, _ in proposed.unread if f is ReadyFor.BACKUPS]) == len(not_ready)
-    backups = dict(proposed.readiness)[ReadyFor.BACKUPS]
-    assert backups is (CheckAnswer.COULDNT_CHECK if not_ready else CheckAnswer.PASSED)
+    unread = [each for each, _ in proposed.unread if each is ReadyFor.BACKUPS]
+    assert len(unread) == answers.count("couldn't check")
+    worst = next(each for each in ("failed", "couldn't check", "passed") if each in answers)
+    assert dict(proposed.readiness)[ReadyFor.BACKUPS] is CheckAnswer(worst)
+
+
+def test_an_app_taken_over_has_deploy_and_migrations_judged_by_their_own_checks(
+    run, runs, record, repository, kept
+):
+    migrations = f'[migrations]\ncommand = "migrate"\npath = "db"\ndatabases = ["{DATABASE}"]\n\n'
+    text = TAKES_OVER.replace("[creates]", f"{migrations}[creates]")
+    run(text, kept=text_of(kept))
+    assert features_once_created(record.kept[-1]) == tuple(ReadyFor)
+    repository.files["Dockerfile"] = GitHubAnswer("Dockerfile", Read.NOT_THERE)
+    kept["list"]["domains"] = []
+    run(text, kept=text_of(kept))
+    assert features_once_created(record.kept[-1]) == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
+    [(feature, item)] = record.kept[-1].missing
+    assert (feature, item.what) == (ReadyFor.DEPLOY, DOCKERFILE_ITEM)
+
+
+def test_an_app_thats_there_and_isnt_taken_over_keeps_deploy_off(run, runs, record):
+    run(TAKES_OVER.split("[takes_over]")[0])
+    assert features_once_created(record.kept[-1]) == (ReadyFor.UPDATE,)

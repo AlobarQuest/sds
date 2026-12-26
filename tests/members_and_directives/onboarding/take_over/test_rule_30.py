@@ -1,11 +1,14 @@
 """Rule 30: everything that arrives from outside is checked before it's used. The landlord's kept
 list, given as a file, is refused unless it's whole, the client's, and of the app and databases the
-member's file names; nothing is asked, proposed, or cut short."""
+member's file names; nothing is asked, proposed, or cut short. So is what the landlord printed of
+the app's move, unless it shows that very takeover as moved, within the last hour."""
 
 import json
+from datetime import timedelta
 
 import pytest
 
+from sds.members_and_directives.onboard import Step
 from sds.members_and_directives.onboarding_file import OnboardingFileError
 from sds.members_and_directives.take_over_proposed import LONGEST_NAME, LONGEST_REASON, MOST_ITEMS
 from tests.members_and_directives.onboarding.conftest import (
@@ -13,14 +16,17 @@ from tests.members_and_directives.onboarding.conftest import (
     DATABASE,
     FOOTPRINT,
     NO_CREATES,
+    NOW,
 )
 from tests.members_and_directives.onboarding.take_over.conftest import (
     ANOTHER_ID,
     APP_ID,
     DATABASE_ID,
+    KEPT,
     TAKES_OVER,
     TAKES_TWO,
     kept_list,
+    move_shown,
     proof,
     text_of,
 )
@@ -132,3 +138,77 @@ def test_rule_30_the_list_and_the_files_ids_are_given_together(refusal, kept):
     assert "isn't given" in refusal(None)
     assert "has no takes_over" in refusal(text_of(kept), NO_CREATES)
     assert "has no takes_over" in refusal(text_of(kept), FOOTPRINT)
+
+
+def test_rule_30_a_list_named_for_another_app_than_the_one_it_lists_is_refused(refusal, kept):
+    kept["app"] = "app-uuid-2"
+    assert "named for another app than the one it lists" in refusal(text_of(kept))
+
+
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [
+        *(
+            ({"state": state}, "doesn't say the app is moved")
+            for state in ("prepared", "moving", "putting_back", "put_back", MADE_UP)
+        ),
+        ({"client": "client-b"}, "another client's"),
+        ({"list_fingerprint": "0" * 64}, "its list's fingerprint isn't"),
+        ({"proposal_fingerprint": "0" * 64}, "its onboarding's fingerprint isn't"),
+        ({"app": {"name": "app-resource-1", "uuid": "app-uuid-2"}}, "its app isn't"),
+        ({"app": {"name": "app-resource-2", "uuid": APP_ID}}, "its app isn't"),
+        ({"databases": [{"name": DATABASE, "uuid": ANOTHER_ID}]}, "its databases aren't"),
+        ({"databases": [{"name": "another", "uuid": DATABASE_ID}]}, "its databases aren't"),
+        ({"databases": []}, "its databases aren't"),
+        ({"printed_at": (NOW - timedelta(minutes=61)).isoformat()}, "more than an hour ago"),
+        ({"printed_at": (NOW + timedelta(minutes=1)).isoformat()}, "after this run began"),
+    ],
+    ids=str,
+)
+def test_rule_30_a_move_that_isnt_the_approved_takeovers_done_within_the_hour_is_refused(
+    run, approved, record, landlord, changed, why
+):
+    added = list(record.kept)
+    outcome = run(TAKES_OVER, kept=KEPT, moved=json.dumps(move_shown(record, **changed)))
+    assert (outcome.step, why in outcome.reason) == (Step.REFUSED, True), outcome.reason
+    assert MADE_UP not in outcome.reason
+    assert (landlord.asked, record.kept) == ([], added)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "",
+        "[]",
+        '{"event": "takeover move ended", "answer": "failed"}',
+        *(
+            {key: value}
+            for key, value in [
+                ("made_up", MADE_UP),
+                ("state", None),
+                ("client", 7),
+                ("list_fingerprint", MADE_UP),
+                ("proposal_fingerprint", None),
+                ("app", MADE_UP),
+                ("app", {"name": f"../{MADE_UP}", "uuid": APP_ID}),
+                ("app", {"name": DATABASE}),
+                ("databases", MADE_UP),
+                ("databases", [{"name": DATABASE, "uuid": DATABASE_ID, "more": MADE_UP}]),
+                ("printed_at", MADE_UP),
+                ("printed_at", "2026-12-18T09:00:00"),
+            ]
+        ),
+    ],
+    ids=str,
+)
+def test_rule_30_a_move_not_of_its_shape_is_refused_without_quoting_it(
+    run, approved, record, landlord, given
+):
+    added = list(record.kept)
+    text = given if isinstance(given, str) else json.dumps(move_shown(record) | given)
+    with pytest.raises(
+        OnboardingFileError, match="the file of the app's move is refused"
+    ) as refused:
+        run(TAKES_OVER, kept=KEPT, moved=text)
+    assert MADE_UP not in str(refused.value)
+    assert (landlord.asked, record.kept) == ([], added)
