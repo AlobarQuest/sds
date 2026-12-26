@@ -2,9 +2,10 @@
 a takeover's move checks before it changes anything, and once the app has moved or is put back.
 
 It asks for the path of the hosting's health check, with no credential, and reads no body. Each
-address has to answer with the status the health check expects, or redirect over HTTPS to another of
-them that does. An app whose health check runs a command says no path, so `/` is asked, and any
-status that isn't an error will do, a redirect to another of its own pages among them."""
+address has to answer with the status the health check expects, or redirect over HTTPS to the same
+path at another of them that does. An app whose health check runs a command says no path, so `/` is
+asked, and any status that isn't an error will do, a redirect to another of its own pages among
+them."""
 
 import re
 from collections.abc import Sequence
@@ -27,6 +28,7 @@ HEADERS: Final = {"User-Agent": "sds-landlord/1"}
 # An app's domain that can be asked: over HTTPS, and with no path. A port here is the container's.
 WHOLE: Final = re.compile(r"https://[^/]+/?")
 AN_ERROR: Final = 400
+HTTPS_PORT: Final = 443
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,7 @@ class OwnAddress:
             ).status
         except Redirected as redirect:
             # Not swallowed: where it leads is what's given back.
-            to = _redirected_to(redirect, host)
+            to = _redirected_to(redirect, host, self.path)
             return None if to == host and self.status is None else to
         except (Refused, NoAnswer, ValueError) as error:
             raise VendorFailed(f"{host} gave no answer: {type(error).__name__}") from None
@@ -75,16 +77,19 @@ class OwnAddress:
         return None
 
 
-def _redirected_to(redirect: Redirected, host: str) -> str:
+def _redirected_to(redirect: Redirected, host: str, path: str) -> str:
+    """The host it leads to, or empty when that isn't `host` or the same `path` at another, which is
+    all that's asked there."""
     try:
         to = urlsplit("" if redirect.location is None else redirect.location.reveal())
-        named = to.hostname
+        named, port = to.hostname, to.port
     except ValueError:
         # Not swallowed: an address that can't be read is no host, and the caller fails on it.
         return ""
     if to.scheme == "" and to.netloc == "" and to.path:
         return host
-    return named if named is not None and to.scheme == "https" else ""
+    is_asked = (to.path or "/", to.query) == (path, "") and port in (None, HTTPS_PORT)
+    return named if named and to.scheme == "https" and (named == host or is_asked) else ""
 
 
 def hosts_of(domains: Sequence[str]) -> tuple[str, ...]:

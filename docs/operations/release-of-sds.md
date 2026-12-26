@@ -329,7 +329,8 @@ the last release's landlord reads the state the new one wrote. Three things are 
   docker exec <landlord> sh -c 'grep -Ho "\"state\": \"[a-z_]*\"" /var/lib/sds-landlord/launches/moves/*.json'
   ```
 
-  No such file, or only `put_back`, is fine. With any other state, don't go back until the Warden says what happens to
+  No such file is fine, and so is `put_back` once its put-back has passed. Run a put-back again if you aren't sure that
+  it did. With any other state, don't go back until the Warden says what happens to
   that app: [put it back](take-over.md#putting-the-app-back) first, if its member isn't onboarded yet. Don't deploy or
   restart a moved app while the last landlord runs.
 

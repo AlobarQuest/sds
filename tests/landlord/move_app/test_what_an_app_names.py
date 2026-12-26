@@ -73,7 +73,7 @@ def _asked(address, *replies):
 
 def test_an_app_is_asked_at_each_address_for_its_health_checks_path():
     address = own_address(("https://b.example.test", "https://a.example.test"), CHECK)
-    redirects = Reply(301, b"", "https://b.example.test/")
+    redirects = Reply(301, b"", "https://b.example.test/up")
     assert _asked(address, redirects, Reply(204, b"")) == [
         "https://a.example.test/up",
         "https://b.example.test/up",
@@ -91,7 +91,7 @@ CHECK = HealthCheck("/up", 204)
         Reply(302, b"", "/x"),
         Reply(302, b""),
         Reply(302, b"", "https://elsewhere.example.test/"),
-        Reply(302, b"", "http://a.example.test/"),
+        Reply(302, b"", "http://a.example.test/up"),
     ],
 )
 def test_an_app_that_doesnt_answer_as_its_health_check_does_fails(reply):
@@ -125,7 +125,7 @@ def test_who_is_connected_is_read_from_the_whole_server(taking):
 
 def test_addresses_that_only_redirect_to_each_other_fail():
     address = own_address(("https://a.example.test", "https://b.example.test"), CHECK)
-    to_b, to_a = (Reply(302, b"", f"https://{each}.example.test/") for each in ("b", "a"))
+    to_b, to_a = (Reply(302, b"", f"https://{each}.example.test/up") for each in ("b", "a"))
     with pytest.raises(VendorFailed):
         _asked(address, to_b, to_a)
 
@@ -144,3 +144,17 @@ def test_a_user_that_may_not_see_every_other_isnt_taken_as_nobody_connected(taki
         assert (code, output.strip()) == (0, b"")
     finally:
         taking.server.run(f"DROP ROLE IF EXISTS {role}")
+
+
+@pytest.mark.parametrize(
+    ("to", "fits"),
+    [("/up", True), (":443/up", True), ("/broken", False), ("/up?x=1", False), (":8443/up", False)],
+)
+def test_a_redirect_to_another_address_has_to_lead_to_the_page_asked_there(to, fits):
+    address = own_address(("https://a.example.test", "https://b.example.test"), CHECK)
+    replies = (Reply(302, b"", f"https://b.example.test{to}"), Reply(204, b""))
+    if fits:
+        assert len(_asked(address, *replies)) == 2
+    else:
+        with pytest.raises(VendorFailed):
+            _asked(address, *replies)

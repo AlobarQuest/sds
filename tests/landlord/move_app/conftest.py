@@ -198,7 +198,7 @@ class Site:
         self.asked.append(url)
         assert (method, body or b"") == ("GET", b"")
         if urlsplit(url).hostname == SITES[1]:
-            return Reply(302, b"", f"https://{SITES[0]}/")
+            return Reply(302, b"", f"https://{SITES[0]}{urlsplit(url).path}")
         return Reply(self.status, b"")
 
 

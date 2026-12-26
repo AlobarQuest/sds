@@ -235,7 +235,7 @@ On the server, as root:
    [what each state holds](take-over.md#what-the-landlord-holds-for-a-move). If they differ, don't start the landlord,
    and ask the Warden. Look too for an app or a database on a client's network that no record names: it was moved after
    `copied_at`, and the next container Coolify makes of it stays on the shared network. If they agree and a record's state
-   is `prepared`, `moving`, or `putting_back`, start the landlord, and then finish that move or that put-back by
+   is `prepared`, `moving`, or `putting_back`, or it's `put_back` with a database still on the client's network, start the landlord, and then finish that move or that put-back by
    [running it again](take-over.md#moving-the-app).
 8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
    back on the client's network, and makes a new credential for an instance whose own is newer than the

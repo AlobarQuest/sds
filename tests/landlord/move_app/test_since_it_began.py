@@ -30,7 +30,13 @@ def _rests(moving):
     moving.says("clear")
 
 
+def _gives_more(moving):
+    moving.coolify.replies[APPS]["limits_cpus"] = "0.75"
+    moving.docker.standing[OLD] = {"limits": Limits(750, 256)}
+
+
 CHANGES = {
+    "its limits are others": (_gives_more, "has other limits than when the move began"),
     "a push deploys it": (
         lambda moving: moving.coolify.replies[APPS]["settings"].update(is_auto_deploy_enabled=True),
         "a push deploys the app",
@@ -61,6 +67,19 @@ def test_a_move_that_rested_is_checked_again_before_it_deploys(moving, change):
     assert "nothing is changed" not in result.reason
     assert (moving.record()["state"], moving.coolify.deployed) == ("moving", [])
     assert moving.put_back().answer is Answer.PASSED
+
+
+def test_a_deployment_that_failed_is_checked_before_the_next_one(moving):
+    moving.coolify.healthy = False
+    assert moving.move().answer is Answer.FAILED
+    # The next one is under way when the move is run again, and fails while it waits.
+    moving.coolify._deploy()
+    moving.connected.append("192.0.2.9")
+    result = moving.move()
+    assert result.answer is Answer.FAILED
+    assert (moving.record()["state"], moving.coolify.deployed) == ("moving", [COMMIT, COMMIT])
+    assert "another user connected" in moving.move().reason
+    assert moving.coolify.deployed == [COMMIT, COMMIT]
 
 
 def test_a_move_isnt_done_while_something_else_uses_its_database(moving):
@@ -159,8 +178,7 @@ def test_limits_that_changed_since_it_was_prepared_are_recorded(moving):
     moving.hand.killed_after = 3
     with pytest.raises(Killed):
         moving.move()
-    moving.coolify.replies[APPS]["limits_cpus"] = "0.75"
-    moving.docker.standing[OLD] = {"limits": Limits(750, 256)}
+    _gives_more(moving)
     moving.docker.limits = Limits(500, 256)
     result = moving.move()
     assert result.answer is Answer.PASSED, result.reason

@@ -141,10 +141,8 @@ def move(steps: MoveSteps, approval: Approval) -> str:
     checks = MoveChecks(steps.landlord, steps.docker, steps.outbound)
     if found is None or found.state in (State.PREPARED, State.PUT_BACK):
         found = _begin(steps, approval, checks.ready(approval, moves))
-    elif found.state is State.MOVING and _is_to_be_deployed(steps, found):
-        _check_again(checks, approval, found)
     if found.state is State.MOVING:
-        found = _bring_over(steps, checks, found)
+        found = _bring_over(steps, checks, approval, found)
     steps.wait_for_the_databases(found, found.apps_network)
     # Looked at on each run, once its databases have left the shared network.
     steps.wait_until_it_stands(found, found.apps_network)
@@ -236,10 +234,12 @@ def _kind(approval: Approval, uuid: str) -> str:
     return APP if uuid == approval.app.uuid else DATABASE
 
 
-def _bring_over(steps: MoveSteps, checks: MoveChecks, moving: Move) -> Move:
-    """Brings the app up on the client's network, and writes `moved`."""
+def _bring_over(steps: MoveSteps, checks: MoveChecks, approval: Approval, moving: Move) -> Move:
+    """Brings the app up on the client's network, and writes `moved`. Each deployment is checked
+    right before it starts, however long ago the move began."""
     steps.wait_for_the_databases(moving, shared_network_of(moving), moving.apps_network)
     if _is_to_be_deployed(steps, moving):
+        _check_again(checks, approval, moving)
         steps.deploy(moving)
     steps.wait_for_the_deployment(moving)
     if not new_ones(steps.docker, moving):

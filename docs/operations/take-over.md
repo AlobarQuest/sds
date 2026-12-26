@@ -205,6 +205,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `the list kept isn't the one approved`, `what runs now isn't what the approved list says`, `a part of the list couldn't be read` | Run the list and proofs again, and have the client approve the new list |
 | `… has no CPU limit or no memory limit` | Set both in Coolify, and deploy or restart it |
 | `… runs with other limits than the hosting gives it` | Deploy or restart it in Coolify |
+| `… has other limits than when the move began` | Set them back in Coolify, and restart it. To move it with new limits, [put the app back](#putting-the-app-back) and start again |
 | `… take more than the client's share has left` | Lower the limits, or ask the Warden about the share |
 | `the app's health check is off`, `the app isn't healthy now` | Turn the health check on in Coolify, deploy, and wait until it's healthy |
 | `the app has previews on`, `a push deploys the app` | Turn it off in Coolify |
@@ -228,7 +229,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `a move's record is damaged` | Don't edit it. Tell the Warden |
 | `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
 | `its put-back is under way` | Run the put-back until it passes |
-| `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to another of them that does. A redirect elsewhere refuses |
+| `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to the same path at another of them that does. A redirect elsewhere refuses |
 | `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read |
 
 ## Putting the app back
@@ -254,7 +255,8 @@ It works from any state, and when the new app is unhealthy or never came up.
    commit than the move's`, deploy the commit the app should run in Coolify, and run the put-back again.
 4. **It sets the pin in Coolify** to what it was before the move.
 5. **It writes `put_back`.** Only then does it take the databases off the client's network, and remove the landlord's
-   records of the app and its databases, naming each first.
+   records of the app and its databases, naming each first. The record says `put_back` from the start of this step, so
+   it's done only when the command says `passed`: run it again if it didn't.
 
 A move that got no further than `prepared` left the app alone, so its put-back does too: it goes straight to 5.
 

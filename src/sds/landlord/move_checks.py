@@ -136,9 +136,8 @@ class MoveChecks:
         )
 
     def still_ready(self, approval: Approval, moving: Move) -> None:
-        """`MoveRefused` unless all is as it was approved, before a deployment that a run before
-        this one didn't start: the move may have rested for days, with each database on the client's
-        network too."""
+        """`MoveRefused` unless all is as it was approved, right before a deployment: the move may
+        have rested for days, with each database on the client's network too."""
         reasons = _Reasons()
         client, standing = self._found(approval)
         ours = moving.apps_network
@@ -147,6 +146,7 @@ class MoveChecks:
         reasons.about("its containers", lambda: self._containers(approval, standing, stood))
         reasons.stop_here()
         self._how_it_runs(reasons, approval, client, stood, moving)
+        reasons.about("its limits", lambda: _other_limits(moving, stood))
         reasons.stop_here()
 
     def others_connected(self, moving: Move) -> str | None:
@@ -387,3 +387,10 @@ def _by_database(proofs: Any) -> dict[str, Any]:
     """Each proof's answer, by its database's uuid."""
     given = [each for each in proofs if isinstance(each, dict)] if isinstance(proofs, list) else []
     return {str(each.get("database")): each.get("answer") for each in given}
+
+
+def _other_limits(moving: Move, stood: Mapping[str, Stood]) -> Iterator[str]:
+    """What runs with other limits than the move's record gives, which count in the share."""
+    for each in moving.record["resources"]:
+        if stood[each["uuid"]].limits != Limits(each[CPU_KEY], each[MEMORY_KEY]):
+            yield f"{each['name']} has other limits than when the move began: set them back"
