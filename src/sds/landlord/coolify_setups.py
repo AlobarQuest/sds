@@ -5,7 +5,8 @@
   `limits_memory`, as Docker takes it, each `0` for none; its health check `health_check_enabled`,
   `health_check_type`, `http` or `cmd`, `health_check_path`, and `health_check_return_code`; the
   ports it publishes `ports_mappings`; its other names on its network `custom_network_aliases`; and
-  its other options `custom_docker_run_options`, where only `--ip` matters here. In its `settings`,
+  its other options `custom_docker_run_options`, where only `--ip` and
+  `--add-host` matter here. In its `settings`,
   `is_preview_deployments_enabled`, `is_auto_deploy_enabled`, and what fixes its container's name:
   `is_consistent_container_name_enabled` and `custom_container_name_prefix`.
 - A database's: `limits_cpus`, `limits_memory`, `is_public`, and `ports_mappings`.
@@ -31,6 +32,7 @@ MEMORY: Final = re.compile(r"([0-9]{1,15}(?:\.[0-9]{1,9})?)([bkmg]?)b?", re.IGNO
 MIB: Final = 1024**2
 BYTES: Final = {"": 1, "b": 1, "k": 1024, "m": MIB, "g": 1024**3}
 FIXED_ADDRESS: Final = re.compile(r"(?:^|\s)--ip6?(?:[\s=]|$)")
+HOST_ENTRY: Final = re.compile(r"(?:^|\s)--add-host(?:[\s=]|$)")
 UNDER_WAY: Final = frozenset({"queued", "in_progress"})
 ENDED: Final = frozenset({"finished", "failed", "cancelled-by-user", "skipped"})
 
@@ -48,6 +50,7 @@ def app_setup_in(given: Mapping[str, Any]) -> AppSetup:
         has_previews=_flag(settings, "is_preview_deployments_enabled"),
         has_a_fixed_name=fixed or bool(_text(settings, "custom_container_name_prefix")),
         has_a_fixed_address=FIXED_ADDRESS.search(options) is not None,
+        has_host_entries=HOST_ENTRY.search(options) is not None,
         publishes_a_port=bool(_text(given, "ports_mappings")),
         has_more_names=bool(_text(given, "custom_network_aliases")),
         deploys_on_a_push=_flag(settings, "is_auto_deploy_enabled"),

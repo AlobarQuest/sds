@@ -191,7 +191,7 @@ def _claim(landlord: Landlord, resource: str, pending: Mapping[str, Any]) -> boo
     with landlord.launches.lock(CREATES_LOCK):
         if is_taken(landlord, resource):
             return False
-        landlord.clients.write_created(resource, pending)
+        landlord.clients.write_created(resource, pending, is_new=True)
         return True
 
 

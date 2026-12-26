@@ -2,9 +2,9 @@
 a takeover's move checks before it changes anything, and once the app has moved or is put back.
 
 It asks for the path of the hosting's health check, with no credential, and reads no body. Each
-address has to answer, one of them with the status the health check expects; the others may redirect
-there. An app whose health check runs a command says no path, so `/` is asked, and any status that
-isn't an error will do."""
+address has to answer with the status the health check expects, or redirect over HTTPS to another of
+them that does. An app whose health check runs a command says no path, so `/` is asked, and any
+status that isn't an error will do, a redirect to another of its own pages among them."""
 
 import re
 from collections.abc import Sequence
@@ -37,12 +37,20 @@ class OwnAddress:
     status: int | None
 
     def ask(self, outbound: Outbound) -> None:
-        """`VendorFailed` unless the app answers as it should."""
-        if not [host for host in self.hosts if self._answers(outbound, host)]:
-            raise VendorFailed("each of the app's addresses redirects, and none answers itself")
+        """`VendorFailed` unless the app answers as it should: at each host itself, or at another of
+        them that it redirects to."""
+        redirects = {host: self._redirect_of(outbound, host) for host in self.hosts}
+        for host in self.hosts:
+            passed = {host}
+            while (to := redirects.get(host, "")) is not None:
+                if to in passed or to not in redirects:
+                    raise VendorFailed("an address of the app's redirects to none that answers")
+                passed.add(to)
+                host = to
 
-    def _answers(self, outbound: Outbound, host: str) -> bool:
-        """Whether the app answers at `host` itself; False when it redirects."""
+    def _redirect_of(self, outbound: Outbound, host: str) -> str | None:
+        """The host that `host` redirects to, empty for none that can be told, or None when the app
+        answers there itself."""
         try:
             status = outbound.send(
                 "GET",
@@ -56,14 +64,27 @@ class OwnAddress:
                 timeout=SECONDS,
                 largest_body=0,
             ).status
-        except Redirected:
-            # Not swallowed: False says it, and the caller needs another address that answers.
-            return False
+        except Redirected as redirect:
+            # Not swallowed: where it leads is what's given back.
+            to = _redirected_to(redirect, host)
+            return None if to == host and self.status is None else to
         except (Refused, NoAnswer, ValueError) as error:
             raise VendorFailed(f"{host} gave no answer: {type(error).__name__}") from None
         if status >= AN_ERROR if self.status is None else status != self.status:
             raise VendorFailed(f"{host} answered {status}")
-        return True
+        return None
+
+
+def _redirected_to(redirect: Redirected, host: str) -> str:
+    try:
+        to = urlsplit("" if redirect.location is None else redirect.location.reveal())
+        named = to.hostname
+    except ValueError:
+        # Not swallowed: an address that can't be read is no host, and the caller fails on it.
+        return ""
+    if to.scheme == "" and to.netloc == "" and to.path:
+        return host
+    return named if named is not None and to.scheme == "https" else ""
 
 
 def hosts_of(domains: Sequence[str]) -> tuple[str, ...]:

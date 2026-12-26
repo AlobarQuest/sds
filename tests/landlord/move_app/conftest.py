@@ -89,6 +89,13 @@ class Killed(BaseException):
     """The command's process is killed here."""
 
 
+class ServersDocker(FakeDocker):
+    """The fake Docker, on which nothing here may copy a database."""
+
+    def create_proof(self, name, new):
+        raise AssertionError("a move makes no copy of a database")
+
+
 @dataclass
 class Hand:
     """What the command did, in order, each act and each write once it's done; and after how many
@@ -205,7 +212,7 @@ class Moving:
     hand: Hand
     coolify: Deploying
     world: World
-    docker: FakeDocker
+    docker: ServersDocker
     site: Site = field(default_factory=Site)
     # Who's connected to the database beside the app.
     connected: list[str] = field(default_factory=lambda: ["127.0.0.1"])
@@ -305,8 +312,8 @@ class Moving:
 
     @property
     def apps_addresses(self):
-        on_it = self.docker.members(SHARED).items()
-        return [str(at) for i, at in on_it if self.docker.hosted[i].labels.get(APP_LABEL) == APP]
+        on_them = [*self.docker.members(SHARED).items(), *self.docker.members(OURS).items()]
+        return [str(at) for i, at in on_them if self.docker.hosted[i].labels.get(APP_LABEL) == APP]
 
     @property
     def databases(self):
@@ -360,7 +367,7 @@ def _done_by(hand, monkeypatch, target, name, act):
 @contextmanager
 def moving_landlord(folder, monkeypatch):
     folder.mkdir(exist_ok=True)
-    docker = FakeDocker(folder / "docker")
+    docker = ServersDocker(folder / "docker")
     hand = Hand()
     coolify = Deploying(docker, hand)
     hosting: Any = Coolify(HOST, Placed("made-up-coolify-token"), outbound(coolify))

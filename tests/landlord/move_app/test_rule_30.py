@@ -87,6 +87,7 @@ def test_rule_30_how_an_app_is_set_is_read():
         has_previews=False,
         has_a_fixed_name=False,
         has_a_fixed_address=False,
+        has_host_entries=False,
         publishes_a_port=False,
         has_more_names=False,
         deploys_on_a_push=False,

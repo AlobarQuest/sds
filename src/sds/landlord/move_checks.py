@@ -15,8 +15,9 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.outbound import Outbound
-from sds.landlord.app_standing import commit_in
+from sds.landlord.app_standing import commit_in, containers_of
 from sds.landlord.approval_file import Approval
 from sds.landlord.asks import Landlord
 from sds.landlord.clients import Client, ListError
@@ -32,6 +33,7 @@ from sds.landlord.move_fitness import (
     databases_setup,
     its_settings,
     neighbours,
+    served_names,
     where_its_code_is,
     who_else_uses,
 )
@@ -58,7 +60,8 @@ class MoveRefused(Exception):
 class Ready:
     """What the checks found, which the move goes by: the app's container, the commit it runs, the
     shared network it leaves for the client's own, each resource's limits by its uuid, what a
-    put-back needs, and the approved names that this move has recorded as created already."""
+    put-back needs, and the limits of each approved name that this move has recorded as created
+    already."""
 
     container: str
     commit: str
@@ -66,7 +69,7 @@ class Ready:
     apps_network: str
     limits: Mapping[str, Limits]
     before: Before
-    recorded: frozenset[str]
+    recorded: Mapping[str, Limits]
 
 
 @dataclass
@@ -100,7 +103,7 @@ class MoveChecks:
     def ready(self, approval: Approval, moves: Moves) -> Ready:
         """What the move goes by, or `MoveRefused`. Nothing here changes anything."""
         reasons, prepared = _Reasons(), prepared_before(moves, approval)
-        recorded: set[str] = set()
+        recorded: dict[str, Limits] = {}
         reasons.about("the kept list", lambda: self._kept(approval))
         reasons.about("the moves", lambda: _other_moves(approval, moves))
         reasons.about("who holds what", lambda: self._held(approval, prepared, recorded))
@@ -111,21 +114,11 @@ class MoveChecks:
         stood: dict[str, Stood] = {}
         reasons.about("its containers", lambda: self._containers(approval, standing, stood))
         reasons.stop_here()
-        app, hosting = approval.app.uuid, self.landlord.hosting
+        app = approval.app.uuid
         commit = commit_in(stood[app].container.image)
         limits = {uuid: each.limits for uuid, each in stood.items()}
-        for each in approval.databases:
-            reasons.about(
-                f"how the database {each.name} is set",
-                lambda it=each: databases_setup(hosting, it.name, it.uuid, stood[it.uuid]),
-            )
-        reasons.about("how the app is set", lambda: apps_setup(hosting, app, stood[app]))
-        reasons.about("whose its code is", lambda: where_its_code_is(hosting, client, app))
-        reasons.about("its commit", lambda: self._commit(client, app, commit, prepared))
-        reasons.about("what runs beside it", lambda: self._beside(approval, stood))
-        reasons.about(
-            "the share", lambda: self._share(approval, client, limits, frozenset(recorded))
-        )
+        self._how_it_runs(reasons, approval, client, stood, prepared)
+        reasons.about("the share", lambda: self._share(approval.client, client, limits, recorded))
         reasons.about("its own address", lambda: self._answers(app))
         reasons.stop_here()
         if commit is None or client.hosting is None:
@@ -139,8 +132,61 @@ class MoveChecks:
             apps_network=client.hosting.apps_network,
             limits=limits,
             before=Before(self._pin(app), containers, limits),
-            recorded=frozenset(recorded),
+            recorded=recorded,
         )
+
+    def still_ready(self, approval: Approval, moving: Move) -> None:
+        """`MoveRefused` unless all is as it was approved, before a deployment that a run before
+        this one didn't start: the move may have rested for days, with each database on the client's
+        network too."""
+        reasons = _Reasons()
+        client, standing = self._found(approval)
+        ours = moving.apps_network
+        reasons.about("the list", lambda: self._fresh(approval, standing, besides=ours))
+        stood: dict[str, Stood] = {}
+        reasons.about("its containers", lambda: self._containers(approval, standing, stood))
+        reasons.stop_here()
+        self._how_it_runs(reasons, approval, client, stood, moving)
+        reasons.stop_here()
+
+    def others_connected(self, moving: Move) -> str | None:
+        """Who but the app, which is on the client's network by now, still uses one of its databases
+        and would be cut off once it has moved; None for nobody."""
+        running = [each for each in containers_of(self.docker, moving.app) if each.running]
+        if len(running) != 1:
+            return f"the app has {len(running)} running containers, and should have one"
+        [app] = running
+        databases = {
+            each["name"]: each["uuid"]
+            for each in moving.record["resources"]
+            if each["kind"] == DATABASE
+        }
+        shared, ours = moving.resources[0].leaves, moving.apps_network
+        found = map(self.docker.inspect, databases.values())
+        its_own = {app.id, *(each.id for each in found if each is not None)}
+        beside = neighbours(self.docker, shared, its_own)
+        users = who_else_uses(self.docker, [shared, ours], app.id, databases, beside)
+        return "; ".join(users) or None
+
+    def _how_it_runs(
+        self,
+        reasons: _Reasons,
+        approval: Approval,
+        client: Client,
+        stood: Mapping[str, Stood],
+        begun: Move | None,
+    ) -> None:
+        app, hosting = approval.app.uuid, self.landlord.hosting
+        commit = commit_in(stood[app].container.image)
+        for each in approval.databases:
+            reasons.about(
+                f"how the database {each.name} is set",
+                lambda it=each: databases_setup(hosting, it.name, it.uuid, stood[it.uuid]),
+            )
+        reasons.about("how the app is set", lambda: apps_setup(hosting, app, stood[app]))
+        reasons.about("whose its code is", lambda: where_its_code_is(hosting, client, app))
+        reasons.about("its commit", lambda: self._commit(client, app, commit, begun))
+        reasons.about("what runs beside it", lambda: self._beside(approval, stood))
 
     def _found(self, approval: Approval) -> tuple[Client, Standing]:
         """The client, and what of the app and its databases runs here."""
@@ -178,15 +224,21 @@ class MoveChecks:
             if proofs.get(each.uuid) != Answer.PASSED.value:
                 yield f"no backup of the database {each.name} is proven good"
 
-    def _fresh(self, approval: Approval, standing: Standing) -> Iterator[str]:
+    def _fresh(self, approval: Approval, standing: Standing, besides: str = "") -> Iterator[str]:
+        """Whether a list made now is the approved one, but for the network `besides`, which the
+        move itself put the databases on."""
         listed = take_over_list(self.landlord, self.docker, approval.asked, standing)
+        for each in listed.content["databases"]:
+            each["networks"] = [network for network in each["networks"] if network != besides]
         yield from (f"a part of the list couldn't be read: {each}" for each in listed.unread)
         if listed.fingerprint != approval.list_fingerprint:
             yield "what runs now isn't what the approved list says"
 
-    def _held(self, approval: Approval, prepared: Move | None, recorded: set[str]) -> Iterator[str]:
+    def _held(
+        self, approval: Approval, prepared: Move | None, recorded: dict[str, Limits]
+    ) -> Iterator[str]:
         """Who holds what's approved. What this move recorded as created before it was stopped is
-        its own: the name goes in `recorded`."""
+        its own, and goes in `recorded`."""
         clients = self.landlord.clients
         in_place = clients.in_place()
         if in_place.answer is not Answer.PASSED:
@@ -202,7 +254,7 @@ class MoveChecks:
             ours = (record.get(CLIENT), record.get(UUID)) == (approval.client, each.uuid)
             holders = holders_of(each.uuid, listed, created)
             if ours and prepared is not None:
-                recorded.add(each.name)
+                recorded[each.name] = Limits(record[CPU_KEY], record[MEMORY_KEY])
             elif holders - {approval.client}:
                 yield f"{each.name} is another client's"
             elif holders:
@@ -249,13 +301,13 @@ class MoveChecks:
             stood[each.uuid] = read
 
     def _commit(
-        self, client: Client, app: str, commit: str | None, prepared: Move | None
+        self, client: Client, app: str, commit: str | None, begun: Move | None
     ) -> Iterator[str]:
         if commit is None:
             yield "the app's image doesn't say the one full commit it runs"
             return
-        if prepared is not None and prepared.record["commit"] != commit:
-            yield "the app runs another commit than when the move was prepared: put it back first"
+        if begun is not None and begun.record["commit"] != commit:
+            yield "the app runs another commit than when the move began: put it back first"
         deployed_from = self.landlord.hosting.app_branch(app)
         repository = client.repository_named(deployed_from.repository)
         code = self.landlord.launches.code
@@ -272,29 +324,31 @@ class MoveChecks:
         beside = neighbours(self.docker, network, ours)
         yield from its_settings(self.landlord.hosting, approval, self._public_names(), beside)
         databases = {each.name: each.uuid for each in approval.databases}
-        yield from who_else_uses(self.docker, network, app.id, databases, beside)
+        yield from who_else_uses(self.docker, [network], app.id, databases, beside)
 
     def _public_names(self) -> set[str]:
-        """Each public name this server serves, by the landlord's list and its settings."""
+        """Each public name this server serves, by the landlord's list and settings, and the
+        labels its proxy goes by."""
         listed = {
             name
             for each in self.landlord.clients.read().values()
             for name in (*each.public_names.change_manager, *each.public_names.apps)
         }
-        return listed | set(self.landlord.served_here)
+        return listed | set(self.landlord.served_here) | served_names(self.docker)
 
     def _share(
         self,
-        approval: Approval,
+        name: str,
         client: Client,
         limits: Mapping[str, Limits],
-        recorded: frozenset[str],
+        recorded: Mapping[str, Limits],
     ) -> Iterator[str]:
-        # One recorded already counts by its record.
-        adds = [limits[each.uuid] for each in approval.each if each.name not in recorded]
-        cpu = sum(each.cpu_millicores for each in adds)
-        memory = sum(each.memory_mib for each in adds)
-        if is_over_share(self.landlord.launches, approval.client, client, cpu, memory):
+        # One recorded already counts by its record, which this move writes again.
+        cpu = sum(each.cpu_millicores for each in limits.values())
+        memory = sum(each.memory_mib for each in limits.values())
+        cpu -= sum(each.cpu_millicores for each in recorded.values())
+        memory -= sum(each.memory_mib for each in recorded.values())
+        if is_over_share(self.landlord.launches, name, client, cpu, memory):
             yield "the app and its databases take more than the client's share has left"
 
 

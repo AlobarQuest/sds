@@ -107,14 +107,17 @@ class ClientList:
             records = read_records(self._journal)
             return self._in_use(records).with_created(records.whole)
 
-    def write_created(self, name: str, record: Mapping[str, Any]) -> None:
+    def write_created(self, name: str, record: Mapping[str, Any], *, is_new: bool = False) -> None:
         """Records the created resource `name`, unless the record would name what another client
-        holds, or a name already given: `JournalError`, and nothing is written."""
+        holds, or a name already given: `JournalError`, and nothing is written. One that `is_new`
+        never takes the place of a record that's there, which another process may have written."""
         with self._held():
             records = read_records(self._journal)
             created = records.for_client(record[CLIENT])
             if name in records.damaged:
                 raise JournalError("a create can't be recorded: a damaged record holds its name")
+            if is_new and name in records.whole:
+                raise JournalError("a create can't be recorded: another record holds its name")
             # The list is judged without the new record, so a refusal is the record's, not its.
             clients, recorded = self._in_use(records), {**created, name: record}
             before = held_twice(clients, created, self._served_here)

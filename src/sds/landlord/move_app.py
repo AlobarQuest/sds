@@ -18,11 +18,14 @@ that the record names (`hold_moves`):
 3. It writes `moving`, with the app's containers from before, and waits until each database is on
    both networks.
 4. It deploys the very commit that runs, and waits until one new container, healthy, is all that
-   runs of the app, on the client's network alone, and the app answers at its own address.
-5. It writes `moved`, and waits until the databases have left the shared network.
+   runs of the app, on the client's network alone, the app answers at its own address, and nothing
+   else is connected to its databases.
+5. It writes `moved`, waits until the databases have left the shared network, and looks at the app
+   once more.
 
 It can be run again after it was stopped anywhere, with the same approval: it goes on from the state
-it left, at the commit the record gives (rule 21). It holds the takeover's lock throughout, and the
+it left, at the commit the record gives (rule 21). It checks again before it deploys, since the move
+may have rested since. It holds the takeover's lock throughout, and the
 records' lock for each read and write of one alone, always in that order.
 
 Its last log line gives the answer: passed, exit 0; failed, exit 1, when it's refused, when the
@@ -51,7 +54,7 @@ from sds.landlord.docker_moving import DockerForMoves
 from sds.landlord.journal import JournalError
 from sds.landlord.logs import log
 from sds.landlord.move_checks import MoveChecks, MoveRefused, Ready, move_of
-from sds.landlord.move_steps import HeldUp, MoveSteps, shared_network_of
+from sds.landlord.move_steps import SETTLE_SECONDS, HeldUp, MoveSteps, shared_network_of
 from sds.landlord.moves import Move, State
 from sds.landlord.put_back_app import put_back
 from sds.landlord.settings import SettingError, settings_from
@@ -135,13 +138,29 @@ def move(steps: MoveSteps, approval: Approval) -> str:
         raise MoveRefused("its put-back is under way: finish that first")
     if found is not None and found.state is not State.PUT_BACK and not _is_for(found, approval):
         raise MoveRefused("its move is under way for another approval: put it back first")
+    checks = MoveChecks(steps.landlord, steps.docker, steps.outbound)
     if found is None or found.state in (State.PREPARED, State.PUT_BACK):
-        checks = MoveChecks(steps.landlord, steps.docker, steps.outbound)
         found = _begin(steps, approval, checks.ready(approval, moves))
+    elif found.state is State.MOVING and _is_to_be_deployed(steps, found):
+        _check_again(checks, approval, found)
     if found.state is State.MOVING:
-        found = _bring_over(steps, found)
+        found = _bring_over(steps, checks, found)
     steps.wait_for_the_databases(found, found.apps_network)
+    # Looked at on each run, once its databases have left the shared network.
+    steps.wait_until_it_stands(found, found.apps_network)
     return f"the app is on {found.apps_network} at {found.record['commit']}"
+
+
+def _is_to_be_deployed(steps: MoveSteps, moving: Move) -> bool:
+    """Whether no run before this one has deployed the app, or none that did has it up."""
+    return not steps.is_deploying(moving) and not new_ones(steps.docker, moving)
+
+
+def _check_again(checks: MoveChecks, approval: Approval, moving: Move) -> None:
+    try:
+        checks.still_ready(approval, moving)
+    except MoveRefused as error:
+        raise HeldUp(f"{error}; mend that and run it again, or put the app back") from None
 
 
 def _is_for(found: Move, approval: Approval) -> bool:
@@ -170,14 +189,15 @@ def _begin(steps: MoveSteps, approval: Approval, ready: Ready) -> Move:
     steps.check_the_stop(approval.client)
     prepared = steps.records.write(State.PREPARED, _record(steps, approval, ready))
     for each in approval.each:
-        if each.name in ready.recorded:
-            continue
         kind, limits = _kind(approval, each.uuid), ready.limits[each.uuid]
+        if ready.recorded.get(each.name) == limits:
+            continue
         steps.landlord.clients.write_created(
             each.name,
             created_record(
                 approval.client, kind, each.uuid, limits.cpu_millicores, limits.memory_mib
             ),
+            is_new=each.name not in ready.recorded,
         )
     containers = containers_of(steps.docker, approval.app.uuid)
     if [each.id for each in containers if each.running] != [ready.container]:
@@ -216,11 +236,10 @@ def _kind(approval: Approval, uuid: str) -> str:
     return APP if uuid == approval.app.uuid else DATABASE
 
 
-def _bring_over(steps: MoveSteps, moving: Move) -> Move:
+def _bring_over(steps: MoveSteps, checks: MoveChecks, moving: Move) -> Move:
     """Brings the app up on the client's network, and writes `moved`."""
     steps.wait_for_the_databases(moving, shared_network_of(moving), moving.apps_network)
-    # A run before this one may have deployed it already.
-    if not steps.is_deploying(moving) and not new_ones(steps.docker, moving):
+    if _is_to_be_deployed(steps, moving):
         steps.deploy(moving)
     steps.wait_for_the_deployment(moving)
     if not new_ones(steps.docker, moving):
@@ -229,6 +248,7 @@ def _bring_over(steps: MoveSteps, moving: Move) -> Move:
             "look at the deployment in the hosting, then run this again or put the app back"
         )
     steps.wait_until_it_stands(moving, moving.apps_network)
+    steps.pace.until(lambda: checks.others_connected(moving), SETTLE_SECONDS)
     steps.check_the_stop(moving.client)
     return steps.records.write(State.MOVED, moving.record)
 

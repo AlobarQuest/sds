@@ -43,8 +43,8 @@ def test_a_whole_move_does_each_thing_in_its_order(moving):
     assert moving.hand.did == THE_MOVE
     assert (moving.apps, moving.databases) == ([(OURS,)], {OURS})
     assert moving.coolify.deployed == [COMMIT]
-    # It was asked at its own address before the move, and after it.
-    assert moving.site.asked.count("https://shop.example.test/health") == 2
+    # It was asked at its own address before the move, and again before and after `moved`.
+    assert moving.site.asked.count("https://shop.example.test/health") == 3
 
 
 def test_the_landlords_records_give_the_client_the_app_and_its_database(moving):
@@ -135,7 +135,9 @@ def test_a_new_container_at_another_commit_is_never_taken_as_moved(moving):
         moving.coolify.deployed[-1:] = [OTHER_COMMIT]
 
     moving.then += [lambda: None, another]
-    assert moving.move().answer is Answer.COULDNT_CHECK
+    result = moving.move()
+    assert result.answer is Answer.FAILED
+    assert "the app runs another commit than the move's" in result.reason
     assert moving.record()["state"] == "moving"
 
 

@@ -53,6 +53,12 @@ def test_a_setting_that_names_a_public_name(value, named):
         ("https://192.0.2.1", True),
         ("https://9.9.9.9", False),
         ("cache-control: no", False),
+        ("cache://made-up", False),
+        ("root:pw@tcp(cache:3306)/app", True),
+        ('{"host":"cache","port":6379}', True),
+        ('"cache"', True),
+        ("a.cache", False),
+        ('{"host":"10.0.1.5"}', True),
     ],
 )
 def test_a_setting_that_names_a_private_host(value, named):
@@ -77,7 +83,17 @@ def test_an_app_is_asked_at_each_address_for_its_health_checks_path():
 CHECK = HealthCheck("/up", 204)
 
 
-@pytest.mark.parametrize("reply", [Reply(200, b""), Reply(500, b""), Reply(302, b"", "/x")])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        Reply(200, b""),
+        Reply(500, b""),
+        Reply(302, b"", "/x"),
+        Reply(302, b""),
+        Reply(302, b"", "https://elsewhere.example.test/"),
+        Reply(302, b"", "http://a.example.test/"),
+    ],
+)
 def test_an_app_that_doesnt_answer_as_its_health_check_does_fails(reply):
     with pytest.raises(VendorFailed):
         _asked(own_address(("https://a.example.test",), CHECK), reply)
@@ -105,3 +121,26 @@ def test_who_is_connected_is_read_from_the_whole_server(taking):
     code, output, errors = taking.docker._local(connected_command(30), b"")
     assert (code, errors) == (0, b"")
     assert "127.0.0.1" in json.loads(output)
+
+
+def test_addresses_that_only_redirect_to_each_other_fail():
+    address = own_address(("https://a.example.test", "https://b.example.test"), CHECK)
+    to_b, to_a = (Reply(302, b"", f"https://{each}.example.test/") for each in ("b", "a"))
+    with pytest.raises(VendorFailed):
+        _asked(address, to_b, to_a)
+
+
+def test_with_a_command_for_its_health_check_a_redirect_to_its_own_page_will_do():
+    address = own_address(("https://a.example.test",), HealthCheck(None, 200))
+    assert _asked(address, Reply(302, b"", "/sign-in")) == ["https://a.example.test/"]
+
+
+def test_a_user_that_may_not_see_every_other_isnt_taken_as_nobody_connected(taking):
+    role = f"{taking.server.prefix}_sees_little"
+    taking.server.run(f"CREATE ROLE {role} NOLOGIN")
+    try:
+        given = f"SET ROLE {role}; " + connected_command(30)[-1]
+        code, output, _ = taking.docker._local((*connected_command(30)[:-1], given), b"")
+        assert (code, output.strip()) == (0, b"")
+    finally:
+        taking.server.run(f"DROP ROLE IF EXISTS {role}")

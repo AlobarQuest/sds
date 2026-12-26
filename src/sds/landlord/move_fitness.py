@@ -26,6 +26,8 @@ from sds.landlord.vendors import Hosting, VendorFailed
 COMPOSE_SERVICE: Final = "com.docker.compose.service"
 # Docker names each container by the first characters of its id too.
 SHORT_ID: Final = 12
+# The label of each container that the proxy serves.
+SERVES: Final = "traefik.enable"
 # Where the proxy's labels give the public names a container serves.
 SERVED: Final = re.compile(r"Host\(([^)]*)\)")
 A_NAME: Final = re.compile(r"[`\"']([^`\"']+)[`\"']")
@@ -40,15 +42,16 @@ class Neighbours:
     def names(self) -> frozenset[str]:
         return frozenset(name for each in self.on_it for name in each.names)
 
-    def public_names(self) -> frozenset[str]:
-        """Every public name that the proxy's labels on them give."""
-        return frozenset(
-            name.lower()
-            for each in self.on_it
-            for value in each.container.labels.values()
-            for hosts in SERVED.findall(value)
-            for name in A_NAME.findall(hosts)
-        )
+
+def served_names(docker: MovingDocker) -> frozenset[str]:
+    """Every public name that the proxy's labels give, on any container of the server's."""
+    return frozenset(
+        name.lower()
+        for each in docker.containers(SERVES)
+        for value in each.labels.values()
+        for hosts in SERVED.findall(value)
+        for name in A_NAME.findall(hosts)
+    )
 
 
 def neighbours(docker: MovingDocker, network: str, ours: Collection[str]) -> Neighbours:
@@ -71,20 +74,18 @@ def apps_setup(hosting: Hosting, app: str, stood: Stood) -> Iterator[str]:
         yield "the app's health check is off"
     elif stood.health != HEALTHY:
         yield "the app isn't healthy now"
-    if setup.has_previews:
-        yield "the app has previews on"
-    if setup.has_a_fixed_name:
-        yield "the app's container has a fixed name"
-    if setup.has_a_fixed_address:
-        yield "the app's container has a fixed address"
-    if setup.publishes_a_port or stood.publishes_a_port:
-        yield "the app publishes a port of the server's"
-    if setup.has_more_names or _more_names(stood):
-        yield "the app has other names on its network"
-    if setup.deploys_on_a_push:
-        yield "a push deploys the app"
-    if hosting.deployments(app).under_way:
-        yield "a deployment of the app is under way"
+    publishes = setup.publishes_a_port or stood.publishes_a_port
+    found = {
+        "the app has previews on": setup.has_previews,
+        "the app's container has a fixed name": setup.has_a_fixed_name,
+        "the app's container has a fixed address": setup.has_a_fixed_address,
+        "the app is given host entries of its own": setup.has_host_entries,
+        "the app publishes a port of the server's": publishes,
+        "the app has other names on its network": setup.has_more_names or _more_names(stood),
+        "a push deploys the app": setup.deploys_on_a_push,
+        "a deployment of the app is under way": hosting.deployments(app).under_way,
+    }
+    yield from (reason for reason, is_so in found.items() if is_so)
 
 
 def databases_setup(hosting: Hosting, name: str, uuid: str, stood: Stood) -> Iterator[str]:
@@ -126,7 +127,7 @@ def its_settings(
     if variables.hidden:
         yield f"settings whose value the hosting hides: {_said(sorted(variables.hidden))}"
     values = variables.settings.values
-    if named := naming_public(values, {*public, *beside.public_names()}):
+    if named := naming_public(values, public):
         yield f"settings that name this server's own public names: {_said(named)}"
     databases = {each.uuid for each in approval.databases}
     if named := naming_private(values, beside.names() - databases):
@@ -150,18 +151,22 @@ def _said(settings: Sequence[str]) -> str:
 
 
 def who_else_uses(
-    docker: MovingDocker, network: str, app: str, databases: Mapping[str, str], beside: Neighbours
+    docker: MovingDocker,
+    networks: Sequence[str],
+    app: str,
+    databases: Mapping[str, str],
+    beside: Neighbours,
 ) -> Iterator[str]:
     """What but the app, by its container's id `app`, uses one of `databases`, each uuid by its
-    name."""
-    addresses = docker.members(network)
-    own = addresses.get(app)
-    if own is None:
-        raise VendorFailed("Docker doesn't give the app's address on the shared network")
-    known = {address: container for container, address in addresses.items()}
+    name, on the `networks` they're on."""
+    members = [item for network in networks for item in docker.members(network).items()]
+    own = {address for container, address in members if container == app and address is not None}
+    if not own:
+        raise VendorFailed("Docker doesn't give the app's address beside its databases")
+    known = {address: container for container, address in members}
     names = {each.container.id: each.container.name for each in beside.on_it}
     for name, uuid in databases.items():
-        for address in sorted(connected_to(docker, uuid) - {own}):
+        for address in sorted(connected_to(docker, uuid) - own):
             who = names.get(known.get(address, ""), "an address that no container beside it has")
             yield f"the database {name} has another user connected: {who}"
         for each in beside.on_it:

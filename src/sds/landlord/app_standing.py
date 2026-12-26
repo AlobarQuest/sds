@@ -43,9 +43,17 @@ def new_ones(docker: MovingDocker, move: Move) -> list[Container]:
     ]
 
 
+def runs_another_commit(docker: MovingDocker, move: Move) -> bool:
+    """Whether a running container of the app's is of another commit than the move's, or doesn't say
+    which: someone else deployed it."""
+    running = [docker.stood(e.id) for e in containers_of(docker, move.app) if e.running]
+    commits = {commit_in(each.container.image) for each in running if each is not None}
+    return bool(commits - {move.record["commit"]})
+
+
 def why_not_standing(docker: MovingDocker, move: Move, network: str) -> str | None:
-    """Why the app doesn't stand on `network` alone, well, at the move's commit, and as its one
-    running container; None when it does."""
+    """Why the app doesn't stand on `network` alone, well, and as its one running container; None
+    when it does. `runs_another_commit` says whether it's at the move's commit."""
     running = [each for each in containers_of(docker, move.app) if each.running]
     if len(running) != 1:
         return f"the app has {len(running)} running containers, and should have one"
@@ -57,8 +65,6 @@ def why_not_standing(docker: MovingDocker, move: Move, network: str) -> str | No
     stood = docker.stood(container.id)
     if stood is None:
         return "the app's container has gone"
-    if commit_in(stood.container.image) != move.record["commit"]:
-        return "the app runs another commit than the move's"
     if stood.health != HEALTHY:
         return "the app's container isn't healthy"
     return None

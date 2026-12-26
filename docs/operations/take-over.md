@@ -138,6 +138,8 @@ and a fake Docker.
    ```
 
    Whatever uses it from the shared network, or through the server's own address, stops reaching it once it has moved.
+   The command also misses a public name that the proxy serves from a file of its own or by a pattern, and a setting
+   that the app reads from a mounted file. Look for both.
 5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
    is clear.**
 
@@ -171,9 +173,9 @@ running until it ends.
 4. **It writes `moving`**, and waits until the landlord has put each database on both networks.
 5. **It deploys the commit that runs**, pinned. The old container serves until the new one is healthy. The landlord puts
    the new one on the client's network as it starts.
-6. **It waits** until that one is the only one, is healthy, and is on the client's network alone, and until the app
-   answers at its own address.
-7. **It writes `moved`**, and waits until the databases have left the shared network.
+6. **It waits** until that one is the only one, is healthy, and is on the client's network alone, until the app
+   answers at its own address, and until nothing but the app uses its databases.
+7. **It writes `moved`**, waits until the databases have left the shared network, and looks at the app once more.
 
 The last line, `takeover move ended`, holds the answer:
 
@@ -184,7 +186,8 @@ The last line, `takeover move ended`, holds the answer:
 | 3 | `couldn't check` | `reason` says what couldn't be read or didn't happen in time |
 
 **Run it again** with the same approval after anything but a refusal: that's always safe. It goes on from the state it
-left, and never deploys another commit. Look at a deployment that failed in Coolify first. To give up instead,
+left, and never deploys another commit. Before it deploys, it makes its checks again: one that fails now holds it, with
+`it isn't done` and the reason. Look at a deployment that failed in Coolify first. To give up instead,
 [put the app back](#putting-the-app-back).
 
 **The Warden's stop** holds it before it starts, before the deployment, and before it writes `moved`. A stop that can't
@@ -206,6 +209,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `the app's health check is off`, `the app isn't healthy now` | Turn the health check on in Coolify, deploy, and wait until it's healthy |
 | `the app has previews on`, `a push deploys the app` | Turn it off in Coolify |
 | `… has a fixed name`, `… a fixed address`, `… other names on its network` | Take the container name, the `--ip` option, or the network aliases out in Coolify, and deploy. If something else uses that name, it has to stop first |
+| `the app is given host entries of its own` | Take the `--add-host` option out in Coolify, and deploy. The app has to reach that host another way first |
 | `… publishes a port of the server's`, `the database … is public` | Take it out in Coolify, once nothing uses it |
 | `the app isn't on one shared network alone`, `… isn't on the app's shared network alone` | Take the container off the other network, once nothing there needs it |
 | `the app isn't on a network the hosting shares` | It's on a client's network already. Ask the Warden |
@@ -220,11 +224,11 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `settings that name a database the approval doesn't`, `settings whose database couldn't be told`, `settings whose value the hosting hides` | Look at each one in Coolify. Give each database of the app's to the list, or unlock the setting |
 | `the database … has another user connected`, `the database … is in the settings of …` | Find out what it is. It has to stop using the database, or the app can't be moved |
 | `… is another client's`, `… is on this client's list already`, `the name … is taken` | Give another name, or ask the Warden whose it is. If a put-back was stopped before it ended, run it again |
-| `another move is under way`, `another move names the app or a database` | Finish that move, or its put-back |
+| `another move is under way`, `another move names the app or a database` | Finish that move, or its put-back. If it's one that was put back, its record still counts: tell the Warden |
 | `a move's record is damaged` | Don't edit it. Tell the Warden |
-| `the app runs another commit than when the move was prepared`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
+| `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
 | `its put-back is under way` | Run the put-back until it passes |
-| `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to one that does |
+| `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to another of them that does. A redirect elsewhere refuses |
 | `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read |
 
 ## Putting the app back
@@ -246,10 +250,13 @@ It works from any state, and when the new app is unhealthy or never came up.
 1. **It says what it will do**, in the line `what the put-back will do`.
 2. **It writes `putting_back`**, and puts each database on the shared network too.
 3. **It deploys the same commit**, unless the app stands well on the shared network already. It waits until the app is
-   healthy there and answers at its own address.
+   healthy there and answers at its own address. It never deploys over another commit: with `someone deployed another
+   commit than the move's`, deploy the commit the app should run in Coolify, and run the put-back again.
 4. **It sets the pin in Coolify** to what it was before the move.
 5. **It writes `put_back`.** Only then does it take the databases off the client's network, and remove the landlord's
    records of the app and its databases, naming each first.
+
+A move that got no further than `prepared` left the app alone, so its put-back does too: it goes straight to 5.
 
 The answers and exit codes are the move's, and so is running it again. `failed` with `no move of the app is recorded`
 means there's nothing to put back. The Warden's stop holds its deployment. If the app doesn't come up on the shared

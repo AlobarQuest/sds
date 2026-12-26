@@ -28,8 +28,9 @@ SELECT coalesce(json_agg(datname ORDER BY datname), '[]') FROM pg_database
   WHERE NOT datistemplate AND datname <> current_database();
 """
 CONNECTED: Final = """
-SELECT coalesce(json_agg(DISTINCT host(client_addr)), '[]') FROM pg_stat_activity
-  WHERE client_addr IS NOT NULL;
+SELECT CASE WHEN pg_has_role('pg_read_all_stats', 'member')
+  THEN coalesce(json_agg(DISTINCT host(client_addr)) FILTER (WHERE client_addr IS NOT NULL), '[]')
+  END FROM pg_stat_activity;
 """
 PREPARE: Final = (
     "timeout {seconds} psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 "
@@ -53,7 +54,7 @@ def others_command(seconds: int) -> tuple[str, ...]:
 
 def connected_command(seconds: int) -> tuple[str, ...]:
     """A line of JSON: the address of each client connected to the server over a network, whichever
-    of its databases it uses."""
+    of its databases it uses; nothing when the server's user isn't let see every other's."""
     return of_the_default(READ_ONLY + CONNECTED, seconds)
 
 

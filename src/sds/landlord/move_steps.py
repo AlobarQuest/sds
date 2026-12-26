@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Final
 
 from sds.identity_and_secrets.outbound import Outbound
-from sds.landlord.app_standing import why_not_standing
+from sds.landlord.app_standing import runs_another_commit, why_not_standing
 from sds.landlord.asks import Landlord
 from sds.landlord.created import DATABASE
 from sds.landlord.docker_moving import MovingDocker
@@ -70,6 +70,8 @@ class MoveSteps:
     def wait_until_it_stands(self, move: Move, network: str) -> None:
         """Until the app stands on `network` alone, and answers at its own address."""
         self.pace.until(lambda: why_not_standing(self.docker, move, network), SETTLE_SECONDS)
+        if network == move.apps_network and runs_another_commit(self.docker, move):
+            raise HeldUp("the app runs another commit than the move's: someone else deployed it")
         address = address_of(self.landlord.hosting, move.app)
         self.pace.until(lambda: address.ask(self.outbound), SETTLE_SECONDS)
 

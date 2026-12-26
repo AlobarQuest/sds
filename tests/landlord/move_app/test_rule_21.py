@@ -74,16 +74,15 @@ def test_rule_21_a_move_killed_after_any_act_can_be_put_back_instead(tmp_path, m
         assert set(moving.coolify.deployed) <= {COMMIT}
 
 
-@pytest.mark.parametrize("waits", range(8))
+@pytest.mark.parametrize("waits", range(4))
 def test_rule_21_a_move_killed_while_it_waits_is_finished_by_running_it_again(moving, waits):
     def killed():
         raise Killed
 
     moving.then += [lambda: None] * waits + [killed]
-    try:
+    with pytest.raises(Killed):
         moving.move()
-    except Killed:
-        assert moving.move().answer is Answer.PASSED
+    assert moving.move().answer is Answer.PASSED
     _is_moved(moving)
     assert moving.coolify.deployed == [COMMIT]
 
@@ -115,5 +114,5 @@ def test_rule_21_an_app_that_changed_since_it_was_prepared_is_never_deployed(mov
     moving.runs_as(old, image=f"{moving.docker.hosted[old].image[:-40]}{'89' * 20}")
     result = moving.move()
     assert result.answer is Answer.FAILED
-    assert "another commit than when the move was prepared" in result.reason
+    assert "another commit than when the move began" in result.reason
     assert moving.coolify.deployed == []

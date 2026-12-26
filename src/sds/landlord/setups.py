@@ -38,6 +38,7 @@ class AppSetup:
     has_previews: bool
     has_a_fixed_name: bool
     has_a_fixed_address: bool
+    has_host_entries: bool
     publishes_a_port: bool
     has_more_names: bool
     deploys_on_a_push: bool

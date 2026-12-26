@@ -94,7 +94,7 @@ def both(*changes):
     return change
 
 
-NEIGHBOUR = "0d" * 32
+SERVED = {"traefik.enable": "true"}
 ELSEWHERE = {"app": "otherappuuid", "resources": [resource("app", "otherappuuid")]}
 SHARES_IT = {
     "app": "otherappuuid",
@@ -162,6 +162,10 @@ REFUSED = {
         coolify(APPS, custom_docker_run_options="--ip 10.0.1.9"),
         "a fixed address",
     ),
+    "a host entry": (
+        coolify(APPS, custom_docker_run_options="--add-host=cache:10.0.1.9"),
+        "host entries of its own",
+    ),
     "a published port": (coolify(APPS, ports_mappings="8080:80"), "publishes a port"),
     "a port that Docker publishes": (stands(OLD, publishes_a_port=True), "publishes a port"),
     "a database's published port": (
@@ -225,7 +229,7 @@ REFUSED = {
     ),
     "a public name of a container beside it": (
         both(
-            beside(labels={"traefik.http.routers.x.rule": "Host(`x.example.test`)"}),
+            beside(labels={"traefik.http.routers.x.rule": "Host(`x.example.test`)", **SERVED}),
             setting("CALLS", "https://x.example.test"),
         ),
         "settings that name this server's own public names: CALLS",
