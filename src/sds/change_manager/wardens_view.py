@@ -12,16 +12,19 @@ the client's works or answer forms (rule 26).
 `GET /warden` is the list of this client's works. Signed out, or with a client's session, it's a
 page that links to the Warden's sign-in, and reads nothing; so is every page of the view. Signed in
 as the Warden, it reads a page of the works by the instance's Warden's reads (`wire.WARDENS_READS`)
-with the Warden's token: each onboarding proposed, linked to its page, then every work that waits
-for a person, the client or the Warden, then the page's works, newest first, each with its member
-and whom it waits for, linked to its page, and each work met that couldn't be read. `?page=<number>`
-says which page, as on the client's (`page_routes`).
+with the Warden's token: a link to the client's directives and version limits, each onboarding
+proposed, linked to its page, then every work that waits for a person, the client or the Warden,
+then the page's works, newest first, each with its member and whom it waits for, linked to its page,
+and each work met that couldn't be read. `?page=<number>` says which page, as on the client's
+(`page_routes`).
 
 `GET /warden/works/{work}` is one work with its record, from a read of that work alone: its member,
-where it stands, each proposal version's fingerprint and parts, and what happened.
-`GET /warden/onboarding/{member}` is the onboarding proposed for a member (D-174), from a read of it
+where it stands, each proposal version's fingerprint and parts, and what happened. `GET
+/warden/onboarding/{member}` is the onboarding proposed for a member (D-174), from a read of it
 alone: its fingerprint, footprint, what's missing, each feature's readiness, and the client's
-answer, or that there's none. A name with no work or no onboarding is a 404 page.
+answer, or that there's none. `GET /warden/directives` is each onboarded member's directives,
+version limits, and switched-off house rules, as the client's page shows them (`directive_pages`)
+and with no form. A name with no work or no onboarding is a 404 page.
 
 A work's page has a form to close it, to retry it, and to lift its hold, each with a box to confirm
 (`act_forms`), and each only while the read says the act has an effect. Each posts to `POST
@@ -45,10 +48,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from sds.change_manager import act_text
+from sds.change_manager import act_text, directive_text
 from sds.change_manager import page_text as text
 from sds.change_manager.act_forms import WARDENS_FORMS, is_confirmed, wardens_forms
 from sds.change_manager.caller import Caller, Exposure, ReadAnswer, Work
+from sds.change_manager.directive_pages import directives_link, members_shown
 from sds.change_manager.onboarding_pages import wardens_onboarding
 from sds.change_manager.page_routes import NONE_BY_THE_NAME, page_asked
 from sds.change_manager.pages import (
@@ -71,6 +75,7 @@ from sds.change_manager.posted_form import form_body
 from sds.change_manager.reading import ListedOnboarding, ListedWork, Page, UnreadWork
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in_parts import (
+    DIRECTIVES_PATH,
     ONBOARDING_PATH,
     WARDENS_PATH,
     WARDENS_SIGN_IN_PATH,
@@ -84,6 +89,7 @@ from sds.intake.answers import Refusal, Taken
 
 WARDENS_WORKS_PATH: Final = f"{WARDENS_PATH}{WORKS_PATH}"
 WARDENS_ONBOARDING_PATH: Final = f"{WARDENS_PATH}{ONBOARDING_PATH}"
+WARDENS_DIRECTIVES_PATH: Final = f"{WARDENS_PATH}{DIRECTIVES_PATH}"
 WAITS_FOR_TEXT: Final = {
     THE_CLIENT: f" {text.WAITS_FOR_THE_CLIENT}",
     THE_WARDEN: f" {text.WAITS_FOR_THE_WARDEN}",
@@ -107,6 +113,7 @@ def wardens_page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIR
     routes = APIRouter()
     for path, shown in (
         (WARDENS_PATH, pages.all_work),
+        (WARDENS_DIRECTIVES_PATH, pages.directives),
         (f"{WARDENS_WORKS_PATH}/{{work:path}}", pages.one_work),
         (f"{WARDENS_ONBOARDING_PATH}/{{member:path}}", pages.one_onboarding),
     ):
@@ -153,6 +160,17 @@ class _WardensPages:
         if number > read.given.pages:
             return _said(404, text.NO_SUCH_PAGE)
         return _all_work(read.given)
+
+    def directives(self, _request: Request, token: SecretValue) -> Response | ReadAnswer[Any]:
+        read = self._caller.read_parts(WARDENS_READS, token)
+        if read.taken is Taken.COULDNT_CHECK:
+            return _said(503, directive_text.COULDNT_READ)
+        if read.given is None:
+            return read
+        body = (
+            f"<p>{directive_text.WARDENS_SAYS}</p>{members_shown(read.given, forms=False)}{_back()}"
+        )
+        return page(200, directive_text.HEADING, body, signed_in=True)
 
     def one_work(self, request: Request, token: SecretValue) -> Response | ReadAnswer[Any]:
         name = request.path_params["work"]
@@ -269,6 +287,7 @@ def _all_work(listed: Page) -> Response:
     works = works_list(text.WARDENS_ALL_WORKS, listed.works, _listed)
     works = works or no_works(listed, text.WARDENS_NO_WORKS)
     body = (
+        f"{directives_link(WARDENS_DIRECTIVES_PATH)}"
         f"<h2>{text.WARDENS_ONBOARDINGS}</h2>{_onboardings(listed.onboardings)}"
         f"{works_list(text.WARDENS_WAITING, listed.waiting, _listed)}{works}"
         f"{page_links(WARDENS_PATH, listed)}{unread_list(listed.unread)}"

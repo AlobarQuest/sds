@@ -28,5 +28,5 @@ def test_rule_26_each_checker_sees_only_its_own_read(
     for path in EACH_READ:
         read(path)
         read(path.removeprefix("/warden"), headers(token=token))
-    assert wardens_checker.asked == [wardens_token] * 3
-    assert checker.asked == [token] * 3
+    assert wardens_checker.asked == [wardens_token] * len(EACH_READ)
+    assert checker.asked == [token] * len(EACH_READ)

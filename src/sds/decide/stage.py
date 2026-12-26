@@ -14,7 +14,10 @@ covers; the approval is a house rule's when any house rule covers, since house r
 whether or not the client has a directive, and a directive's otherwise. A version that names no
 member is the client's instance's own work, a rotation (HQ's answer to B2, 2026-12-16): no member's
 directives are read, and the house rules that cover its kind approve it (house rules 1 and 2). Not
-covered, it asks the client, as for a request. Once the client has answered after that call, their
+covered, because the house rule that covers its kind is turned off for the member, such as a restart
+or a backup that came in just before the switch, nothing was needed: the line names the rule, the
+client isn't asked, and nothing was changed. Otherwise, not covered, it asks the client, as for a
+request. Once the client has answered after that call, their
 answer decides, as for a request, and what covers isn't read again: a directive that covers by then
 neither overrides their refusal nor stands in for their approval. An answer with no call before it
 is an error by name; the "add an answer" path never adds one.
@@ -154,6 +157,8 @@ class DecideStage:
             what = "what covers the work can't be read"
             raise CouldntCheckError(given.work, what, f": {covers.reason}")
         if covers.answer is Coverage.NOT_COVERED:
+            if covers.turned_off:
+                return _switched_off(stored, covers.turned_off)
             return _call_the_client(given, stored)
         return _covered(stored, covers.by)
 
@@ -203,6 +208,17 @@ def _covered(stored: Proposed, by: tuple[Directive | HouseRule, ...]) -> Returne
         f"proposal version {stored.number} ({fingerprint(stored.version)}) is covered by "
         + ", ".join(named),
         facts=(APPROVED_BY.said(approval),),
+    )
+
+
+def _switched_off(stored: Proposed, rules: tuple[HouseRule, ...]) -> Returned:
+    """Decide's "nothing was needed" line for work that only a house rule turned off for the member
+    would have covered. It names the version, its fingerprint, and the rule."""
+    named = " and ".join(f"house rule {rule.number}" for rule in rules)
+    return Returned(
+        Outcome.NOTHING_NEEDED,
+        f"{named} is switched off for the member, so nothing was changed under proposal version "
+        f"{stored.number} ({fingerprint(stored.version)})",
     )
 
 

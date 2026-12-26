@@ -13,6 +13,7 @@ from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.orchestrator.stages import Stage
 from sds.record.errors import UnreadableEntryError
 from tests.intake.unread_work.conftest import UNREAD, A, B, C
+from tests.members_and_directives.changes_in_force.conftest import switch
 
 
 def unread(reports, kind):
@@ -40,6 +41,16 @@ def test_rule_21_an_unread_work_holds_back_its_own_members_restart_alone(flow):
 
 
 def test_rule_21_an_unread_work_holds_back_its_own_members_backup_alone(flow):
+    report = unread(flow.backups.report(flow.now), BackupReport)
+
+    assert report.member == B
+    assert flow.started(BACKUP) == [A.name, C.name]
+
+
+def test_rule_21_with_house_rule_5_off_an_unread_backup_of_the_member_is_still_reported(flow):
+    """Its alert ends only once the work can be read, and the member's backup still doesn't run."""
+    flow.member_record.add(switch(5, 1, on=False, member=B))
+
     report = unread(flow.backups.report(flow.now), BackupReport)
 
     assert report.member == B

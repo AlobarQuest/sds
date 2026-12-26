@@ -58,16 +58,22 @@ def test_rule_31_when_a_directive_and_a_house_rule_both_cover_its_a_house_rules(
     assert "house rule 1" in line.line and "house rule 7" in line.line
 
 
-def test_rule_31_a_directive_for_another_kind_or_a_house_rule_turned_off_covers_nothing(happening):
-    known_of = known(
-        [directive(OTHER_KIND)],
-        house_rules={4: {KIND}},
-        turned_off=[TurnedOff(THE_MEMBER, 4)],
-    )
-    flow = happening.to_decide(Reads((THE_MEMBER, known_of)))
+def test_rule_31_a_directive_for_another_kind_covers_nothing(happening):
+    flow = happening.to_decide(Reads((THE_MEMBER, known([directive(OTHER_KIND)]))))
     flow.step()
     assert [entry for entry in flow.of(StageLine) if entry.stage is Stage.DECIDE] == []
     assert flow.step().kind is StepKind.WAITING
+
+
+def test_rule_31_a_house_rule_turned_off_approves_nothing_and_the_line_names_it(happening):
+    known_of = known(house_rules={4: {KIND}}, turned_off=[TurnedOff(THE_MEMBER, 4)])
+    flow = happening.to_decide(Reads((THE_MEMBER, known_of)))
+    flow.step()
+    line = decide_line(flow)
+    assert (line.outcome, line.facts) == (Outcome.NOTHING_NEEDED, ())
+    assert "house rule 4 is switched off" in line.line
+    assert f"({fingerprint(happening.stored().version)})" in line.line
+    assert flow.person.placed == []
 
 
 @pytest.mark.parametrize("covers", ["directive", "house rule"])

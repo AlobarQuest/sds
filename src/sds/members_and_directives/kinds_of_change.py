@@ -8,6 +8,9 @@ app that's down by accident, restarted. `BACKUP` is the kind house rule 5 covers
 databases, each backed up. Each kind has its own check at Verify, which code declares there. Every
 other part imports these kinds from here and never writes their names again.
 
+`DIRECTIVES_ON_OFFER` are the kinds a client can turn a directive on for: only updates within a
+major version. A directive already in force for another kind stays until the client removes it.
+
 `HOUSE_RULE_KINDS` gives, for each house rule's number, the kinds of change it covers, as what's
 known of a member gives them to `coverage.what_covers`: house rule 7 covers `SECURITY_PATCH` for
 every member, whatever the client's directives; house rules 1 and 2 cover `ROTATION`; house rule 4
@@ -35,6 +38,8 @@ KINDS_OF_CHANGE: Final = Declared(
     "kind of change",
     [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH, ROTATION, RESTART, BACKUP],
 )
+
+DIRECTIVES_ON_OFFER: Final = (WITHIN_ITS_MAJOR_VERSION,)
 
 _COVERED: Final = {
     1: frozenset({ROTATION}),

@@ -1,13 +1,16 @@
 """The reads of the record, which the client's paths (`sds.instance.web.client_paths`) and the
 Warden's (`sds.instance.web.wardens_read`) share (HQ decisions D-128 and D-129).
 
-Each person has three (`sds.instance.web.wire.ReadPaths`), and each reads only what it gives:
+Each person has four (`sds.instance.web.wire.ReadPaths`), and each reads only what it gives:
 
 - a page of the works, `?page=<number>`, as `sds.record.read_the_record.read_a_page` gives it, with
   the client's onboardings, as `sds.record.onboardings` gives them;
 - one work, `?work=<name>`, as `read_one_work` gives it: a work, one that couldn't be read, or an
   exposed credential's notice;
-- one onboarding, `?member=<name>`, the one proposed last for the member.
+- one onboarding, `?member=<name>`, the one proposed last for the member;
+- what's in force for each onboarded member, asked for with nothing, as
+  `sds.record.parts_in_force` gives it. A member whose record can't be read is given as that, beside
+  the others, and logged by its error's type.
 
 `sds.instance.web.record_reply` states each reply's form. A read adds nothing to the record.
 
@@ -43,7 +46,7 @@ from sds.checks.secret_shapes import kinds_in
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.arriving import NO_TOKEN, reply
 from sds.instance.web.may_do import MayDo
-from sds.instance.web.record_reply import onboarding_reply, page_reply, work_reply
+from sds.instance.web.record_reply import onboarding_reply, page_reply, parts_reply, work_reply
 from sds.instance.web.wire import MEMBER, PAGE, WORK, ReadPaths, page_number
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import (
@@ -58,6 +61,7 @@ from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.waiting import LimitsAt
 from sds.record.onboardings import Onboardings
+from sds.record.parts_in_force import UnreadParts, parts_shown
 from sds.record.read_the_record import UnreadWork, read_a_page, read_one_work
 from sds.record.work_pages import WaitsFor, WorkPages
 
@@ -107,7 +111,7 @@ class _Given:
 
 @dataclass(frozen=True)
 class Reads:
-    """`reader`'s three reads. `members` gives the client's members, a `Portfolio` or `Unread`."""
+    """`reader`'s four reads. `members` gives the client's members, a `Portfolio` or `Unread`."""
 
     reader: Reader
     record: WorkPages
@@ -122,6 +126,7 @@ class Reads:
             (paths.page, self._page),
             (paths.work, self._work),
             (paths.onboarding, self._onboarding),
+            (paths.parts, self._parts),
         ):
             routes.add_api_route(path, self._route(path, read, token_of), methods=["GET"])
 
@@ -212,6 +217,15 @@ class Reads:
         if shown is None:
             return NO_ONBOARDING
         return _Given(body=onboarding_reply(shown), counts={"onboardings": 1})
+
+    def _parts(self, path: str, _query: QueryParams) -> _Given:
+        members = parts_shown(self.onboardings)
+        unread = [each for each in members if isinstance(each, UnreadParts)]
+        for each in unread:
+            # The member's name is in the reply; its error goes only here, by its type's name.
+            LOG.warning(f"{self.reader.prefix} member unread", path=path, error=each.error)
+        counts = {"members": len(members) - len(unread), "unread": len(unread)}
+        return _Given(body=parts_reply(members), counts=counts)
 
     def _members(self, path: str) -> object:
         return members_of(self.reader.prefix, path, self.members)

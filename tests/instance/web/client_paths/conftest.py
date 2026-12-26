@@ -200,7 +200,8 @@ def application_with(sender, error_setup, unused_engine, path_inputs):
 A_PAGE = "/record?page=1"
 ONE_WORK = "/record/work?work=work-a"
 ONE_ONBOARDING = "/record/onboarding?member=member-1"
-EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING)
+PARTS = "/record/parts"
+EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING, PARTS)
 
 
 class CountsCalls:

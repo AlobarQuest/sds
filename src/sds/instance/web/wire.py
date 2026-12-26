@@ -7,15 +7,17 @@ instance's web framework, the record, Decide, or the orchestrator.
 
 - The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
   `Authorization` with the `BEARER` scheme, in any case.
-- The paths: the client's reads (`CLIENTS_READS`), each a `GET`: a page of the works, one work, and
-  one onboarding; the Warden's reads (`WARDENS_READS`), whose replies have the same forms;
-  `ANSWERS` (add an answer to a proposal version, the client's acceptance of a round, told apart by
-  `ROUND`, the client's answer to an onboarding proposed, told apart by `MEMBER`, or the client's
-  mark that an exposed credential is rotated, told apart by `EXPOSURE`), and `REQUESTS` (add a
-  request), with the fields each POST takes; and the acts on one work: the client's cancel
-  (`CANCELS`), and the Warden's close (`CLOSES`), retry (`RETRIES`), and lift (`LIFTS`).
+- The paths: the client's reads (`CLIENTS_READS`), each a `GET`: a page of the works, one work, one
+  onboarding, and what's in force for each member; the Warden's reads (`WARDENS_READS`), whose
+  replies have the same forms; `ANSWERS` (add an answer to a proposal version, the client's
+  acceptance of a round, told apart by `ROUND`, the client's change to a directive or a version
+  limit, told apart by `DIRECTIVE` or `VERSION_LIMIT`, the client's answer to an onboarding
+  proposed, told apart by `MEMBER`, or the client's mark that an exposed credential is rotated, told
+  apart by `EXPOSURE`), and `REQUESTS` (add a request), with the fields each POST takes; and the
+  acts on one work: the client's cancel (`CANCELS`), and the Warden's close (`CLOSES`), retry
+  (`RETRIES`), and lift (`LIFTS`).
 - What a read is asked for, one query parameter each: `PAGE`, which `page_number` reads on both
-  sides, `WORK`, and `MEMBER`.
+  sides, `WORK`, and `MEMBER`. The read of what's in force is asked for with none.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the reads' replies, as
@@ -31,6 +33,9 @@ instance's web framework, the record, Decide, or the orchestrator.
   last for its member, with its content, its fingerprint, the client's answer to it or null, and
   whether the client may answer it. An exposed credential SDS can't rotate gives its notice's name,
   the secret, the member or null, how many times it was raised, and who marked it rotated, or null.
+  What's in force (`MEMBERS`) is each onboarded member with its `PARTS`, null when they couldn't be
+  read: its directives, its version limits, removed ones included, each with how many changes it
+  has had, and the house rules switched off for it.
 """
 
 from dataclasses import dataclass
@@ -45,18 +50,25 @@ BEARER: Final = "bearer"
 
 @dataclass(frozen=True)
 class ReadPaths:
-    """One person's reads: a page of the works, one work, and one onboarding."""
+    """One person's reads: a page of the works, one work, one onboarding, and what's in force for
+    each member: its directives, its version limits, and its switched-off house rules."""
 
     page: str
     work: str
     onboarding: str
+    parts: str
 
 
 RECORD: Final = "/record"
 WARDENS_RECORD: Final = "/warden/record"
-CLIENTS_READS: Final = ReadPaths(RECORD, f"{RECORD}/work", f"{RECORD}/onboarding")
+CLIENTS_READS: Final = ReadPaths(
+    RECORD, f"{RECORD}/work", f"{RECORD}/onboarding", f"{RECORD}/parts"
+)
 WARDENS_READS: Final = ReadPaths(
-    WARDENS_RECORD, f"{WARDENS_RECORD}/work", f"{WARDENS_RECORD}/onboarding"
+    WARDENS_RECORD,
+    f"{WARDENS_RECORD}/work",
+    f"{WARDENS_RECORD}/onboarding",
+    f"{WARDENS_RECORD}/parts",
 )
 ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
@@ -98,6 +110,20 @@ ONBOARDING_ANSWER_FIELDS: Final = frozenset({MEMBER, FINGERPRINT, ANSWER, REASON
 EXPOSURE: Final = "exposure"
 EXPOSURE_FIELDS: Final = frozenset({EXPOSURE, ANSWER})
 ROTATED: Final = "rotated"
+
+# The client's change to a directive or a version limit, told from the others by `DIRECTIVE`, the
+# kind of change's name, or `VERSION_LIMIT`, the dependency's name. Its choices are `SET` and
+# `REMOVE`, and a limit that's set gives `BELOW`, the version to stay below. `CHANGES` is how many
+# changes the page showed that its subject had had, fewer than `MOST_CHANGES`.
+DIRECTIVE: Final = "directive"
+VERSION_LIMIT: Final = "version_limit"
+BELOW: Final = "below"
+CHANGES: Final = "changes"
+DIRECTIVE_FIELDS: Final = frozenset({MEMBER, DIRECTIVE, ANSWER, CHANGES})
+VERSION_LIMIT_FIELDS: Final = frozenset({MEMBER, VERSION_LIMIT, ANSWER, BELOW, CHANGES})
+SET: Final = "set"
+REMOVE: Final = "remove"
+MOST_CHANGES: Final = 1_000_000_000
 
 # A request's fields.
 NAME: Final = "name"
@@ -174,6 +200,17 @@ SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"
 # and `MAY_ANSWER` alone.
 ONBOARDINGS: Final = "onboardings"
 BY: Final = "by"
+# What's in force: `MEMBERS`, each `MEMBER` and `PARTS`, null for one that couldn't be read. Its
+# parts are `DIRECTIVES`, each `DIRECTIVE`, `ON`, `CHANGES`, and `ON_OFFER`; `VERSION_LIMITS`, each
+# `VERSION_LIMIT`, `BELOW` (null for a removed one), and `CHANGES`; and `HOUSE_RULES_OFF`, the
+# numbers of those the Warden switched off.
+MEMBERS: Final = "members"
+PARTS: Final = "parts"
+DIRECTIVES: Final = "directives"
+ON: Final = "on"
+ON_OFFER: Final = "on_offer"
+VERSION_LIMITS: Final = "version_limits"
+HOUSE_RULES_OFF: Final = "house_rules_off"
 # An exposed credential: `WORK`, `SECRET`, `MEMBER` (null for none), `TOLD` (how many
 # times it was raised), and `MARKED_BY` (the name of the person who marked it rotated, or null).
 EXPOSURES: Final = "exposures"

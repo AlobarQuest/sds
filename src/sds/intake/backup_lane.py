@@ -9,8 +9,9 @@ the client's members and the record of work, then, for each member house rule 5 
 for, asks the Warden's stop at Intake (rule 35), and does what's below. A setting (`off`) or the
 Warden's switch in the member's record turns the rule off, and either one is enough: a switch that
 says on never overrides the setting (rule 32). For a member the switch turns off, the run raises no
-missed night, and one raised before is over. A switch that can't be read is reported as couldn't
-check, and the backup goes on as if it's on, since an extra backup harms nothing.
+missed night, and one raised before is over; its work that can't be read is still reported. A switch
+that can't be read is reported as couldn't check, and the backup goes on as if it's on, since an
+extra backup harms nothing.
 
 - Reads the member's footprint's databases, and which of them are ready: a database that exists, and
   that onboarding didn't create, isn't (`onboarding_proposal.databases_not_ready`). Only those that
@@ -196,7 +197,7 @@ class BackupLane:
         if off is True:
             self._missed.discard(member)
             self.looked.add(member)
-            return []
+            return self._unread(member, standing)
         try:
             _, databases = self.databases.databases(member)
             told = not databases.ready and self._told(member, due)
@@ -217,12 +218,17 @@ class BackupLane:
         if databases.ready or member not in self._missed:
             self.looked.add(member)
         if standing.unread:
-            why = couldnt_check(unread_reason(standing.unread))
-            return [*reports, BackupReport(member, why)]
+            return [*reports, *self._unread(member, standing)]
         if told or standing.open or (standing.latest is not None and standing.latest >= due):
             return reports
         answer = self._send(member, listed, databases, due, now)
         return [*reports, BackupReport(member, answer)]
+
+    def _unread(self, member: MemberName, standing: _Standing) -> list[BackupReport | BackupMissed]:
+        """Couldn't check, naming the member's works that can't be read; nothing for none."""
+        if not standing.unread:
+            return []
+        return [BackupReport(member, couldnt_check(unread_reason(standing.unread)))]
 
     def _send(
         self,

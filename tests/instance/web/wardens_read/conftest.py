@@ -29,7 +29,8 @@ WARDENS_RECORD = "/warden/record"
 A_PAGE = f"{WARDENS_RECORD}?page=1"
 ONE_WORK = f"{WARDENS_RECORD}/work?work=work-a"
 ONE_ONBOARDING = f"{WARDENS_RECORD}/onboarding?member=member-1"
-EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING)
+PARTS = "/warden/record/parts"
+EACH_READ = (A_PAGE, ONE_WORK, ONE_ONBOARDING, PARTS)
 CREDENTIAL_HEADER = "X-Change-Manager-Credential"
 THE_WARDEN = Actor(ActorKind.WARDEN, "made-up-warden")
 THE_CLIENTS_PERSON = Actor(ActorKind.PERSON_AT_THE_CLIENT, "made-up-person-at-the-client")

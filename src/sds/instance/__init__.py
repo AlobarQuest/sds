@@ -11,19 +11,19 @@ template and the exception's type name. For the client's paths, which Change Man
 token checker, Change Manager's credential check, the record, the client's members (a portfolio, or
 unread), the client's member record for its onboardings, and a clock. The record both adds entries
 and lists every work it holds. Each call to a path brings Change Manager's credential and the
-client's login token in headers, and an answer's, an onboarding's answer's, or a request's fields as
-a JSON body; a read brings no body. For its wiring: the instance's checked settings, and its outside
-parts: the record of work, which lists every work, the member's record, the client's members, what's
-known of each, their version limits and footprint parts, the Warden's stop, the person's station,
-the alert sender, the outbound guard, the npm members and their dependencies, Make's pinned
-launch image (the npm toolchain module's), the landlord caller, and each member's GitHub repository
-with the landlord's name for it; and a clock. For its outside parts at a start: the settings, the
-placed Bitwarden token, the Bitwarden SDK, the outbound guard, the Warden's stop file, and the
-placed landlord credential. For its heartbeat: the file a person places its address in, the outbound
-guard, and the runner's health. For its runner: the wired instance, a clock, the record's runner
-lock, and SIGTERM. For `sds-instance`: the path of the configuration file. For `sds-readiness`,
-which runs with no instance: a clone of an app, the app's address if it's deployed, and a folder to
-write to.
+client's login token in headers, and an answer's, an onboarding's answer's, a change's to a
+directive or a version limit, or a request's fields as a JSON body; a read brings no body. For its
+wiring: the instance's checked settings, and its outside parts: the record of work, which lists
+every work, the member's record, the client's members, what's known of each, their version limits
+and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound guard,
+the npm members and their dependencies, Make's pinned launch image (the npm toolchain module's), the
+landlord caller, and each member's GitHub repository with the landlord's name for it; and a clock.
+For its outside parts at a start: the settings, the placed Bitwarden token, the Bitwarden SDK, the
+outbound guard, the Warden's stop file, and the placed landlord credential. For its heartbeat: the
+file a person places its address in, the outbound guard, and the runner's health. For its runner:
+the wired instance, a clock, the record's runner lock, and SIGTERM. For `sds-instance`: the path of
+the configuration file. For `sds-readiness`, which runs with no instance: a clone of an app, the
+app's address if it's deployed, and a folder to write to.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -95,8 +95,11 @@ one JSON object, and reads only that: a page of the client's works, newest first
 its member, and the person it waits for, with every work that waits, those that couldn't be read, by
 name and why, each member with an onboarding proposed, and the exposed credentials SDS can't rotate;
 one work, with its entries as the record's rows, where it stands, and its proposal versions, with
-whether the client may answer each now; or one onboarding, with its content, its fingerprint, and
-the client's answer or none. An answer to an onboarding is stored as the client's, tied to the
-fingerprint of the onboarding proposed last, or refused. A refused token reads neither the members
-nor the record. No reply or log line holds either secret, a reason, or what arrived.
+whether the client may answer each now; one onboarding, with its content, its fingerprint, and the
+client's answer or none; or, for each onboarded member, its directives, its version limits, and its
+switched-off house rules, or that they couldn't be read. An answer to an onboarding is stored as the
+client's, tied to the fingerprint of the onboarding proposed last, or refused. The client's change
+to a directive or a version limit is stored as the client's, or refused, as when it was made on a
+page that's out of date. A refused token reads neither the members nor the record. No reply or log
+line holds either secret, a reason, or what arrived.
 """

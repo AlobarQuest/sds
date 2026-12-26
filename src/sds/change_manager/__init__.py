@@ -17,22 +17,24 @@ its query and the state cookie, and a sign-out with the session cookie and its `
 answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its
 `Origin`; a work's name and a round in the path, and an acceptance form (`acceptance_form`): accept
 or don't accept, and a reason or none, with its `Origin`; and a member's name in the path, and an
-answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174); and the mark's form,
-an exposed credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's sign-in
-and pages (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
-pending sign-ins and sessions, and the Warden's session cookie. An act on a work takes the work's
-name in the path, how many entries the page showed too for the Warden's, and a form with one box,
-ticked (`act_forms`), with its `Origin`: the client's cancel, and the Warden's close, retry, and
-lift.
+answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174); a change's form
+(`directive_pages`): a member, a directive or a version limit, set or remove, the version to stay
+below, and how many changes the page showed, with its `Origin`; and the mark's form, an exposed
+credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's sign-in and pages
+(`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own pending
+sign-ins and sessions, and the Warden's session cookie. An act on a work takes the work's name in
+the path, how many entries the page showed too for the Warden's, and a form with one box, ticked
+(`act_forms`), with its `Origin`: the client's cancel, and the Warden's close, retry, and lift.
 
 Gives out:
 Each work by its member, or, for the client's instance's own work, which names no member, such as a
 rotation, as the client's instance (`page_text.THE_CLIENTS_INSTANCE`). One answer for one proposal
 version, approve or refuse, with a reason if the client gives one, written to the record through the
 instance's path for adding an answer; and a client's acceptance of work they asked for, or that they
-don't accept it, with a reason if they give one; the client's cancel of a work; and the Warden's
-close or retry of a work, or lift of its hold. Its caller gives a page of the client's works, one
-work as the record holds it, or one onboarding, each version's fingerprint computed from its
+don't accept it, with a reason if they give one; the client's change to a directive or a version
+limit; the client's cancel of a work; and the Warden's close or retry of a work, or lift of its
+hold. Its caller gives a page of the client's works, one work as the record holds it, one
+onboarding, or what's in force for each member, each version's fingerprint computed from its
 content, and for each call one of three answers: stored (or what was read), refused naming the
 refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
 one; its application (`application`) gives whether the process is live and which build it runs, and
@@ -51,16 +53,18 @@ with each proposal version's parts, its fingerprint, what happened, and the answ
 the client may answer; and, where the client may accept the round the work stands in, a form to
 accept it and one not to accept it with a reason; each onboarding proposed, listed on the client's
 home, and its page with the footprint in plain words, what's missing, each feature's readiness, and
-the client's answer, or the answer form while it has none; and each exposed credential SDS can't
-rotate, listed on the client's home with how many times it was raised, and the form to mark it
-rotated while no one has, or who marked it. An answer, an acceptance, or a mark gives a 303 to the
-page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the version
-changed or the work moved on, the form refused, or it wasn't recorded. A login the instance refuses
-ends the session and clears its cookie. Signed in as the Warden, the Warden's pages give the
-client's works the same way, with whom each waits for, one work with its record, and one onboarding
-proposed with the client's answer, read through the instance's Warden's reads. A work's page has the
-form of each act its reader may do to it now, and no other; the Warden's has none that answers,
-approves, or accepts.
+the client's answer, or the answer form while it has none; each member's directives, version limits,
+and switched-off house rules, with the forms that change them (`directive_routes`); and each exposed
+credential SDS can't rotate, listed on the client's home with how many times it was raised, and the
+form to mark it rotated while no one has, or who marked it. An answer, an acceptance, or a mark
+gives a 303 to the page it was given on when it's stored, or a page in fixed text (`page_text`):
+refused, the version changed or the work moved on, the form refused, or it wasn't recorded. A login
+the instance refuses ends the session and clears its cookie. Signed in as the Warden, the Warden's
+pages give the client's works the same way, with whom each waits for, one work with its record, one
+onboarding proposed with the client's answer, and what's in force for each member, read through the
+instance's Warden's reads. A work's page has the form of each act its reader may do to it now, and
+no other; the Warden's has none that answers, approves, accepts, or changes a directive or a version
+limit.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.
