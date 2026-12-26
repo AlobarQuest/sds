@@ -105,7 +105,9 @@ def _part(given: Mapping[str, Any], key: str) -> dict[str, Any]:
 
 
 def _aliases(network: object) -> list[str]:
-    given = network.get("Aliases") if isinstance(network, dict) else None
+    if not isinstance(network, dict):
+        raise VendorFailed("Docker doesn't say the container's names on a network")
+    given = network.get("Aliases")
     if given is None:
         return []
     if not isinstance(given, list) or not all(isinstance(each, str) for each in given):

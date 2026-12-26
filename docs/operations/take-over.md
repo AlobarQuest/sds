@@ -138,8 +138,9 @@ and a fake Docker.
    ```
 
    Whatever uses it from the shared network, or through the server's own address, stops reaching it once it has moved.
-   The command also misses a public name that the proxy serves from a file of its own or by a pattern, and a setting
-   that the app reads from a mounted file. Look for both.
+   The command also misses a public name that leads to this server but isn't on the landlord's list or in a label of
+   the proxy's, such as one that the proxy serves from a file of its own or by a pattern, and a setting that the app
+   reads from a mounted file. The firewall refuses a call to such a name once the app has moved. Look for both.
 5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
    is clear.**
 
@@ -220,8 +221,9 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `the app's image doesn't say the one full commit it runs` | Deploy it from its repository. An app Coolify doesn't build from a commit can't be moved |
 | `the commit the app runs isn't on its branch` | Deploy a commit that is |
 | `the app's repository isn't on the client's list`, `one of the app's domains isn't among the client's public names` | Check that it's the client's, and add it to the landlord's list |
-| `settings that name a private service it couldn't reach` | The app uses another container on the shared network, or a private address, that it couldn't reach once it has moved. It needs another way first |
+| `settings that name a private service it couldn't reach` | The app uses another container on the shared network, or a private or link-local address, IPv4 or IPv6, that it couldn't reach once it has moved. It needs another way first |
 | `settings that name this server's own public names` | The firewall refuses those calls from the client's network. Find out what each setting is for: one the app only prints still refuses |
+| `settings that name this server's own address` | The firewall refuses every port of the server's own address from the client's network, a database's or another service's among them. Give the app another way to the service first, or take the setting out if nothing uses it |
 | `settings that name a database the approval doesn't`, `settings whose database couldn't be told`, `settings whose value the hosting hides` | Look at each one in Coolify. Give each database of the app's to the list, or unlock the setting |
 | `the database … has another user connected`, `the database … is in the settings of …` | Find out what it is. It has to stop using the database, or the app can't be moved |
 | `… is another client's`, `… is on this client's list already`, `the name … is taken` | Give another name, or ask the Warden whose it is. If a put-back was stopped before it ended, run it again |
@@ -230,7 +232,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
 | `its put-back is under way` | Run the put-back until it passes |
 | `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to the same path at another of them that does. A redirect elsewhere refuses |
-| `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read |
+| `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read. With `Docker doesn't say the container's names on a network`, deploy or restart it in Coolify, and tell the Warden if it stays |
 
 ## Putting the app back
 

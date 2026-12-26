@@ -2,11 +2,12 @@
 is connected to a database, on a real PostgreSQL."""
 
 import json
+from ipaddress import IPv4Address
 
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
-from sds.landlord.named_in_settings import naming_private, naming_public
+from sds.landlord.named_in_settings import naming_private, naming_public, naming_server
 from sds.landlord.own_address import own_address
 from sds.landlord.proof_commands import connected_command
 from sds.landlord.setups import HealthCheck
@@ -17,6 +18,7 @@ from tests.landlord.take_over.conftest import taking
 __all__ = ["taking"]
 
 PUBLIC = {"web.example.test"}
+SERVER = IPv4Address("9.9.9.9")
 
 
 @pytest.mark.parametrize(
@@ -59,10 +61,48 @@ def test_a_setting_that_names_a_public_name(value, named):
         ('"cache"', True),
         ("a.cache", False),
         ('{"host":"10.0.1.5"}', True),
+        ("http://[fd00::1]:9200/x", True),
+        ("fd00::1", True),
+        ("FD00:0:0:0:0:0:0:1", True),
+        ("http://[fe80::1%25eth0]:80", True),
+        ("redis://u:p@[fd00::1]:6379/0", True),
+        ('{"host":"fd00::1","port":6379}', True),
+        ("fd00::1:6379", True),
+        ("[::ffff:10.0.1.5]:80", True),
+        ("[::ffff:a00:105]:80", True),
+        ("http://[::1]:80", False),
+        ("[::]:80", False),
+        ("::ffff:127.0.0.1", False),
+        ("::ffff:7f00:1", False),
+        ("https://[2620:fe::fe]/x", False),
+        ("12:30:45", False),
+        ("fd:00:11:22:33:44", False),
+        ("std::fd00", False),
     ],
 )
 def test_a_setting_that_names_a_private_host(value, named):
     assert naming_private({"A": value}, {"cache"}) == (["A"] if named else [])
+
+
+@pytest.mark.parametrize(
+    ("value", "named"),
+    [
+        ("9.9.9.9", True),
+        ("http://9.9.9.9:7700/x", True),
+        ("postgres://u:p@9.9.9.9:5432/shop", True),
+        ("deploy@9.9.9.9", True),
+        ("a.example.test,9.9.9.9:8443", True),
+        ("[::ffff:9.9.9.9]:80", True),
+        ("[::ffff:909:909]:80", True),
+        ("http://9.9.9.10:7700", False),
+        ("19.9.9.9", False),
+        ("9.9.9.99", False),
+        ("1.9.9.9.9", False),
+        ("https://web.example.test", False),
+    ],
+)
+def test_a_setting_that_names_the_servers_own_address(value, named):
+    assert naming_server({"A": value}, SERVER) == (["A"] if named else [])
 
 
 def _asked(address, *replies):

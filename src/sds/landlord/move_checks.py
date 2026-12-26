@@ -322,7 +322,8 @@ class MoveChecks:
         [network] = app.networks
         ours = {each.container.id for each in stood.values()}
         beside = neighbours(self.docker, network, ours)
-        yield from its_settings(self.landlord.hosting, approval, self._public_names(), beside)
+        hosting, server = self.landlord.hosting, self.landlord.launches.settings.server
+        yield from its_settings(hosting, approval, server, self._public_names(), beside)
         databases = {each.name: each.uuid for each in approval.databases}
         yield from who_else_uses(self.docker, [network], app.id, databases, beside)
 

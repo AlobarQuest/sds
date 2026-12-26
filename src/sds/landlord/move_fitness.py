@@ -11,13 +11,14 @@ what's on it can't reach the client's.
 import re
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from ipaddress import IPv4Address
 from typing import Final
 
 from sds.landlord.approval_file import Approval
 from sds.landlord.clients import Client
 from sds.landlord.database_hosts import database_hosts
 from sds.landlord.docker_moving import HEALTHY, MovingDocker, Stood
-from sds.landlord.named_in_settings import naming_private, naming_public
+from sds.landlord.named_in_settings import naming_private, naming_public, naming_server
 from sds.landlord.own_address import hosts_of
 from sds.landlord.setups import Limits
 from sds.landlord.source_database import connected_to
@@ -120,15 +121,22 @@ def where_its_code_is(hosting: Hosting, client: Client, app: str) -> Iterator[st
 
 
 def its_settings(
-    hosting: Hosting, approval: Approval, public: Collection[str], beside: Neighbours
+    hosting: Hosting,
+    approval: Approval,
+    server: IPv4Address,
+    public: Collection[str],
+    beside: Neighbours,
 ) -> Iterator[str]:
-    """What the app's settings name that it couldn't reach once it has moved."""
+    """What the app's settings name that it couldn't reach once it has moved, this `server`'s own
+    address and `public` names among it."""
     variables = hosting.app_variables(approval.app.uuid)
     if variables.hidden:
         yield f"settings whose value the hosting hides: {_said(sorted(variables.hidden))}"
     values = variables.settings.values
     if named := naming_public(values, public):
         yield f"settings that name this server's own public names: {_said(named)}"
+    if named := naming_server(values, server):
+        yield f"settings that name this server's own address: {_said(named)}"
     databases = {each.uuid for each in approval.databases}
     if named := naming_private(values, beside.names() - databases):
         yield f"settings that name a private service it couldn't reach: {_said(named)}"

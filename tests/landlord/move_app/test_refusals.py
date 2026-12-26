@@ -1,6 +1,8 @@
 """What the move refuses before it changes anything, each with its reason."""
 
 import json
+from dataclasses import replace
+from ipaddress import IPv4Address
 
 import pytest
 
@@ -82,6 +84,16 @@ def then_listed(change):
 def a_move(**changed):
     def change(moving):
         moving.world.place(move_record(**changed))
+
+    return change
+
+
+def served_at(address):
+    """Has the landlord's settings give the server `address`."""
+
+    def change(moving):
+        launches = moving.landlord.launches
+        launches.settings = replace(launches.settings, server=IPv4Address(address))
 
     return change
 
@@ -215,6 +227,22 @@ REFUSED = {
         setting("SEARCH", "http://10.0.1.7:9200"),
         "settings that name a private service it couldn't reach: SEARCH",
     ),
+    "a private IPv6 address": (
+        setting("SEARCH", f"http://u:{SECRET}@[fd00::7]:9200"),
+        "settings that name a private service it couldn't reach: SEARCH",
+    ),
+    "a link-local IPv6 address": (
+        setting("SEARCH", "http://[fe80::7]:9200"),
+        "settings that name a private service it couldn't reach: SEARCH",
+    ),
+    "the server's own address": (
+        both(served_at("9.9.9.9"), setting("CALLS", f"http://u:{SECRET}@9.9.9.9:7700/x")),
+        "settings that name this server's own address: CALLS",
+    ),
+    "a database at the server's own address": (
+        both(served_at("9.9.9.9"), setting("OTHER", f"postgres://u:{SECRET}@9.9.9.9:5432/x")),
+        "settings that name this server's own address: OTHER",
+    ),
     "another database beside it": (
         setting("OTHER_URL", f"postgres://u:{SECRET}@goneuuid1:5432/x"),
         "settings that name a database the approval doesn't: OTHER_URL",
@@ -326,7 +354,10 @@ def test_each_refusal_has_its_reason_and_changes_nothing(moving, case):
     change, reason = REFUSED[case]
     change(moving)
     moving.hand.did.clear()
-    assert reason in moving.refused()
+    said = moving.refused()
+    assert reason in said
+    for value in (SECRET, "9.9.9.9", "fd00::7", "fe80::7"):
+        assert value not in said
 
 
 @pytest.mark.parametrize("what", ["stood", "members"])
@@ -384,3 +415,18 @@ def test_no_reason_repeats_a_value(moving, capsys):
     reason = moving.refused()
     assert "CALLS" in reason
     assert SECRET not in reason + json.dumps(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://9.9.9.10:7700/x",
+        "https://[2620:fe::fe]/x",
+        "http://127.0.0.1:80",
+        "http://[::1]:80",
+    ],
+)
+def test_an_app_that_names_another_public_address_or_itself_is_moved(moving, value):
+    both(served_at("9.9.9.9"), setting("CALLS", value))(moving)
+    result = moving.move()
+    assert result.answer is Answer.PASSED, result.reason

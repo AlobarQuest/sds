@@ -13,7 +13,7 @@ from sds.landlord.docker_moving import DockerForMoves
 from sds.landlord.setups import AppSetup, DatabaseSetup, Deployments, HealthCheck, Limits
 from sds.landlord.vendors import VendorFailed
 from tests.landlord.conftest import FakeSender, Placed, json_reply, outbound
-from tests.landlord.move_app.conftest import DATABASES_SETUP, SETUP
+from tests.landlord.move_app.conftest import DATABASES_SETUP, OLD, SETUP
 
 MARKER = "zz-made-up-marker"
 APPROVED = {
@@ -207,6 +207,8 @@ def test_rule_30_a_port_a_container_publishes_and_no_health_check_are_seen(docke
         {"HostConfig": None},
         {"Config": {"Labels": {}, "Env": MARKER}},
         {"NetworkSettings": {"Networks": {"coolify": {"Aliases": MARKER}}}},
+        {"NetworkSettings": {"Networks": {"coolify": MARKER}}},
+        {"NetworkSettings": {"Networks": {"coolify": None}}},
         {"State": None},
     ],
 )
@@ -215,6 +217,17 @@ def test_rule_30_a_container_not_of_its_shape_fails(docker_api, changed):
     with pytest.raises(VendorFailed) as failed:
         DockerForMoves(docker_api.path).stood(ID)
     assert MARKER not in str(failed.value)
+
+
+def test_rule_30_a_move_is_refused_when_a_containers_names_cant_be_read(
+    moving, docker_api, monkeypatch
+):
+    docker_api.replies.append(_inspected(NetworkSettings={"Networks": {"coolify": MARKER}}))
+    others, read = moving.docker.stood, DockerForMoves(docker_api.path).stood
+    monkeypatch.setattr(moving.docker, "stood", lambda i: read(i) if i == OLD else others(i))
+    said = moving.refused()
+    assert "its containers couldn't be checked: Docker doesn't say the container's names" in said
+    assert MARKER not in said
 
 
 def test_rule_30_a_networks_containers_are_read_with_their_addresses(docker_api):
