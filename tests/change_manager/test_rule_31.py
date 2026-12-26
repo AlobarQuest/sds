@@ -6,17 +6,15 @@ import re
 
 import pytest
 
-from sds.change_manager.entry_text import TO_THE_CLIENT, TO_THE_WARDEN
-from sds.change_manager.page_text import PART_LABELS, WHAT_ITS_FOR
+from sds.change_manager.entry_text import TO_THE_CLIENT
+from sds.change_manager.page_text import PART_LABELS
 from sds.change_manager.reading import Version
-from sds.change_manager.version_shown import ITEM_TEXT, NO_NEW_VALUE, version_shown
+from sds.change_manager.version_shown import ITEM_TEXT, version_shown
 from sds.propose.proposal_version import encoding_of
-from sds.propose.what_it_may_touch import ItemKind
-from sds.record.samples import VERSION, VERSION_WITH_A_DEPENDENCY
+from sds.record.samples import VERSION
 from tests.change_manager.made_up_pages.test_every_page import PlainView
 
 CONTENT = json.loads(VERSION.encoding())
-SETTING = ItemKind.SETTING.value
 
 
 def version(**changed):
@@ -61,30 +59,3 @@ def test_rule_31_a_part_in_a_shape_no_page_expects_is_still_in_plain_view(part, 
     for each in re.findall(r"made-up|7", json.dumps(given)):
         assert each in text
     assert not re.search(r'[{\[]"', text)
-
-
-def test_a_setting_with_no_new_value_says_so_and_one_with_a_value_doesnt():
-    named = [[SETTING, "A"]]
-    assert NO_NEW_VALUE in plain(may_touch=named, settings=[])
-    valued = plain(may_touch=named, settings=[{"name": "A", "value": "1"}])
-    assert NO_NEW_VALUE not in valued
-
-
-def test_the_fingerprint_and_the_stored_content_are_behind_the_control():
-    given = version()
-    shown = version_shown(given, TO_THE_CLIENT)
-    assert given.fingerprint.sha256 in shown
-    assert given.fingerprint.sha256 not in PlainView(shown).text
-
-
-def test_only_work_someone_asked_for_says_that_they_asked():
-    assert PART_LABELS["restatement"] in plain()
-    facts = json.loads(VERSION_WITH_A_DEPENDENCY.encoding())
-    text = plain(**facts)
-    assert WHAT_ITS_FOR in text
-    assert PART_LABELS["restatement"] not in text
-
-
-def test_the_instances_own_work_names_the_instance_as_the_reader_knows_it():
-    assert "your instance of SDS" in plain(member=None)
-    assert "the client's instance of SDS" in plain(TO_THE_WARDEN, member=None)

@@ -23,6 +23,14 @@ from types import MappingProxyType
 from typing import Final
 
 from sds.change_manager.page_text import THE_CLIENTS_INSTANCE, WARDENS_THE_INSTANCE
+from sds.members_and_directives.kinds_of_change import (
+    BACKUP,
+    RESTART,
+    ROTATION,
+    SECURITY_PATCH,
+    TO_A_NEW_MAJOR_VERSION,
+    WITHIN_ITS_MAJOR_VERSION,
+)
 
 type Row = Mapping[str, object]
 
@@ -61,16 +69,12 @@ UNKNOWN_STAGE: Final = "a stage this page has no words for"
 # Each kind of change, by its name in the record: what the member needs.
 KIND_TEXT: Final = MappingProxyType(
     {
-        "a dependency update within its major version": (
-            "an update of a dependency within its major version"
-        ),
-        "a dependency update to a new major version": (
-            "an update of a dependency to a new major version"
-        ),
-        "a security patch": "a security patch",
-        "a rotation of a secret SDS makes for itself": "a new value for one of SDS's own secrets",
-        "a restart of a member's app that's down": "a restart of its app, which is down",
-        "a backup of a member's databases": "a backup of its databases",
+        WITHIN_ITS_MAJOR_VERSION.name: ("an update of a dependency within its major version"),
+        TO_A_NEW_MAJOR_VERSION.name: ("an update of a dependency to a new major version"),
+        SECURITY_PATCH.name: "a patch for a security problem",
+        ROTATION.name: "a new value for one of SDS's own secrets",
+        RESTART.name: "a restart of its app, which is down",
+        BACKUP.name: "a backup of its databases",
     }
 )
 
@@ -132,7 +136,7 @@ FACT_TEXT: Final = MappingProxyType(
         ),
         ("the client is told", "the patch is past the client's version limit"): (
             "The proposal is written. This security patch goes past {owner} version limit, which"
-            " doesn't stop a security patch."
+            " doesn't stop one."
         ),
         ("the client is told", "the secret is exposed, and it's rotated at once"): (
             "The proposal is written. The secret is exposed, so SDS gives it a new value at once."

@@ -61,7 +61,12 @@ def test_works_come_newest_first_with_their_member_and_whom_they_wait_for(read, 
     asked_for(make_flow("work-b"))
     works = read().json()["works"]
     assert [work["work"] for work in works] == ["work-a", "work-b"]
-    assert works[0] == {"work": "work-a", "member": "member-1", "waits_for": "the client"}
+    assert works[0] == {
+        "work": "work-a",
+        "title": "Request for member-1: Add a page that lists the open invoices",
+        "member": "member-1",
+        "waits_for": "the client",
+    }
 
 
 def test_one_work_is_given_with_its_client_and_member(read_one, make_flow):

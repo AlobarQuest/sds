@@ -57,7 +57,7 @@ LATER = Dependency(name="Django", old="5.1.2", new="5.1.4")
             "Patch Django from 5.1.2 to 5.1.3 on shop",
         ),
         ([happened(WITHIN_ITS_MAJOR_VERSION.name)], "Update a dependency of shop, 5 March 2026"),
-        ([happened(SECURITY_PATCH.name)], "Apply a security patch to shop, 5 March 2026"),
+        ([happened(SECURITY_PATCH.name)], "Patch a security problem in shop, 5 March 2026"),
         ([happened(RESTART.name), proposed(1, None)], "Restart the app of shop, 5 March 2026"),
         ([happened(BACKUP.name)], "Back up the databases of shop, 5 March 2026"),
         ([happened("a kind made up")], "Work on shop, 5 March 2026"),

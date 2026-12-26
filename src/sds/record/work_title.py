@@ -27,7 +27,7 @@ _NO_DEPENDENCY_YET: Final[Mapping[str, str]] = MappingProxyType(
     {
         WITHIN_ITS_MAJOR_VERSION.name: "Update a dependency of",
         TO_A_NEW_MAJOR_VERSION.name: "Update a dependency to a new major version on",
-        SECURITY_PATCH.name: "Apply a security patch to",
+        SECURITY_PATCH.name: "Patch a security problem in",
         RESTART.name: "Restart the app of",
         BACKUP.name: "Back up the databases of",
     }
