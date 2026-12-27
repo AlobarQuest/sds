@@ -189,3 +189,18 @@ def test_a_put_back_under_way_is_finished_before_a_move(moving):
 def test_a_move_under_way_for_another_approval_is_refused(moving):
     moving.moved()
     assert "another approval" in moving.refused(proposal_fingerprint="3f" * 32)
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+def test_an_app_isnt_put_back_unless_the_caller_says_its_member_isnt_onboarded(moving, resumed):
+    moving.moved()
+    if resumed:
+        moving.coolify.healthy = False
+        assert moving.put_back().answer is not Answer.PASSED
+        assert moving.record()["state"] == "putting_back"
+        moving.hand.did.clear()
+    before = moving.everything()
+    result = moving.put_back(not_onboarded=False)
+    assert result.answer is Answer.FAILED
+    assert "--not-onboarded" in result.reason
+    assert (moving.everything(), moving.hand.did) == (before, [])

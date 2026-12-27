@@ -18,7 +18,9 @@ the npm members' dependencies, the secret store's GitHub tokens, the outbound gu
 A footprint file (`onboarding_file`) takes in the Warden's TOML text, the client's name, the Warden,
 and the landlord's name for the client's Change Manager. The onboarding command's steps (`onboard`)
 take in onboarding's entry and its creates from that file, the member's record, the landlord's
-creates, readers for the readiness checks, and a clock. Onboarding's readiness checks
+creates, readers for the readiness checks, and a clock; and, for an app that already runs, the
+landlord's list of it (`take_over_file`) and what the landlord printed of its move
+(`take_over_move`). Onboarding's readiness checks
 (`readiness_checks`) take in onboarding's entry, the landlord's names of the app and databases
 onboarding creates, the Warden's answer whether a check that runs on a pushed branch holds a
 production secret, readers of the member's repository and the app's two addresses, and what pushes a
@@ -50,7 +52,8 @@ record or reply that can't be read is couldn't check. A footprint file gives out
 the landlord's asks onboarding makes, and the Warden's answer about the checks' secrets, refusing a
 file that fails its checks or gives no answer. The onboarding command's steps give out where a run
 stopped: Change Manager asked for and the onboarding proposed; the client's answer awaited; refused,
-by the client or with a reason; couldn't check, with a reason; or onboarding's entry on the record,
+by the client or with a reason; couldn't check, with a reason; an app to be moved, with the approval
+the landlord's move reads; or onboarding's entry on the record,
 once, with the features on, after the client's approval and the landlord's creates. The readiness
 checks give out each feature's readiness (`readiness`): passed, failed, or couldn't check, what's
 missing and who adds it, what couldn't be read and why, and which features are on. An onboarding

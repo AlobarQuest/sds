@@ -18,6 +18,7 @@ from sds.members_and_directives.onboarding_file import (
 )
 from sds.members_and_directives.readiness_checks import Readers
 from sds.members_and_directives.take_over_file import take_over_from
+from sds.members_and_directives.take_over_move import moved_from
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.https_redirect.reader import REDIRECT_CHECK
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
@@ -171,8 +172,8 @@ def readers(repository, push, app, deploys):
 
 @pytest.fixture
 def run(record, landlord, readers):
-    """Runs the command's steps on `text`, and on `kept`, the text of the landlord's list, adding to
-    `adds_to`; gives the outcome."""
+    """Runs the command's steps on `text`, on `kept`, the text of the landlord's list, and on
+    `moved`, that of the app's move, adding to `adds_to`; gives the outcome."""
 
     def run_with(
         text=FOOTPRINT,
@@ -181,12 +182,15 @@ def run(record, landlord, readers):
         readers_given=readers,
         landlord_given=landlord,
         kept=None,
+        moved=None,
     ):
         footprint = onboarding_from(text, CLIENT, by, NOW)
         creates = creates_from(text, footprint, CHANGE_MANAGER, CHANGE_MANAGER_HOST)
         parts = Onboarding(adds_to, landlord_given, lambda onboarded: readers_given)
         take_over = take_over_from(kept, takes_over_from(text, footprint, creates), footprint)
-        return onboard(footprint, creates, checks_hold_secrets_from(text), parts, take_over)
+        shown = None if moved is None else moved_from(moved)
+        holds_secrets = checks_hold_secrets_from(text)
+        return onboard(footprint, creates, holds_secrets, parts, take_over, shown)
 
     return run_with
 

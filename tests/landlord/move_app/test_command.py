@@ -14,7 +14,8 @@ from tests.landlord.conftest import log_lines
 from tests.landlord.move_app.test_rule_30 import APPROVED
 from tests.landlord.test_settings import GOOD
 
-BACK = ["put-back", "--client", "client-a", "--app", "newappuuid1"]
+OF_THE_APP = ["--client", "client-a", "--app", "newappuuid1"]
+BACK, SHOW = ["put-back", *OF_THE_APP], ["show", *OF_THE_APP]
 
 
 def given(approval=None):
@@ -27,7 +28,7 @@ def said(capsys):
     return line["answer"], line["reason"]
 
 
-@pytest.mark.parametrize("arguments", [["move"], BACK])
+@pytest.mark.parametrize("arguments", [["move"], BACK, SHOW])
 @pytest.mark.parametrize(
     ("result", "code"),
     [
@@ -52,6 +53,8 @@ def test_each_answer_has_its_exit_code_and_its_words(monkeypatch, capsys, argume
         (["move", "--client", "client-a"], None),
         (["move"], {"client": "client-a"}),
         (BACK[:3], None),
+        (SHOW[:3], None),
+        ([*SHOW, "--not-onboarded"], None),
         ([*BACK[:-1], "../other"], None),
         (["put-back", "--client", "Client A", "--app", "newappuuid1"], None),
     ],
@@ -71,5 +74,17 @@ def test_a_request_to_end_is_an_interruption_and_its_said(monkeypatch, capsys, n
     assert said(capsys) == ("couldn't check", "it was interrupted; run it again")
 
 
+@pytest.mark.parametrize("option", [[], ["--not-onboarded"]])
+def test_a_put_back_is_given_its_option_only_when_the_caller_gives_it(monkeypatch, option):
+    given_it = []
+    monkeypatch.setattr(command, "put_back", lambda steps, **given: given_it.append(given))
+    monkeypatch.setattr(
+        command, "run", lambda steps, what, act: act(steps) or Result("made up", Answer.PASSED)
+    )
+    assert command.main([*BACK, *option], GOOD, given()) == 0
+    [asked] = given_it
+    assert asked["not_onboarded"] is (option != [])
+
+
 def test_no_ask_reaches_it():
-    assert not [path for path in ASK_PATHS if {"move", "put-back"} & set(path.split("/"))]
+    assert not [path for path in ASK_PATHS if {"move", "put-back", "show"} & set(path.split("/"))]

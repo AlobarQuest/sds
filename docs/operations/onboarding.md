@@ -45,8 +45,13 @@ the client approves covers all of it.
 It also says two things SDS doesn't do: its backups are of the databases alone, never of storage, such as uploaded
 files; and approving turns no feature on: each stays as it is now until the app has been taken over.
 
-**Approving it moves nothing yet.** Nothing here takes the app over, changes it, or creates anything beside it. The
-move is [a command of its own](take-over.md#moving-the-app), and isn't for a client's app until onboarding hands it over.
+**Approving it moves nothing.** `sds-onboard` never moves the app, changes it, or creates anything beside it. The move is
+[a command of its own](take-over.md#moving-the-app), and the member is onboarded once that's done:
+[the whole path](take-over.md#the-whole-path-in-order).
+
+**Deploy and Migrations are judged now,** by the app's own checks, so that the one approval covers them: a Dockerfile,
+the running commit, health, HTTPS, the branch's rule, and a migration command. What the app lacks now stays off after
+the move, until a correction. So [see what it lacks](onboarding-readiness.md) and mend it before you propose.
 
 To propose one:
 
@@ -70,6 +75,9 @@ To propose one:
    ```
 
 4. **Check each name and id on the page** at `approve_at`, and then the client answers.
+5. **Once they've approved, run it again** with the same two files. It exits 5 and prints
+   [the approval file](take-over.md#the-approval-file). Move the app with that, print the move, and
+   [run it a last time with `--moved`](take-over.md#onboarding-the-moved-app).
 
 A run with the same two files adds nothing. A list that changed, or a proof that did, is proposed again, and the
 client approves it again. So is another id for a name. A list the client was asked about before, and that isn't the
@@ -81,18 +89,26 @@ one proposed last, isn't proposed again until something in it, or in a proof, ch
 | It isn't `a plain address`, or holds a login or a password | Take the login out of the address in Coolify, change that login, and run the landlord's command again |
 | An app or a database is in one file and not in the other, or comes from another repository | Give the landlord's command and `[takes_over]` the same app and databases |
 | `the file takes over an app or a database that onboarding created` | It's SDS's already. Take it out |
-| `the client approved taking over the app, and this release of SDS doesn't do that yet` | Nothing: wait for the release that does. The landlord is asked for nothing, the member isn't recorded as onboarded, and an onboarding in force stays so |
+| `an app or a database the file takes over was taken over before, by another name or id` | Take `[takes_over]` out of the file, and run it without `--take-over` |
+| `this run's files aren't the ones they approved` | Give it the files the client approved. Until the app has moved and the member is onboarded, every other run is refused, corrections included |
+| `another one was proposed after it` | Go on with the takeover proposed last, not with this one |
+| `the app isn't shown as moved`, or `the file of the app's move is refused` | [What each reason means](take-over.md#onboarding-the-moved-app) |
 
-That last one is the answer to every run for the member once the client has approved, corrections included. The one
-run that goes on takes over the same app with something changed, and is proposed in place of the one approved. It
-stays so if the client refuses that one.
+One other run goes on after the client has approved, while it's given no `--moved`: one that takes over the same app
+with something changed. It's proposed in place of the one approved, which can't be moved or onboarded from then on,
+even if the client refuses the new one. So don't do that once the app has moved.
 
-If SDS goes back to the release before this one, don't run `sds-onboard` for such a member until it's forward again:
-that release refuses every run only while the takeover approved is the onboarding proposed last.
+Once the member is onboarded, the app and its databases are the member's. [A correction](#correcting-an-onboarding)
+treats them as what onboarding created, with or without `--take-over` and `[takes_over]`; leave both out to have a new
+database created. An app whose running commit can't be read then is `can't be checked now`, never proposed with Deploy
+off. **The instance mustn't go back to a release from before this one** after that: the older code would propose
+turning the app's features off.
 
 A part the landlord couldn't read doesn't stop the proposal: the client sees it as that. A database whose backup
-passed its test restore is ready for Backups. One whose backup failed it, or couldn't be checked, isn't, and the
-page says which and why; the others' backups still come on after the move.
+passed its test restore is ready for Backups. One whose backup failed it makes Backups failed, and one that couldn't be
+checked makes it couldn't check. The page says which and why, and the others' backups still come on after the move. The
+move itself refuses until each backup is proven. So once the app has moved, `sds-onboard` run again proposes Backups for
+one that wasn't ready when the client approved.
 
 ## What each feature being off means
 

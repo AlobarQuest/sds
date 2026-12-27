@@ -8,8 +8,23 @@ the server; no instance can start it.
 **The first command changes nothing in the app:** it only reads from Coolify and the database, and the app keeps
 running as it is. The move is a command of its own, for after the client has approved the list.
 
-`sds-onboard` then proposes what this lists to the client:
-[how](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs).
+## The whole path, in order
+
+| | What | Where |
+|---|---|---|
+| 1 | List the app and prove its backups | [Running it](#running-it), on the server |
+| 2 | Propose the takeover to the client | [`sds-onboard` with the list](onboarding.md#an-onboarding-that-takes-over-an-app-that-already-runs), in the instance's container |
+| 3 | The client approves it | Change Manager |
+| 4 | Get the approval file | The same `sds-onboard` command again: [how](#the-approval-file) |
+| 5 | Move the app | [`move_app move`](#running-the-move), on the server, until it passes |
+| 6 | Print the move | [`move_app show`](#showing-the-move), on the server |
+| 7 | Onboard the member | `sds-onboard` again, with `--moved`: [how](#onboarding-the-moved-app), within an hour of 6 |
+
+**From 4 to 7, change nothing** in the member's file, in the list, or in Coolify: the move is of that one approval.
+Keep the copy of the list that the client approved, and give `sds-onboard` that one each time. When a backup wasn't
+proven in it, prove it again before the move, which refuses until then. That replaces the landlord's list, and the new
+one, given to `sds-onboard`, would be proposed to the client again.
+Before 7, the app can be [put back](#putting-the-app-back). After it, it can't.
 
 It hasn't run against a real server yet. The tests run it against real PostgreSQL, with a fake Coolify,
 a fake Docker, and a fake bucket.
@@ -113,9 +128,7 @@ The move takes the app and its databases off the hosting's shared network and on
 It deploys the very commit that runs now. No database and no volume is created, copied, or deleted. The command is
 `src/sds/landlord/move_app.py`. The Warden runs it on the server; no instance can start it.
 
-**It isn't for a client's app yet.** A later release has onboarding give the approval file and record the member as
-onboarded once the app has moved. It hasn't run against a real server either: the tests run it against a fake Coolify
-and a fake Docker.
+It hasn't run against a real server yet: the tests run it against a fake Coolify and a fake Docker.
 
 ### Before it
 
@@ -145,9 +158,21 @@ and a fake Docker.
 5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
    is clear.**
 
-### Running the move
+### The approval file
 
-Put the approval on the server, as one JSON object with just these keys:
+Once the client has approved, run the very `sds-onboard` command that proposed the takeover again, with the same two
+files. It changes nothing, and exits 5. The first of its two lines is the approval, and the second is its log line,
+whose `next` says what to run. Keep both, and take the first only when it says `exit 5`:
+
+```sh
+docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/settings.toml \
+  --footprint <file> --take-over <the landlord's list> --by "<the Warden's name>" > <what it said>
+echo "exit $?"; cat <what it said>
+head -n 1 <what it said> > <the approval>
+```
+
+Don't write or edit it by hand. It's one JSON object with just these keys. With another exit there's only a log line,
+whose `reason` says why there's no approval, and the move refuses that:
 
 ```json
 {
@@ -159,7 +184,9 @@ Put the approval on the server, as one JSON object with just these keys:
 }
 ```
 
-Then, on the server, as root:
+### Running the move
+
+On the server, as root:
 
 ```sh
 docker exec -i <landlord> /app/.venv/bin/python -m sds.landlord.move_app move < <the approval>
@@ -196,7 +223,55 @@ left, and never deploys another commit. Before it deploys, it makes its checks a
 be read counts as set. The app keeps running beside its databases meanwhile, and the landlord goes on holding their
 networks. Once the stop is cleared, run it again.
 
+### Showing the move
+
+Once the move has passed, print its record, on the server, as root:
+
+```sh
+docker exec <landlord> /app/.venv/bin/python -m sds.landlord.move_app show \
+  --client <client> --app <the app's uuid> > <what it said>
+echo "exit $?"; cat <what it said>
+head -n 1 <what it said> > <the move>
+```
+
+It only reads. The first line is one JSON object: the client, the move's `state`, both fingerprints, the app's and each
+database's name and uuid, and `printed_at`. The last line gives the answer:
+
+| Exit | Answer | What it means |
+|---|---|---|
+| 0 | `passed` | It's printed, whatever its state is. Only `moved` lets the member be onboarded |
+| 1 | `failed` | No move of the app is recorded for the client. Nothing is printed but this line |
+| 3 | `couldn't check` | The record is damaged, or can't be read. Nothing is printed but this line |
+
+### Onboarding the moved app
+
+Within an hour, put that file in the instance's container, and run the same `sds-onboard` command once more with it:
+
+```sh
+docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/settings.toml \
+  --footprint <file> --take-over <the landlord's list> --moved <the move> --by "<the Warden's name>"
+```
+
+It asks the landlord to create nothing, and records the member as onboarded. The features the client approved are on.
+Run it again if it was stopped: that's always safe. If the hour is over, print the move again.
+
+| `reason` says, with exit 2 | What to do |
+|---|---|
+| `it doesn't say the app is moved` | Look at `state` in the file. Finish the move, or its put-back |
+| `it's printed more than an hour ago` | [Print it again](#showing-the-move) |
+| `its … fingerprint isn't the one the client approved`, `its app isn't …`, `its databases aren't …`, `it's another client's` | It's the file of another move, or the app was moved for another approval. Print the right one. If the app was moved for an approval that no longer counts, [put it back](#putting-the-app-back), and go on from step 4 |
+| `it's printed after this run began` | The server's clock changed. Print it again |
+| `the file of the app's move is refused` | It isn't what `show` printed. Look at the file: it may hold the log line that says why |
+| `this run's files aren't the ones they approved` | Give it the member's file and the list as they were when the client approved |
+| `another one was proposed after it` | Only the takeover proposed last can be moved. Have the client answer that one. If the app has moved already, put it back first |
+
+**Once a moved app is onboarded, its instance mustn't go back to a release from before this one.** The older code
+doesn't know that the app and its databases are the member's. The next `sds-onboard` for the member would propose
+turning Deploy off, and Backups too when it isn't given the list.
+
 ### What it refuses, and what to do
+
+This is what `move` refuses.
 
 Each is found before anything changes. Deploy or restart in Coolify only while nothing is being moved. A change in
 Coolify can change the list: run the list and proofs again, and have the client approve it again.
@@ -239,14 +314,20 @@ Coolify can change the list: run the list and proofs again, and have the client 
 
 This takes the app and its databases back to the shared network, as they were. **It's for before the client's member is
 onboarded to the app.** After that, an instance deploys the app and backs its databases up by the landlord's names for
-them, which a put-back removes. The command can't tell whether that has happened, so ask the Warden first. What was
-written to the databases since the move stays: nothing here restores one.
+them, which a put-back removes. What was written to the databases since the move stays: nothing here restores one.
+
+**The command can't see whether the member is onboarded, so find out first.** Run `sds-onboard` with the member's file
+and the list, as for [the approval file](#the-approval-file). With exit 5, or when `reason` says
+`another one was proposed after it`, the member isn't onboarded to the app. With any other answer, don't put the app
+back until you know why. Then say so with `--not-onboarded`: without it, the command
+refuses and changes nothing, and that's so each time you run it again. From then on, don't give `sds-onboard` a file of
+the move that was printed before the put-back: delete it.
 
 On the server, as root:
 
 ```sh
 docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_app put-back \
-  --client <client> --app <the app's uuid>
+  --client <client> --app <the app's uuid> --not-onboarded
 ```
 
 It works from any state, and when the new app is unhealthy or never came up.
@@ -264,7 +345,8 @@ It works from any state, and when the new app is unhealthy or never came up.
 A move that got no further than `prepared` left the app alone, so its put-back does too: it goes straight to 5.
 
 The answers and exit codes are the move's, and so is running it again. `failed` with `no move of the app is recorded`
-means there's nothing to put back. The Warden's stop holds its deployment. If the app doesn't come up on the shared
+means there's nothing to put back. `an app is never put back once its member is onboarded` means that `--not-onboarded`
+wasn't given. The Warden's stop holds its deployment. If the app doesn't come up on the shared
 network either, the databases stay on both networks. Mend the app in Coolify at the same commit, and run it again.
 
 An app that's been put back can be moved again.

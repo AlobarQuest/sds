@@ -2,16 +2,22 @@
 over. Every name and value here is made up."""
 
 import json
+from datetime import timedelta
 
 import pytest
 
 from sds.checks.json_text import compact_text
 from sds.identity_and_secrets.values import fingerprint_of
+from sds.members_and_directives.onboard import Step
 from tests.members_and_directives.onboarding.conftest import (
     ANOTHER_DATABASE,
+    APP,
     CLIENT,
     DATABASE,
     NO_CREATES,
+    NOW,
+    answer,
+    deployed,
 )
 
 APP_ID, DATABASE_ID, ANOTHER_ID = "app-uuid-1", "database-uuid-1", "database-uuid-2"
@@ -75,3 +81,43 @@ def text_of(kept):
 @pytest.fixture
 def kept():
     return kept_list()
+
+
+KEPT = text_of(kept_list())
+
+
+def move_shown(record, **changed):
+    """What the landlord prints of the app's move for the takeover that `record`'s last answer
+    approved, a minute before `NOW`, as an object to change freely."""
+    proposed = record.kept[-2]
+    return {
+        "client": CLIENT,
+        "state": "moved",
+        "list_fingerprint": proposed.take_over.list_fingerprint.sha256,
+        "proposal_fingerprint": proposed.fingerprint.sha256,
+        "app": {"name": APP, "uuid": APP_ID},
+        "databases": [{"name": DATABASE, "uuid": DATABASE_ID}],
+        "printed_at": (NOW - timedelta(minutes=1)).isoformat(),
+    } | changed
+
+
+@pytest.fixture
+def runs(app, deploys):
+    """The app that's taken over runs, and answers at its addresses. Release never deployed it."""
+    deployed(app, deploys)
+    deploys.deployed = False
+
+
+@pytest.fixture
+def approved(run, runs, record, landlord):
+    """The client approved the takeover. The landlord's asks from then on are kept."""
+    assert run(TAKES_OVER, kept=KEPT).step is Step.PROPOSED
+    answer(record)
+    landlord.asked.clear()
+
+
+@pytest.fixture
+def taken(run, approved, record):
+    """The member is onboarded with the app that was taken over."""
+    outcome = run(TAKES_OVER, kept=KEPT, moved=json.dumps(move_shown(record)))
+    assert outcome.step is Step.ONBOARDED, outcome.reason

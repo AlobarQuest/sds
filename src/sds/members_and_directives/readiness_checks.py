@@ -24,17 +24,19 @@ read, and each is couldn't check: it isn't deployed yet (`NOT_DEPLOYED`), or, wh
 Release deployed it, it's down (`DOWN`). When the addresses of an app that isn't deployed yet are
 all that keep Deploy from passing, before the create or after it, Deploy lists `ADDRESSES_ITEM` too,
 and is on once the client approves (`onboarding_proposal.features_on`): nothing answers there before
-the first deploy, which only Deploy gives. Any other app or database the footprint names that
-onboarding doesn't create exists, and onboarding doesn't take it over: taking it over onto the
-landlord's list is the Warden's decision (D-174), so it's missing, added outside SDS, and its check
-is couldn't check, never passed. So at a member's first onboarding Backups passes only with no
-database, and Deploy never passes. Nothing here asks the landlord. Every other missing item is added
-outside SDS.
+the first deploy, which only Deploy gives.
 
-`proofs` gives each database a takeover would take, by the landlord's name, and the answer of its
-backup's test restore. One that passed is ready for Backups. Any other isn't, and says why. It's
-missing in the words an existing database is, which `onboarding_proposal.databases_not_ready` finds
-it by, so it never keeps the others' backups off.
+`taken_over` names what a takeover took, or would once the client approves. Such an app runs
+already, so Deploy goes by its own checks, and it's read at its addresses. Such a database passes,
+unless `proofs` gives the answer of its backup's test restore, for one that would be taken: it's
+ready for Backups when that passed. When it failed, so does Backups. When it couldn't be checked,
+Backups says why. Either way it's missing in the words an existing database is, which
+`onboarding_proposal.databases_not_ready` finds it by, so it never keeps the others' backups off.
+
+Any other app or database the footprint names exists, and onboarding doesn't take it over: taking it
+over onto the landlord's list is the Warden's decision (D-174), so it's missing, added outside SDS,
+and its check is couldn't check, never passed. Nothing here asks the landlord. Every other missing
+item is added outside SDS.
 
 What GitHub and the app return is checked by their modules before it gets here (rule 30); the
 redirect's read gives a check's `Result`. GitHub's
@@ -86,7 +88,6 @@ HTTPS: Final = "the app's HTTPS"
 NOT_YET: Final = "it isn't there until onboarding creates it"
 NOT_DEPLOYED: Final = "the app onboarding created reports no running commit yet"
 DOWN: Final = "the app was deployed, and reports no running commit now"
-PROOF_FAILED: Final = "its backup failed a test restore"
 PROOF_UNCHECKED: Final = "whether its backup restores couldn't be checked"
 NO_PROOFS: Final[Mapping[str, Answer]] = MappingProxyType({})
 
@@ -122,6 +123,7 @@ def readiness_of(
     checks_hold_secrets: bool,
     readers: Readers,
     created: frozenset[str] = frozenset(),
+    taken_over: frozenset[str] = frozenset(),
     proofs: Mapping[str, Answer] = NO_PROOFS,
 ) -> Readiness:
     """Each feature's readiness for the member `footprint` is onboarding's entry for.
@@ -135,9 +137,11 @@ def readiness_of(
     )
     features = [_feature(ReadyFor.UPDATE, update)]
     if footprint.deploys is not None:
-        deploy = _deploy(footprint.deploys, creates, created, readers, head, protection)
+        at, behind = footprint.deploys, _behind(protection)
+        deploy = _deploy(at, creates, created, taken_over, readers, head, behind)
         features.append(_feature(ReadyFor.DEPLOY, deploy))
-    backups = [_backup(name, creates, created, proofs) for name in footprint.databases]
+    owned = created | taken_over
+    backups = [_backup(name, creates, owned, proofs) for name in footprint.databases]
     features.append(_feature(ReadyFor.BACKUPS, backups))
     if footprint.deploys is not None:
         features.append(_feature(ReadyFor.MIGRATIONS, [_migrations(footprint)]))
@@ -158,12 +162,12 @@ def _deploy(
     at: AppAt,
     creates: frozenset[str],
     created: frozenset[str],
+    taken_over: frozenset[str],
     readers: Readers,
     head: GitHubAnswer[str],
-    protection: Protection | Found,
+    behind: Found,
 ) -> list[Found]:
     dockerfile = _file(readers.repository, head, DOCKERFILE, DOCKERFILE_ITEM)
-    behind = _behind(protection)
     if at.app in creates:
         app = Found(Missing(APP_ITEM, AddedBy.ONBOARDING), Unread(RUNNING_COMMIT, NOT_YET))
         return [dockerfile, app, *_not_deployed(NOT_YET, dockerfile, behind), behind]
@@ -178,7 +182,7 @@ def _deploy(
         _running_commit(running),
         _health(readers.health(at.health_host, at.health_path)),
         *(_https(host, readers.https(host)) for host in hosts),
-        PASSED if at.app in created else _already_there(f"the app {at.app}"),
+        PASSED if at.app in created | taken_over else _already_there(f"the app {at.app}"),
         behind,
     ]
 
@@ -204,18 +208,22 @@ def _behind(protection: Protection | Found) -> Found:
 
 
 def _backup(
-    name: str, creates: frozenset[str], created: frozenset[str], proofs: Mapping[str, Answer]
+    name: str, creates: frozenset[str], owned: frozenset[str], proofs: Mapping[str, Answer]
 ) -> Found:
     if name in creates:
         asked = f"whether the database {name} is on the landlord's list"
         return Found(Missing(database_item(name), AddedBy.ONBOARDING), Unread(asked, NOT_YET))
-    if name in created or proofs.get(name) is Answer.PASSED:
-        return PASSED
     there = _already_there(database_item(name))
-    if name not in proofs:
-        return there
-    why = PROOF_FAILED if proofs[name] is Answer.FAILED else PROOF_UNCHECKED
-    return Found(there.missing, Unread(f"whether {database_item(name)} can be backed up", why))
+    match proofs.get(name):
+        case None:
+            return PASSED if name in owned else there
+        case Answer.PASSED:
+            return PASSED
+        case Answer.FAILED:
+            return Found(there.missing)
+        case Answer.COULDNT_CHECK:
+            asked = f"whether {database_item(name)} can be backed up"
+            return Found(there.missing, Unread(asked, PROOF_UNCHECKED))
 
 
 def _already_there(what: str) -> Found:

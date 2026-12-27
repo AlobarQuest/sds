@@ -21,14 +21,14 @@ The member's record refuses three entries, inside the member's lock, after its r
 - the fact that puts a correction in force, unless it's the Warden's, the member is onboarded, and
   it names the latest onboarding proposed, which the client has approved.
 
-**An approved takeover is applied by nothing yet.** Once the client approves an onboarding that
-takes over an existing app (`take_over`), the record still refuses both of the last two: the member
-is onboarded only once the app has been taken over, and this release has no code that does it.
-`take_over_approved` gives that onboarding, and still does once another is proposed after it.
+**The record can't tell whether an app was moved.** Once the client approves an onboarding that
+takes over an existing app (`take_over`), the record takes either of the last two as for any other.
+The onboarding command adds it only once it's shown that the landlord has moved the app
+(`sds.members_and_directives.take_over_move`). `take_over_approved` gives that onboarding until it's
+in force, and still does once another is proposed after it.
 """
 
 from collections.abc import Sequence
-from typing import Final
 
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
@@ -37,8 +37,6 @@ from sds.record.member_entries import MemberEntry
 from sds.record.member_parts import Onboarded
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 from sds.record.onboarding_in_force import IN_FORCE, created_by, in_force, is_a_correction
-
-NOT_TAKEN_OVER: Final = "the app it takes over hasn't been taken over yet"
 
 
 def latest_proposed(entries: Sequence[MemberEntry]) -> OnboardingProposed | None:
@@ -147,8 +145,6 @@ def refusal_of_onboarding(kept: Sequence[MemberEntry], entry: MemberEntry) -> st
             return "the client hasn't approved the onboarding proposed last"
         if proposed.footprint() != entry.footprint():
             return "its footprint isn't the one the client approved"
-        if proposed.take_over is not None:
-            return NOT_TAKEN_OVER
     if is_a_correction(entry):
         return _refusal_of_a_correction(kept, entry)
     return None
@@ -162,4 +158,4 @@ def _refusal_of_a_correction(kept: Sequence[MemberEntry], entry: MemberEntry) ->
     proposed = approved(kept)
     if proposed is None or entry.name != IN_FORCE + proposed.name:
         return "it isn't the onboarding proposed last, approved by the client"
-    return None if proposed.take_over is None else NOT_TAKEN_OVER
+    return None

@@ -32,13 +32,23 @@ from sds.members_and_directives.readiness import (
     ReadyFor,
     database_item,
 )
+from sds.members_and_directives.take_over_proposed import TakeOver
 from sds.orchestrator.actors import Actor
 from sds.record.member_entries import MemberEntry, Reported
-from sds.record.member_parts import FOOTPRINT_FIELDS, HowOnboarded, Onboarded
+from sds.record.member_parts import FOOTPRINT_FIELDS, FootprintEntry, HowOnboarded, Onboarded
 from sds.record.onboarding_entries import OnboardingProposed
 
 IN_FORCE: Final = "onboarding in force: "
 HAPPENED: Final = "a corrected onboarding the client approved is in force"
+
+
+@dataclass(frozen=True, order=True)
+class Taken:
+    """An app or a database a takeover takes: the landlord's name for it, and its uuid at the
+    hosting."""
+
+    name: str
+    uuid: str
 
 
 @dataclass(frozen=True)
@@ -114,6 +124,24 @@ def created_by(proposed: OnboardingProposed) -> frozenset[str]:
     databases = {name for name in proposed.databases if database_item(name) in items}
     app = set() if proposed.deploys is None or APP_ITEM not in items else {proposed.deploys.app}
     return frozenset(databases | app)
+
+
+def taken_over_by(proposed: OnboardingProposed) -> tuple[Taken, ...]:
+    """The app `proposed` takes over, and then each of its databases; none when it takes nothing
+    over. They aren't among what it creates."""
+    if proposed.take_over is None:
+        return ()
+    return taken_over(proposed, proposed.take_over)
+
+
+def taken_over(footprint: FootprintEntry, take_over: TakeOver) -> tuple[Taken, ...]:
+    """The app `take_over` takes, and then each of its databases, by the names `footprint` gives
+    them: its databases are in the footprint's order."""
+    if footprint.deploys is None:
+        raise ValueError("a takeover takes over an app, and the footprint names none")
+    uuids = [each.uuid for each in take_over.databases]
+    databases = [Taken(*each) for each in zip(footprint.databases, uuids, strict=True)]
+    return (Taken(footprint.deploys.app, take_over.app.uuid), *databases)
 
 
 def features_once_created(proposed: OnboardingProposed) -> tuple[ReadyFor, ...]:

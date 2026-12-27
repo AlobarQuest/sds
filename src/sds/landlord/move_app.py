@@ -1,10 +1,12 @@
 """Moves an app that already runs, with its databases, from the hosting's shared network to its
 client's own, once the client has approved the takeover's list (`take_over`); and puts it back
-(`put_back_app`). The Warden runs it inside the landlord's own container, as its user
-(`docs/operations/take-over.md`), the approval (`approval_file`) on its standard input:
+(`put_back_app`); and prints a move's record, changing nothing (`move_shown`). The Warden runs it
+inside the landlord's own container, as its user (`docs/operations/take-over.md`), the approval
+(`approval_file`) on its standard input:
 
     python -m sds.landlord.move_app move < <the approval>
-    python -m sds.landlord.move_app put-back --client <name> --app <uuid>
+    python -m sds.landlord.move_app show --client <name> --app <uuid>
+    python -m sds.landlord.move_app put-back --client <name> --app <uuid> --not-onboarded
 
 It isn't an ask and has no address, so no instance can start one. The app and its databases keep
 their volumes: nothing here creates or deletes one, or a database.
@@ -54,16 +56,22 @@ from sds.landlord.docker_moving import DockerForMoves
 from sds.landlord.journal import JournalError
 from sds.landlord.logs import log
 from sds.landlord.move_checks import MoveChecks, MoveRefused, Ready, move_of
+from sds.landlord.move_shown import show
 from sds.landlord.move_steps import SETTLE_SECONDS, HeldUp, MoveSteps, shared_network_of
 from sds.landlord.moves import Move, State
-from sds.landlord.put_back_app import put_back
+from sds.landlord.put_back_app import NOT_ONBOARDED, put_back
 from sds.landlord.settings import SettingError, settings_from
 from sds.landlord.take_over_run import CouldntCheck, Parser, alone, ended, ended_by_signals
 from sds.landlord.vendors import VendorFailed
 
 MOVE: Final = "move"
 PUT_BACK: Final = "put-back"
-CHECKS: Final = {MOVE: "the app's move", PUT_BACK: "the app's put-back"}
+SHOW: Final = "show"
+CHECKS: Final = {
+    MOVE: "the app's move",
+    PUT_BACK: "the app's put-back",
+    SHOW: "the record of the app's move",
+}
 
 
 def main(
@@ -92,13 +100,19 @@ def main(
 def _parser() -> Parser:
     parser = Parser(
         prog="python -m sds.landlord.move_app",
-        description="Move an app a client approved the takeover of, or put it back",
+        description="Move an app a client approved the takeover of, show its move, or put it back",
     )
     each = parser.add_subparsers(dest="what", required=True)
     each.add_parser(MOVE, help="move the app that the approval on standard input names")
     back = each.add_parser(PUT_BACK, help="put an app back as it was before its move")
-    back.add_argument("--client", required=True, help="the client the app was moved for")
-    back.add_argument("--app", required=True, help="the application's uuid in Coolify")
+    back.add_argument(
+        NOT_ONBOARDED,
+        action="store_true",
+        help="you've looked, and no member of the client's is onboarded to the app",
+    )
+    for one in (back, each.add_parser(SHOW, help="print an app's move, and change nothing")):
+        one.add_argument("--client", required=True, help="the client the app was moved for")
+        one.add_argument("--app", required=True, help="the application's uuid in Coolify")
     return parser
 
 
@@ -107,13 +121,18 @@ def _act(asked: Any, given: Callable[[], bytes]) -> Callable[[MoveSteps], str]:
         return partial(move, approval=approval_from(given()))
     if not is_a_name(asked.client) or not is_a_name(asked.app):
         raise CouldntCheck("the client or the app isn't a lowercase name")
-    return partial(put_back, client=asked.client, app=asked.app)
+    if asked.what == SHOW:
+        return partial(show_the_move, client=asked.client, app=asked.app)
+    return partial(put_back, client=asked.client, app=asked.app, not_onboarded=asked.not_onboarded)
 
 
 def run(steps: MoveSteps, what: str, act: Callable[[MoveSteps], str]) -> Result:
-    """The answer of `act`, the one of `what`, done while no other command of a takeover runs."""
+    """The answer of `act`, the one of `what`, done while no other command of a takeover runs,
+    unless it only reads the record."""
     check = CHECKS[what]
     try:
+        if what == SHOW:
+            return Result(check, Answer.PASSED, examined=act(steps))
         with alone(steps.state):
             version = steps.landlord.coolifys_version.look()
             if version.answer is not Answer.PASSED:
@@ -128,6 +147,11 @@ def run(steps: MoveSteps, what: str, act: Callable[[MoveSteps], str]) -> Result:
     except (CouldntCheck, ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check, with its reason, which holds no secret.
         return Result(check, Answer.COULDNT_CHECK, str(error))
+
+
+def show_the_move(steps: MoveSteps, client: str, app: str) -> str:
+    """Prints the move's record as it's now, changing nothing; what was done."""
+    return show(steps.records.read(), steps.landlord.launches.now(), client, app)
 
 
 def move(steps: MoveSteps, approval: Approval) -> str:
