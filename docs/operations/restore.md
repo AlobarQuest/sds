@@ -91,7 +91,8 @@ real PostgreSQL.
 
 **It proves less than a record's restore does.** A member's backup has no manifest, so its size and SHA-256
 are checked against the reply the landlord kept when it stored it, and no row is counted against the original.
-It passes once the whole dump restores and the database holds a table, and `examined` says how many.
+It passes once the whole dump restores and the database holds a table, and `examined` says how many. A database
+the app has made no table in yet gives `couldn't check`: restore a later backup, once it has.
 
 1. In the client's bucket, find the newest dump under the landlord's name for the database:
    `<name>/<UTC time>.<ask id>.dump`.

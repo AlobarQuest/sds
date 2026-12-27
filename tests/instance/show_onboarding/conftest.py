@@ -4,7 +4,6 @@ made up."""
 
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
 
@@ -85,7 +84,11 @@ class TheMember:
 
     @property
     def stop(self):
-        return SimpleNamespace(ask=lambda stage: self.switch)
+        return self
+
+    def ask(self, stage):
+        """As the Warden's stop answers."""
+        return self.switch
 
     @property
     def proposed(self):

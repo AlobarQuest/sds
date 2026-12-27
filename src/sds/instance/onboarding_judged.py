@@ -137,7 +137,10 @@ def _report(its: _Onboarding) -> Stand:
         return DONE
     if its.force is not None:
         return Stand(Stands.NOTHING_NEEDED, BY_HAND)
-    why = f"no onboarding is proposed, which holds the report: {RUN_ONBOARD} with the member's file"
+    why = (
+        "no onboarding is proposed for a member of this name, and one holds the report:"
+        f" {RUN_ONBOARD} with the member's file"
+    )
     return Stand(Stands.NOT_DONE, why)
 
 

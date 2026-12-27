@@ -11,10 +11,11 @@ On the server, as root, from the root of this repository:
 .venv/bin/python deploy/server/onboarding_status.py <settings file> --member <name>
 ```
 
-It changes nothing, so run it whenever you like. It waits for a run of the
-kit or of the put-back pass to end first. Each line is JSON: one for each step below, with who does it, its answer,
-and why. The last line gives the first step in order that isn't done or couldn't be checked, who does it, and the page
-to read.
+It changes nothing, so running it again is safe. As with `kit.py --check`, no run of the kit or of the put-back pass
+goes on beside it: it waits for one to end, and holds them back for the few minutes it can take.
+
+Each line is JSON: one for each step below, with who does it, its answer, and why. The last line gives the first step
+in order that isn't done or couldn't be checked, who does it, and the page to read.
 
 | `answer` | What it means |
 |---|---|
@@ -46,8 +47,8 @@ can look at an account itself, so the line says that wasn't checked.
 **Who:** the Warden. **How:** [Running it](server-run.md#running-it), and then
 [clearing the Warden's stop](server-run.md#the-wardens-stop).
 
-**Done:** all that `kit.py --check` checks passes, the instance answers that it's ready, its settings serve the member,
-and the Warden's stop is clear.
+**Done:** all that `kit.py --check` checks passes, the instance answers that it's ready, and
+the Warden's stop is clear.
 
 ## 3. The readiness report
 
@@ -55,8 +56,8 @@ and the Warden's stop is clear.
 [`sds-onboard`](onboarding.md). For an app that already runs,
 [the landlord's list and its proofs](take-over.md#running-it) come first.
 
-**Done:** an onboarding is proposed, which holds the report. A report by `sds-readiness` alone isn't recorded, so this
-step isn't done until then.
+**Done:** an onboarding is proposed for a member of the name you gave, which holds the report. A report by
+`sds-readiness` alone isn't recorded, so this step isn't done until then.
 
 ## 4. What the app must add
 
@@ -70,7 +71,9 @@ something: that feature stays off, and the line names what it lacks.
 
 **Who:** the client, in Change Manager. **How:** [Onboarding a member](onboarding.md), at the page `approve_at` gives.
 
-**Done:** the client approved the onboarding proposed last, or one they approved before is in force.
+**Done:** the client approved the onboarding proposed last. When they refused that one, the one in force before it is
+what counts. While [a correction](onboarding.md#correcting-an-onboarding) waits for their answer, this step and the
+next aren't done again, though the member stays in service.
 
 ## 6. The takeover or the create
 

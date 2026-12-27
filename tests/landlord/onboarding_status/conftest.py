@@ -8,7 +8,7 @@ import io
 import json
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field, replace
-from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 import structlog
@@ -23,11 +23,15 @@ from sds.instance.wardens_stop import StopFile
 from sds.landlord import kept_restores, move_app
 from sds.landlord.vendors import Executed, VendorFailed
 from sds.members_and_directives.readiness import ReadyFor
+from sds.orchestrator.stop import WardensStop
+from sds.record.member_record import MemberRecord
+from sds.record.work_list import WorkList
 from tests.instance.show_onboarding.conftest import DATABASE, TheMember, lacks
 from tests.landlord.moves.conftest import move_record, place_move, resource
 from tests.landlord.server_kit.conftest import (
     CLIENTS_FILE,
     FakeServer,
+    World,
     changed_settings,
     world_for,
 )
@@ -39,6 +43,15 @@ CLIENT, MEMBER = "testclient", "testclient-member"
 APP_UUID, DATABASE_UUID = "app-uuid-1", "database-uuid-1"
 LOCKS = {"clients.lock", "moves.lock"}
 LANDLORDS = {MOVE_APP: move_app, KEPT_RESTORES: kept_restores}
+
+
+@dataclass(frozen=True)
+class Parts:
+    """The parts of the instance that `sds-show-onboarding` reads."""
+
+    stop: WardensStop
+    member_record: MemberRecord
+    record: WorkList
 
 
 class JoinedServer(FakeServer):
@@ -71,9 +84,7 @@ class JoinedServer(FakeServer):
         path, stop = self.folder / "instances-settings.toml", self.folder / "instances-stop"
         path.write_bytes(box.files[settings][0])
         stop.write_bytes(box.files[str(WARDENS_STOP_FILE)][0])
-        parts = SimpleNamespace(
-            stop=StopFile(stop), member_record=self.member.member_record, record=self.member.record
-        )
+        parts = Parts(StopFile(stop), self.member.member_record, self.member.record)
         arguments = ["--settings", str(path), "--member", member]
         return show_onboarding(arguments, parts_of=lambda _: parts)
 
@@ -107,10 +118,10 @@ class JoinedServer(FakeServer):
 class Onboarding:
     """One client's onboarding, across the status command's runs."""
 
-    world: object
+    world: World
     server: JoinedServer
     capsys: pytest.CaptureFixture
-    folder: object
+    folder: Path
     takes_over: bool = False
     lacks_a_secret: bool = True
     keys_answer: bool = True
