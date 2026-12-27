@@ -26,8 +26,9 @@ proven in it, prove it again before the move, which refuses until then. That rep
 one, given to `sds-onboard`, would be proposed to the client again.
 Before 7, the app can be [put back](#putting-the-app-back). After it, it can't.
 
-It hasn't run against a real server yet. The tests run it against real PostgreSQL, with a fake Coolify,
-a fake Docker, and a fake bucket.
+The whole path has run once on the shared server, on 2026-12-27, with a test client's app and database:
+[the results](proofs.md#results-on-the-shared-server). The tests run it against real PostgreSQL, with a fake
+Coolify, a fake Docker, and a fake bucket.
 
 ## What must exist first
 
@@ -128,7 +129,9 @@ The move takes the app and its databases off the hosting's shared network and on
 It deploys the very commit that runs now. No database and no volume is created, copied, or deleted. The command is
 `src/sds/landlord/move_app.py`. The Warden runs it on the server; no instance can start it.
 
-It hasn't run against a real server yet: the tests run it against a fake Coolify and a fake Docker.
+The move and the put-back have run on the shared server: [the results](proofs.md#results-on-the-shared-server). Two
+answers are shown by the tests alone, against a fake Coolify and a fake Docker: the refusal of another client's app, and
+the put-back of an app that came up unhealthy.
 
 ### Before it
 
@@ -155,7 +158,13 @@ It hasn't run against a real server yet: the tests run it against a fake Coolify
    the proxy's, such as one that the proxy serves from a file of its own or by a pattern, or a DNS service's name with the
    server's address in it. The firewall refuses a call to such a name once the app has moved. It misses a setting that
    the app reads from a mounted file, and a public IPv6 address too: a client's network has no IPv6. Look for each.
-5. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
+5. **Check that the app reaches its databases by IPv4.** The move reads only IPv4 addresses among a database's
+   connections. With one by IPv6, it says that `the database gives a client's address that can't be read`, and doesn't
+   move the app. Coolify's shared network can offer both kinds, and the app's own software picks one. Run the query in 4
+   while the app is in use: a `client_addr` with a colon in it is IPv6. Have the app prefer IPv4, deploy it, and look
+   again. For Node.js, that's the setting `NODE_OPTIONS=--dns-result-order=ipv4first`. It's a change to the app, so do
+   it before the list is made.
+6. **Check that the client's instance runs, and that the [Warden's stop](server-run.md#the-wardens-stop) of the client
    is clear.**
 
 ### The approval file
