@@ -6,9 +6,11 @@ one."""
 import json
 import os
 import threading
+from datetime import UTC, datetime
 
 import pytest
 
+from sds.landlord.kept_restores import Restored, keep
 from sds.landlord.release_note import RELEASE_NOTE, Note, write_note
 from sds.landlord.replace_file import replace_file
 from sds.landlord.state_files import MOVES_LOCK, TAKE_OVER_LOCK, StateFailed
@@ -36,6 +38,8 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     journal.write_migration("client-a", "made-up-ask", asked, 0)
     journal.write_take_over("client-a", "newappuuid1", {"made": "up"})
     place_move(copying.folder / "state", move_record())
+    restored = Restored("client-a", "a-database", "0" * 64, datetime(2026, 12, 15, tzinfo=UTC))
+    keep(journal, restored)
     write_note(copying.folder / "state" / RELEASE_NOTE, Note(1, "0" * 40))
     # Which reads the list, and so keeps the last good one.
     assert copying.running.ask("/v1/backup", backup_body())[0] == 200
@@ -54,6 +58,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         "state/migrations/client-a.made-up-ask.json",
         "state/take-overs/client-a.newappuuid1.json",
         "state/moves/client-a.newappuuid1.json",
+        "state/restores/client-a.a-database.json",
     }
     assert all(body == (copying.folder / path).read_bytes() for path, body in held.items())
 

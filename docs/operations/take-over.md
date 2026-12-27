@@ -8,6 +8,8 @@ the server; no instance can start it.
 **The first command changes nothing in the app:** it only reads from Coolify and the database, and the app keeps
 running as it is. The move is a command of its own, for after the client has approved the list.
 
+A takeover is a part of [onboarding a client](onboard-a-client.md), which says what comes before it and after it.
+
 ## The whole path, in order
 
 | | What | Where |

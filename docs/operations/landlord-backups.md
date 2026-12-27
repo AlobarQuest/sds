@@ -128,7 +128,7 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
   the clients' backups, one at a time.
 - **What goes in** (`src/sds/landlord/state_files.py`): the client list and its last good copy, the
   credentials' hashes and when each credential was made, the buckets file, the journals of launches, created resources, restarts,
-  backups, and migrations, [each takeover's list](take-over.md#whats-kept), [each move's record](take-over.md#what-the-landlord-holds-for-a-move), and [the running release's note](releases.md#the-time-limit). Nothing else does. The log line `left out of the state's copy` names each
+  backups, and migrations, [each database's last good restore](restore.md#what-the-landlord-keeps-of-a-restore), [each takeover's list](take-over.md#whats-kept), [each move's record](take-over.md#what-the-landlord-holds-for-a-move), and [the running release's note](releases.md#the-time-limit). Nothing else does. The log line `left out of the state's copy` names each
   other file or folder it found. No secret goes in: not a dump, not a placed file, and not a file that a
   `credential` line names, wherever it is.
 - **Where.** `landlord-state/<UTC time>.<id>.dump`, a tar, and beside it the same with
@@ -247,3 +247,6 @@ copy to restore, that's every resource there is.
 Ask a backup of a test database twice with the same ask id: the second reply is the first, and the
 bucket holds one object. The reply's `sha256` is the SHA-256 of the stored object. These steps
 aren't yet run against R2 (R6, or the R2 gate, runs them).
+
+[Where a client's onboarding stands](onboard-a-client.md#where-it-stands) says whether each of a member's
+databases has a good backup, and a restore of one.

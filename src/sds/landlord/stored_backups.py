@@ -1,6 +1,6 @@
 """Reading one stored backup back from its client's own bucket: its manifest, and then its dump,
-checked against it. A record's restore (`restore`) and a takeover's proof (`backup_proof`) each read
-one so."""
+checked by its size and SHA-256. A restore (`restore`) and a takeover's proof (`backup_proof`) each
+read one so."""
 
 from dataclasses import dataclass
 from typing import IO
@@ -46,10 +46,10 @@ class StoredBackup:
             raise NotReadable("the backup's manifest isn't one")
         return manifest
 
-    def download(self, manifest: Manifest, file: IO[bytes]) -> bool:
-        """Writes the dump into `file`, and gives whether it's the one `manifest` names."""
-        self.storage.get_into(self.bucket.name, self.credential, self.key, manifest.size, file)
-        return FileBody(file, manifest.size).sha256().hex() == manifest.sha256
+    def download(self, size: int, sha256: str, file: IO[bytes]) -> bool:
+        """Writes the dump into `file`, and gives whether it's the one of `size` and `sha256`."""
+        self.storage.get_into(self.bucket.name, self.credential, self.key, size, file)
+        return FileBody(file, size).sha256().hex() == sha256
 
 
 def stored_backup(backups: Backups, client: str, key: str) -> StoredBackup:
