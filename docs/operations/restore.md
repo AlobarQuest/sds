@@ -1,6 +1,7 @@
-# Restoring a record, or the landlord's state
+# Restoring a record, a member's database, or the landlord's state
 
-First a client's record, and then [the landlord's own state](#restoring-the-landlords-state).
+First a client's record, then [a member's database](#proving-a-members-backup), and then
+[the landlord's own state](#restoring-the-landlords-state).
 
 How to restore a client's record from its backup in R2, and how to prove that a backup restores
 without touching the live record. The command is `src/sds/landlord/restore.py`. A person runs it on the
@@ -35,7 +36,7 @@ yourself. It also can't know the container of a database whose create was left u
 
 In Cloudflare, open the client's bucket. Each backup of the record is two objects under the record's
 name: the dump, `<name>/<UTC time>.<ask id>.dump`, and its manifest, the same with `.manifest.json`. The
-dump's whole key is what the command takes. A dump with no manifest can't be restored by it.
+dump's whole key is what the command takes. A record's dump with no manifest can't be restored by it.
 
 ## Proving a restore, with the live record untouched
 
@@ -70,8 +71,8 @@ On the server, as root:
 
    | Exit | Answer | What it means |
    |---|---|---|
-   | 0 | `passed` | Each table has the rows, and the newest row, that the manifest says |
-   | 1 | `failed` | `reason` says why: the container is a live one, the database isn't empty, the dump isn't the one its manifest names, `pg_restore` reported an error and what it wrote is undone, or a table differs |
+   | 0 | `passed` | Each table has the rows, and the newest row, that the manifest says. The landlord keeps the restore as [the record's last good one](#what-the-landlord-keeps-of-a-restore) |
+   | 1 | `failed` | `reason` says why: the container is a live one, the database isn't empty, the dump isn't the one that was stored, `pg_restore` reported an error and what it wrote is undone, or a table differs |
    | 3 | `couldn't check` | `reason` says what couldn't be read or reached, such as the landlord's list. If it says to look at what the database holds, `pg_restore` was killed, or couldn't reach the database or lost it, so nothing says what it left: look before another try |
 
 4. Remove the proof, with everything in it. Read the name twice: this is the one step here that deletes
@@ -80,6 +81,51 @@ On the server, as root:
    ```sh
    docker rm --force --volumes sds-restore-proof
    ```
+
+## Proving a member's backup
+
+The same command restores a backup of a member's database, for one on the landlord's list. It's
+[step 7 of a client's onboarding](onboard-a-client.md#7-the-first-backup-and-a-restore-of-it), and it leaves
+the member's own database alone. These steps aren't yet run on a server; the tests run the restore against
+real PostgreSQL.
+
+**It proves less than a record's restore does.** A member's backup has no manifest, so its size and SHA-256
+are checked against the reply the landlord kept when it stored it, and no row is counted against the original.
+It passes once the whole dump restores and the database holds a table, and `examined` says how many. A database
+the app has made no table in yet gives `couldn't check`: restore a later backup, once it has.
+
+1. In the client's bucket, find the newest dump under the landlord's name for the database:
+   `<name>/<UTC time>.<ask id>.dump`.
+2. Start a server for the proof alone, from the image the member's database runs, with the same first user:
+
+   ```sh
+   docker run --detach --name sds-restore-proof --network none --memory 1g \
+     --env POSTGRES_USER="$(docker exec <the database's uuid> printenv POSTGRES_USER)" \
+     --env POSTGRES_HOST_AUTH_METHOD=trust \
+     "$(docker inspect --format '{{.Config.Image}}' <the database's uuid>)"
+   ```
+
+3. A dump names roles and doesn't hold them. List the ones the member's database has, make each one that isn't
+   there already, and then the empty database:
+
+   ```sh
+   docker exec <the database's uuid> sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "\du"'
+   docker exec sds-restore-proof sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE ROLE <role> NOLOGIN"'
+   docker exec sds-restore-proof sh -c 'createdb -U "$POSTGRES_USER" -T template0 sds_restore_proof'
+   ```
+
+4. [Restore into it](#proving-a-restore-with-the-live-record-untouched), read the answer, and remove the proof,
+   as steps 2 to 4 there say.
+
+## What the landlord keeps of a restore
+
+Each restore that passed is kept in the landlord's own state, one for each database, in place of the one before:
+the client, the database, the backup's SHA-256, and the time. When it can't be kept, the answer is `couldn't check`,
+and `reason` says that the backup itself is good. To print a client's, on the server, as root:
+
+```sh
+docker exec <landlord> /app/.venv/bin/python -m sds.landlord.kept_restores --client <client>
+```
 
 ## Restoring a lost record
 

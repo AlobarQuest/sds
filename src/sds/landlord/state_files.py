@@ -27,7 +27,15 @@ from typing import Final
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.client_list import KEPT, LOCK
 from sds.landlord.credential_times import times_beside
-from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, MOVES, RESTARTS, TAKE_OVERS
+from sds.landlord.journal import (
+    BACKUPS,
+    CREATED,
+    MIGRATIONS,
+    MOVES,
+    RESTARTS,
+    RESTORES,
+    TAKE_OVERS,
+)
 from sds.landlord.launches import is_a_launch_name
 from sds.landlord.logs import log
 from sds.landlord.release_note import RELEASE_NOTE
@@ -35,8 +43,9 @@ from sds.landlord.release_note import RELEASE_NOTE
 # The landlord's note of its last good copy, in its state folder.
 COPIED: Final = "state-copied.json"
 RECORD: Final = ".json"
-# The journals whose records are each named by a client and an ask id, or an app's uuid.
-BY_CLIENT: Final = (RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS, MOVES)
+# The journals whose records are each named by a client and an ask id, an app's uuid, or a
+# database's name.
+BY_CLIENT: Final = (RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS, MOVES, RESTORES)
 # What `take_over` holds while it runs.
 TAKE_OVER_LOCK: Final = "take-over.lock"
 # What `hold_moves` holds across each read of the moves' records and what it does for them.

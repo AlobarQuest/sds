@@ -5,6 +5,9 @@ the firewall's boot service, the client's three networks, the landlord, the reco
 instance, Change Manager, and [the put-back pass](#the-put-back-pass)'s timer. A new server is a new settings file, not new steps. The dev server uses
 the same kit ([the dev Coolify run](dev-coolify-run.md)).
 
+It's step 2 of [onboarding a client](onboard-a-client.md), which has the whole path in order, and a command that
+says where a client stands.
+
 The kit creates. It doesn't move a standing part to another image or other limits, which is a
 release's work: it stops and leaves that part as it is. It serves one client on a server: when the
 landlord's list already holds another client, it stops and leaves the list alone.

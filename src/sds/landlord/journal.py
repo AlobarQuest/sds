@@ -47,6 +47,10 @@ A takeover's move's record is in `moves/`, named by the client and the app's uui
 `<client>.<uuid>`, as `moves` states it. The landlord holds the networks it names (`hold_moves`).
 The command that moves the app writes it (`move_records`), and it's never removed.
 
+A database's last good restore is in `restores/`, named by the client and the landlord's name for
+the database, `<client>.<name>`, as `kept_restores` states it. The next good one takes its place. No
+ask reads it, and no release before the one that added it does.
+
 A record is on disk before it's in place, and in place on disk before its write returns, so a write
 that returned outlives a crash of the server. One that can't be read or written raises
 `JournalError`, which the asks answer as couldn't check.
@@ -73,6 +77,7 @@ BACKUPS: Final = "backups"
 MIGRATIONS: Final = "migrations"
 TAKE_OVERS: Final = "take-overs"
 MOVES: Final = "moves"
+RESTORES: Final = "restores"
 EXIT_CODE: Final = "exit_code"
 # What a migration's record holds beside its exit code: what the run was asked for.
 MIGRATION_KEYS: Final = frozenset({"app", "resource", "command", "commit"})
@@ -86,9 +91,9 @@ class JournalError(Exception):
 
 @dataclass(frozen=True)
 class RecordFile:
-    """One file in `created/` or `moves/`: the resource's name, or the app's uuid, and its client,
-    None when the file's name doesn't give one; and what it holds, or, when that can't be read, None
-    and the problem."""
+    """One file in `created/`, `moves/`, or `restores/`: the resource's name, or the app's uuid, and
+    its client, None when the file's name doesn't give one; and what it holds, or, when that can't
+    be read, None and the problem."""
 
     name: str
     client: str | None
@@ -260,6 +265,15 @@ class Journal:
         """Each file in `moves/`, a damaged one among them. `JournalError` when they can't be
         listed."""
         return self._files_in(MOVES, "the moves' records")
+
+    def write_restore(self, client: str, database: str, record: dict[str, Any]) -> None:
+        """Replaces the record of the last good restore of `client`'s `database` whole."""
+        self._write_in(RESTORES, f"{client}.{database}", record, "a restore's record")
+
+    def restore_files(self) -> list[RecordFile]:
+        """Each file in `restores/`, a damaged one among them. `JournalError` when they can't be
+        listed."""
+        return self._files_in(RESTORES, "the restores' records")
 
     def _files_in(self, folder_name: str, what: str) -> list[RecordFile]:
         try:

@@ -4,6 +4,8 @@
 serves an app of this kind, what each feature needs, and drafts the file [`sds-onboard`](onboarding.md) takes. It
 needs no instance, landlord, or credential, so run it before the client has any of them.
 
+It's step 3 of [onboarding a client](onboard-a-client.md), which has the whole path in order.
+
 ## Run it
 
 From a checkout of this repository, after `uv sync --frozen`:

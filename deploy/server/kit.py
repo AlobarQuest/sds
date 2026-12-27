@@ -182,11 +182,8 @@ def run(kit: Kit) -> int:
     return EXIT_CODES[Answer.PASSED]
 
 
-def check(kit: Kit) -> int:
-    """How a run names the record on the landlord's list, and the checks, which need no secret and
-    change nothing. The uuid is Coolify's to give, so only a run knows it."""
-    entry = records_entry(kit.settings, "the uuid Coolify gives its database")
-    say(plan=THE_LIST, record=entry)
+def results_of(kit: Kit) -> list[Result]:
+    """Each check's answer. They need no secret and change nothing."""
     results = [range_check(kit.server, kit.settings.server["reserved_range"]), dns_check(kit)]
     try:
         found = standing_landlord(kit.server, kit.settings)
@@ -195,7 +192,15 @@ def check(kit: Kit) -> int:
         results += [Result(name, Answer.COULDNT_CHECK, str(error)) for name, _ in CHECKS]
     else:
         results += [each(kit.server, kit.settings, found) for _, each in CHECKS]
-    results += timer_checks(kit)
+    return [*results, *timer_checks(kit)]
+
+
+def check(kit: Kit) -> int:
+    """How a run names the record on the landlord's list, and the checks. The uuid is Coolify's to
+    give, so only a run knows it."""
+    entry = records_entry(kit.settings, "the uuid Coolify gives its database")
+    say(plan=THE_LIST, record=entry)
+    results = results_of(kit)
     for each in results:
         say(step=each.check, answer=each.answer.value, reason=each.reason)
     whole = combine("the check", results)
@@ -214,18 +219,31 @@ def main(
     parser.add_argument(CHECK, action="store_true", help="change nothing, and check")
     parser.add_argument("settings", type=Path, help="this server's settings file")
     given = parser.parse_args(argv)
+    act = check if given.check else run
+    return on_the_server(given.settings, act, kit_for, user, lock, wait)
+
+
+def on_the_server(
+    settings_file: Path,
+    act: Callable[[Kit], int],
+    kit_for: Callable[[KitSettings], Kit],
+    user: Callable[[], int],
+    lock: Path,
+    wait: float,
+) -> int:
+    """What `act` gives on the server's kit, as root, with the settings read whole, while no other
+    run or put-back pass goes on; or the refusal's exit code."""
     if user() != 0:
         return _refused(Answer.COULDNT_CHECK, "run it as root")
     try:
         # Held for the whole run, so two never act at once, whatever file each is given.
         with held(lock, wait):
             try:
-                settings = read_settings(given.settings)
+                settings = read_settings(settings_file)
             except SettingsRefusedError as refusal:
                 reason = "the settings are refused"
                 return _refused(Answer.FAILED, reason, problems=refusal.problems)
-            kit = kit_for(settings)
-            return check(kit) if given.check else run(kit)
+            return act(kit_for(settings))
     except Busy:
         # Not swallowed: the other run goes on, and this one says so.
         return _refused(Answer.COULDNT_CHECK, "another run is going")

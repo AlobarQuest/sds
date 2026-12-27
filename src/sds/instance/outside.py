@@ -81,6 +81,7 @@ from sds.instance.run_settings import (
     model_way,
 )
 from sds.instance.settings import Settings
+from sds.instance.updates_released import UPDATES
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
 from sds.intake.backup_lane import BACKUP
@@ -130,6 +131,7 @@ GISTS: Final = (
     RESTARTS,
     ROLLS_BACK,
     ROTATING,
+    UPDATES,
 )
 
 

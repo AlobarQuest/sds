@@ -21,6 +21,7 @@ from sds.landlord.backups import answer_backup_ask, back_up
 from sds.landlord.client_list import ClientList
 from sds.landlord.docker import ERRORS_CAP
 from sds.landlord.dumps import Source
+from sds.landlord.kept_restores import shown_of
 from sds.landlord.restore import Asked, restore
 from sds.landlord.vendors import Container, Executed, PastCap
 from sds.record.member_entries import MemberName
@@ -36,6 +37,8 @@ CONTAINER = "recorduuida1"
 SCRATCH = "sds-restore-proof"
 IDS = {CONTAINER: "0a1b2c3d4e5f", SCRATCH: "f5e4d3c2b1a0"}
 RESOURCE = "client-a-record"
+# client-a's member's database, on the landlord's list.
+MEMBERS = "a-database"
 ASK = "made-up-record-backup"
 WORKS = ("made-up-work-1", "made-up-work-2")
 MEMBER = MemberName(client="client-a", name="member-1")
@@ -114,6 +117,20 @@ class Recording:
         body = json.dumps({"resource": resource, "ask_id": ASK}).encode()
         return answer_backup_ask(self.landlord, BACKUP_PATH, client, body)
 
+    def back_up_a_members(self, ask_id=ASK, held=None):
+        """The key of a backup of client-a's member's database. It holds what the database `held`
+        does, or the record, which stands in for a member's own tables."""
+        self.docker.settings["POSTGRES_DB"] = (held or self.record).name
+        source = Source("client-a", MEMBERS, CONTAINER)
+        answer = back_up(self.landlord, source, ask_id)
+        assert answer.status == 200, answer.reason
+        assert answer.body is not None
+        return answer.body["key"]
+
+    def kept(self):
+        """What the landlord keeps of client-a's restores."""
+        return shown_of(self.landlord.launches.journal, "client-a", None)
+
     def backed_up(self):
         """The key of a backup of the record as it is."""
         answer = self.back_up()
@@ -123,7 +140,7 @@ class Recording:
 
     def restore(self, key, database, container=SCRATCH):
         asked = Asked("client-a", key, container, database.name)
-        return restore(self.landlord.backups, self.landlord.clients, self.docker, asked)
+        return restore(self.landlord, self.docker, asked)
 
 
 def fill(record):

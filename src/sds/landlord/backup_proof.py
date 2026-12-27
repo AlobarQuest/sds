@@ -113,7 +113,9 @@ class Prover:
             stored = stored_backup(self.backups, client, backup[KEY_KEY])
             manifest = stored.manifest(counted=True)
             with dump_file(self.backups.dumps) as file:
-                is_it = stored.download(manifest, file) and manifest.sha256 == backup[SHA256_KEY]
+                is_it = manifest.sha256 == backup[SHA256_KEY] and stored.download(
+                    manifest.size, manifest.sha256, file
+                )
                 if not is_it:
                     raise _Failed("the backup read back isn't the one that was stored")
                 restored = self._restored(source, FileBody(file, manifest.size))
