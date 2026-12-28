@@ -276,7 +276,7 @@ FORMS = {
         WORKS_PAGE,
         f"{WORKS_PAGE}/rounds/1/acceptance",
         lambda _body: {"acceptance": wire.NOT_ACCEPT, "reason": TYPED},
-        {"acceptance-reason": TYPED},
+        {"acceptance-reason-1": TYPED},
         lambda body: a_record(body, AT_THE_GATE),
     ),
     "an onboarding's answer": Form(

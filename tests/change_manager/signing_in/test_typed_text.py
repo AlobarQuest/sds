@@ -216,6 +216,22 @@ def test_text_for_a_member_or_a_version_that_isnt_there_is_still_shown(person, b
     assert "zz" in is_a_page(response, 200).boxes.values()
 
 
+def test_a_reason_about_one_round_is_never_put_in_the_form_for_another(person, body_for):
+    body_for(FORMS["not accepting a result"])
+    person.signs_in(CLIENTS)
+    response = person.post(f"{WORKS_PAGE}/rounds/2/acceptance/again", {"reason": "zz-typed"})
+    page = is_a_page(response, 200)
+    assert page.boxes["acceptance-reason-1"] == ""
+    assert "isn't on this page now" in page.text
+    assert "zz-typed" in page.boxes.values()
+
+
+@EACH_FORM
+def test_signed_out_a_form_too_long_to_read_says_where_its_text_may_be(person, form):
+    page = is_a_page(person.post(form.action, b"reason=" + b"zz-typed" * MOST_BYTES), 401)
+    assert "too long" in page.text and "Go back in your browser" in page.text
+
+
 def test_a_form_with_nothing_typed_gives_the_plain_page_and_its_sign_in_comes_back(
     person, body_for
 ):

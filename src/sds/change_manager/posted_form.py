@@ -76,7 +76,10 @@ async def form_body(
     if body is not None and typed_in is not None:
         says = partial(says, typed=typed_in(body))
     if visit is None:
-        return says(401, f"{text.NOT_SIGNED_IN} {text.NOTHING_RECORDED}", signed_in=False)
+        said = f"{text.NOT_SIGNED_IN} {text.NOTHING_RECORDED}"
+        if sent_as_a_form and typed_in is not None and body is None:
+            said = f"{said} {text.TOO_LARGE}"
+        return says(401, said, signed_in=False)
     if not sent_as_a_form:
         return says(400, text.NOT_A_FORM, signed_in=True)
     if body is None:

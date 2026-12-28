@@ -104,8 +104,8 @@ from sds.change_manager.onboarding_pages import (
 )
 from sds.change_manager.own_pages import link_to
 from sds.change_manager.pages import (
-    ACCEPTANCE_BOX,
     PAGE_HEADERS,
+    acceptance_box,
     acceptance_path,
     answer_box,
     answer_path,
@@ -284,7 +284,8 @@ class _Pages:
 
     async def acceptance_again(self, request: Request) -> Response:
         shows = partial(self._work_shown, name=request.path_params["work"])
-        return await _again(await self._acceptances_form(request), shows, ACCEPTANCE_BOX)
+        box = acceptance_box(request.path_params["round"])
+        return await _again(await self._acceptances_form(request), shows, box)
 
     async def _acceptances_form(self, request: Request) -> tuple[Visit, bytes] | Response:
         link, round = link_to(request.path_params["work"]), request.path_params["round"]

@@ -63,8 +63,6 @@ PAGE_HEADERS: Final = {
     "X-Content-Type-Options": "nosniff",
 }
 
-# The id of the reason's box on the form not to accept a round.
-ACCEPTANCE_BOX: Final = "acceptance-reason"
 # A stage's outcome in the record, for a stage that had nothing to do.
 NOTHING_NEEDED: Final = "nothing was needed"
 # The stages that change anything.
@@ -79,6 +77,12 @@ def answer_path(work_link: str, number: int | str) -> str:
 def answer_box(number: int | str) -> str:
     """The id of the reason's box on the form to answer version `number`."""
     return f"reason-{number}"
+
+
+def acceptance_box(round: int | str) -> str:
+    """The id of the reason's box on the form not to accept `round`: a reason typed about one round
+    is never put in the form for another."""
+    return f"acceptance-reason-{round}"
 
 
 def acceptance_path(work_link: str, round: int | str) -> str:
@@ -366,7 +370,7 @@ def _acceptance(work: Work, boxes: Boxes) -> str:
         f'<form method="post" action="{action}">{hidden} value="{Acceptance.ACCEPT.value}">'
         f'<button type="submit">{text.ACCEPT}</button></form>'
         f'<form method="post" action="{action}">{hidden} value="{Acceptance.NOT_ACCEPT.value}">'
-        f"{text_area(ACCEPTANCE_BOX, text.REASON, REASON, boxes)}"
+        f"{text_area(acceptance_box(place.round), text.REASON, REASON, boxes)}"
         f'<button type="submit">{text.NOT_ACCEPT}</button></form>'
     )
 
