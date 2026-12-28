@@ -10,7 +10,9 @@ from tests.landlord.server_kit.conftest import SECRETS
 from tests.landlord.server_kit.two_clients.conftest import CHANGES, MADE_UP, SHARED, THE_SECONDS
 
 # What a run makes anew: the landlord's credential, its hash, and when it was made.
-MADE_ANEW = re.compile(r'sdsl_[\w-]{43}|(?<=\\")[0-9a-f]{64}(?=\\")|\d{4}-\d\d-\d\dT[\d:.+]+')
+HASH = r'(?<=\\")[0-9a-f]{64}(?=\\")'
+CREDENTIAL = r"sdsl_[\w-]{43}"
+MADE_ANEW = re.compile(rf"{CREDENTIAL}|{HASH}|\d{{4}}-\d\d-\d\dT[\d:.+]+")
 COMPOSE = "docker_compose_raw"
 ENCODED = {COMPOSE, "custom_labels"}
 
@@ -107,3 +109,10 @@ def test_rule_14_each_client_holds_its_own_settings_and_secrets_and_none_of_the_
         assert new in second and old not in second, old
     # Every secret that's placed has the text that says whose it is.
     assert not any(each in first for each in SECRETS.values() if MADE_UP not in each)
+
+
+def test_rule_14_each_client_has_a_landlord_credential_of_its_own(clients):
+    first, second = (json.dumps(everything(world)["containers"]) for world in clients)
+    for kind in (CREDENTIAL, HASH):
+        [ones], [others] = set(re.findall(kind, first)), set(re.findall(kind, second))
+        assert ones != others
