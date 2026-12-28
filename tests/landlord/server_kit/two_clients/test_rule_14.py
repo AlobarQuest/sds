@@ -1,0 +1,93 @@
+"""Rule 14: instances differ only in settings and secrets. Two clients' settings files with the same
+images give, through the kit, the same containers, run the same way. With the second client's own
+settings and secrets put back to the first's, nothing that the kit asked for or made differs."""
+
+import json
+import re
+from base64 import b64decode
+
+from tests.landlord.server_kit.two_clients.conftest import CHANGES, MADE_UP, THE_SECONDS
+
+# What a run makes anew: the landlord's credential, its hash, and when it was made.
+MADE_ANEW = re.compile(r'sdsl_[\w-]{43}|(?<=\\")[0-9a-f]{64}(?=\\")|\d{4}-\d\d-\d\dT[\d:.+]+')
+COMPOSE = "docker_compose_raw"
+ENCODED = {COMPOSE, "custom_labels"}
+
+
+def everything(world):
+    """What the kit asked Coolify and the server for, and what stands after it."""
+    server = world.server
+    return {
+        "asked of Coolify": [
+            (how, path, {key: _plain(key, value) for key, value in given.items()})
+            for how, path, given in world.coolify.sent
+        ],
+        "commands": server.commands,
+        "run in containers": server.executed,
+        "containers": {name: _container(box) for name, box in server.boxes.items()},
+        "networks": {
+            name: (each.labels, each.subnets, each.internal, each.ranges)
+            for name, each in server.networks_.items()
+        },
+    }
+
+
+def _plain(key, value):
+    return b64decode(value).decode() if key in ENCODED else value
+
+
+def _container(box):
+    return {
+        "image": box.image,
+        "limits": (box.cpu_millicores, box.memory_mib),
+        "networks": sorted(box.networks),
+        "addresses": {name: str(address) for name, address in sorted(box.addresses.items())},
+        "environment": box.environment,
+        "hosts": sorted(box.hosts),
+        "mounts": sorted(box.mounts),
+        "least access": box.least_access,
+        "files": {
+            path: (data.decode(), mode, owner) for path, (data, mode, owner) in box.files.items()
+        },
+    }
+
+
+def as_text(found, world):
+    text = json.dumps(found, indent=1, sort_keys=True).replace(str(world.kit.root), "")
+    return MADE_ANEW.sub("made anew", text)
+
+
+def undone(text):
+    """`text` of the second client's, with each of its own settings and secrets the first's."""
+    for old, new in CHANGES:
+        text = text.replace(new, old)
+    return text.replace(THE_SECONDS, MADE_UP)
+
+
+def lines(text):
+    """The lines, so a failure shows which: sorted, since a name can move one."""
+    return sorted(line.rstrip(",") for line in text.splitlines())
+
+
+def test_rule_14_two_clients_differ_only_in_their_settings_and_secrets(clients):
+    first, second = (as_text(everything(world), world) for world in clients)
+
+    assert first != second
+    assert lines(undone(second)) == lines(first)
+
+
+def test_rule_14_two_clients_run_the_same_images_by_the_same_compose_file(clients):
+    images, composes = [], []
+    for world in clients:
+        images.append(sorted(box.image for box in world.server.boxes.values()))
+        composes.append([given[COMPOSE] for _, _, given in world.coolify.sent if COMPOSE in given])
+
+    assert images[0] == images[1] and len(images[0]) == 5
+    assert composes[0] == composes[1] and len(composes[0]) == 1
+
+
+def test_rule_14_each_client_holds_its_own_settings_and_secrets_and_none_of_the_others(clients):
+    first, second = (as_text(everything(world)["containers"], world) for world in clients)
+    for old, new in CHANGES:
+        assert old in first and new not in first, new
+        assert new in second and old not in second, old

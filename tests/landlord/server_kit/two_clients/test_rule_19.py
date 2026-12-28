@@ -1,0 +1,201 @@
+"""Rule 19: a member's app can't reach its instance. For each of two clients, on what the kit and
+the landlord themselves create: an app's network holds neither the instance, a Change Manager, the
+record's database, nor the landlord, and none of those has a published port. It holds again after
+each part a deploy replaces is deployed again.
+
+This shows which networks each container is put on, and what's asked of Coolify. It can't show that
+the server's real network refuses a connection: "Try the addresses a client can't reach" in
+`docs/operations/proofs.md` is how that's tried on a server."""
+
+import json
+import re
+import tomllib
+from base64 import b64decode
+from dataclasses import asdict
+
+import pytest
+from kit import HeldToken
+from kit_derived import Names
+
+from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH
+from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANGE_MANAGER_PATH
+from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.coolify import Coolify
+from tests.landlord.conftest import (
+    COMMIT,
+    FakeTokens,
+    fake_launches,
+    made_up_credential,
+    running_landlord,
+    write_hashes,
+)
+from tests.landlord.server_kit.conftest import CLIENTS_FILE, PROXY, SECRETS
+
+LIMITS = {"cpu_millicores": 50, "memory_mib": 64}
+APP, DATABASE = "made-up-app", "made-up-database"
+# The image Coolify builds of a member's app.
+BUILT = {
+    "docker_registry_image_name": "registry.example.test/made-up/app",
+    "docker_registry_image_tag": "5" * 64,
+}
+NO_PUSH_DEPLOYS = {"is_auto_deploy_enabled": False}
+# What Coolify takes to publish a resource's port on the server, or to put it on more networks.
+PUBLISHES = ("ports_mappings", "public_port", "is_public", "connect_to_docker_network")
+DOCKERS_OPTIONS = re.compile(r"(?:^|\s)(?:-p|-P|--publish|--publish-all|--net|--network)\b")
+COMPOSES_KEYS = re.compile(r"^\s*(?:ports|networks|network_mode):", re.M)
+
+
+class ForTheLandlord:
+    """A world's made-up Coolify, as the landlord asks it: it also builds an app from a repository,
+    and says its own version and where an app is deployed from."""
+
+    def __init__(self, coolify):
+        self.coolify = coolify
+
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
+        path = url.partition("/api/v1")[2]
+        uuid = path.rpartition("/")[2]
+        if path == "/version":
+            return Reply(200, b"4.7.13")
+        if path == "/applications/private-github-app":
+            given = json.loads(body)
+            self.coolify.sent.append((method, path, given))
+            made = self.coolify._make("applications", given | BUILT)
+            return Reply(201, json.dumps({"uuid": made}).encode())
+        if method == "GET":
+            app = self.coolify.resources[uuid] | {"settings": NO_PUSH_DEPLOYS}
+            return Reply(200, json.dumps(app).encode())
+        reply = self.coolify(method, url, headers, body, timeout, largest_body)
+        # A pin is answered with the uuid alone.
+        return Reply(200, json.dumps({"uuid": uuid}).encode()) if method == "PATCH" else reply
+
+
+def landlord_creates(world, folder):
+    """The landlord itself, on the list the kit gave it, creates an app and its database, deploys
+    the app, and creates the Change Manager, in place of the one the kit's made-up landlord made."""
+    name = world.kit.settings.name
+    names = Names(name)
+    [landlord] = world.server.named("landlord-")
+    listed = world.server.boxes[landlord].files[CLIENTS_FILE][0]
+    public_names = tomllib.loads(listed.decode())["clients"][name]["public_names"]
+    [stands] = containers_of(world, names.change_manager)
+    del world.server.boxes[stands], world.coolify.resources[stands.partition("-")[0]]
+    folder.mkdir()
+    (folder / "clients.toml").write_bytes(listed)
+    credentials = {name: made_up_credential()}
+    write_hashes(folder / "hashes.json", credentials)
+    token = HeldToken(SecretValue(SECRETS["coolify_token"]))
+    asks = Outbound(ForTheLandlord(world.coolify), sleep=lambda _: None)
+    launches = fake_launches(folder)
+    launches.docker.networks_ |= {
+        each: (network.subnets[0], {}) for each, network in world.server.networks_.items()
+    }
+    app = {
+        "resource": APP,
+        "repository": f"{name}-member",
+        "branch": "main",
+        "network": names.apps_network,
+        "port": 3000,
+        "domains": public_names["apps"],
+    }
+    database = {"resource": DATABASE, "network": names.apps_network}
+    change_manager = {
+        "resource": names.change_manager,
+        "network": names.instance_network,
+        "port": 8000,
+        "domains": public_names["change_manager"],
+    } | asdict(world.kit.settings.limits["change_manager"])
+    with running_landlord(
+        folder,
+        FakeTokens(),
+        Coolify(world.kit.settings.coolify["host"], token, asks),
+        launches=launches,
+        credentials=credentials,
+    ) as running:
+        for path, body, status in (
+            (CREATE_APP_PATH, app | LIMITS, 200),
+            (CREATE_DATABASE_PATH, database | LIMITS, 200),
+            (DEPLOY_PATH, {"resource": APP, "commit": COMMIT}, 202),
+            (CREATE_CHANGE_MANAGER_PATH, change_manager, 200),
+        ):
+            assert running.ask(path, body, client=name)[0] == status, path
+
+
+def containers_of(world, resource):
+    """The containers of the resource Coolify holds under the name `resource`."""
+    [uuid] = [each for each, held in world.coolify.resources.items() if held["name"] == resource]
+    return {name for name in world.server.boxes if uuid in name or name == resource}
+
+
+def parts_of_sds(world):
+    """Each of SDS's own containers, by its name."""
+    names = Names(world.kit.settings.name)
+    resources = (names.instance, names.change_manager, names.record, "sds-landlord")
+    found = [containers_of(world, resource) for resource in resources]
+    assert [len(each) for each in found] == [1] * len(resources)
+    return frozenset().union(*found)
+
+
+def assert_an_app_cant_reach_sds(world):
+    boxes, apps = world.server.boxes, Names(world.kit.settings.name).apps_network
+    members = containers_of(world, APP) | containers_of(world, DATABASE)
+    assert len(members) == 2
+    assert {name for name, box in boxes.items() if apps in box.networks} == members | {PROXY}
+    assert all(boxes[name].networks == {apps} for name in members)
+    assert all(boxes[name].networks for name in parts_of_sds(world))
+
+
+def published(world):
+    """Each thing asked of Coolify that publishes a port, or picks a network of its own."""
+    found = []
+    for _, path, given in world.coolify.sent:
+        compose = b64decode(given.get("docker_compose_raw", "")).decode()
+        options = given.get("custom_docker_run_options", "")
+        found += [(path, key) for key in PUBLISHES if given.get(key)]
+        found += [(path, each) for each in DOCKERS_OPTIONS.findall(options)]
+        found += [(path, each) for each in COMPOSES_KEYS.findall(compose)]
+    return found
+
+
+@pytest.fixture
+def working(clients, tmp_path):
+    """Both clients, each with an app, its database, and a Change Manager, all of the landlord's own
+    making."""
+    for world in clients:
+        landlord_creates(world, tmp_path / f"{world.kit.settings.name}-landlord")
+    return clients
+
+
+def test_rule_19_an_apps_network_holds_no_part_of_sds_for_either_client(working):
+    for world in working:
+        assert_an_app_cant_reach_sds(world)
+
+
+def test_rule_19_no_part_of_sds_has_a_published_port_for_either_client(working):
+    for world in working:
+        created = {path for how, path, _ in world.coolify.sent if how == "POST"}
+        assert {"/services", "/databases/postgresql", "/applications/dockerimage"} <= created
+        assert published(world) == []
+
+
+def test_rule_19_it_holds_again_after_a_redeploy(working):
+    for world in working:
+        before = {name: box.id for name, box in world.server.boxes.items()}
+        # A database's container isn't replaced by a deploy, so it's left as it is.
+        for held in list(world.coolify.resources.values()):
+            if held["kind"] != "postgresqls":
+                world.redeploy(held["name"])
+        assert_an_app_cant_reach_sds(world)
+        code, line, _ = world.put_back()
+        assert code == 0, line["reason"]
+        assert_an_app_cant_reach_sds(world)
+        code, lines, _ = world.run()
+        assert code == 0, lines[-2:]
+        assert_an_app_cant_reach_sds(world)
+        kept = {name for name, box in world.server.boxes.items() if box.id == before.get(name)}
+        record = containers_of(world, Names(world.kit.settings.name).record)
+        assert kept == containers_of(world, DATABASE) | record | {PROXY}
+        assert published(world) == []

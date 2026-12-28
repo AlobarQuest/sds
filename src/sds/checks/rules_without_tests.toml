@@ -3,10 +3,6 @@
 # [[house_rule]].
 
 [[rule]]
-number = 14
-brought_by = "the two-client tests"
-
-[[rule]]
 number = 15
 brought_by = "the two-client tests"
 
