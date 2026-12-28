@@ -169,11 +169,11 @@ def sign_out_route(
 def _signed_out_page(pages: tuple[OwnPages, ...], end_session: str | None) -> Response:
     """That the person is signed out here, what's known of the login service, and a link to sign in
     again by each way in they'd used."""
-    links = [each.sign_in_link() for each in pages]
-    said = text.LOGIN_SERVICE_NOT_ENDED
+    said, links = text.LOGIN_SERVICE_NOT_ENDED, []
     if end_session is not None:
         said = text.LOGIN_SERVICE_NEXT
-        links.insert(0, f'<a href="{escaped(end_session)}">{text.TO_THE_LOGIN_SERVICE}</a>')
+        links = [f'<a href="{escaped(end_session)}">{text.TO_THE_LOGIN_SERVICE}</a>']
+    links += [each.sign_in_link() for each in pages]
     body = f"<p>{text.SIGNED_OUT_NOW}</p><p>{said}</p>{''.join(f'<p>{link}</p>' for link in links)}"
     response = page(200, pages[0].title, body, signed_in=False)
     response.headers.update(NO_REFERRER)
