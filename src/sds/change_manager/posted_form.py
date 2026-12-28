@@ -31,10 +31,16 @@ from sds.identity_and_secrets.values import SecretValue
 
 class Says(Protocol):
     """Makes a page that says fixed text, as `pages.message` does for the client, holding what was
-    typed, if anything."""
+    typed, if anything, after `still_here`."""
 
     def __call__(
-        self, status: int, said: str, *, signed_in: bool, typed: Typed | None = None
+        self,
+        status: int,
+        said: str,
+        *,
+        signed_in: bool,
+        typed: Typed | None = None,
+        still_here: str = text.STILL_HERE,
     ) -> Response: ...
 
 

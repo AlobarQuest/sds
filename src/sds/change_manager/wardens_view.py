@@ -330,7 +330,9 @@ class _WardensPages:
             return visit.says(503, house_rule_text.CANT_TELL, signed_in=True)
         if given.refusal is Refusal.LOGIN_REFUSED:
             return self._login_ended(visit, act_text.LOGIN_ENDED)
-        return visit.says(409, house_rule_text.REFUSED[given.refusal], signed_in=True)
+        said = house_rule_text.REFUSED[given.refusal]
+        kept = text.still_here(given.refusal)
+        return visit.says(409, said, signed_in=True, still_here=kept)
 
     def _login_ended(self, visit: Visit, said: str = text.WARDENS_LOGIN_ENDED) -> Response:
         self._sessions.end(visit.session_id)
@@ -358,21 +360,27 @@ def _message(
     signed_in: bool,
     back: str | None = None,
     typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
 ) -> Response:
     """`_said`'s page, or, not `signed_in`, one to sign in as the Warden and return to `back`."""
     if not signed_in:
         return signed_out(status, said, WARDENS_PAGES, back, typed)
-    return said_page(status, text.WARDENS_TITLE, said, WARDENS_PAGES.home_link(), typed)
+    return said_page(status, text.WARDENS_TITLE, said, WARDENS_PAGES.home_link(), typed, still_here)
 
 
 def _switch_message(
-    status: int, said: str, *, signed_in: bool, typed: Typed | None = None
+    status: int,
+    said: str,
+    *,
+    signed_in: bool,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
 ) -> Response:
     """The same for the page of directives, with a link to it."""
     if not signed_in:
         return signed_out(status, said, WARDENS_PAGES, WARDENS_DIRECTIVES_PATH, typed)
     link = f'<a href="{WARDENS_DIRECTIVES_PATH}">{directive_text.BACK}</a>'
-    return said_page(status, directive_text.HEADING, said, link, typed)
+    return said_page(status, directive_text.HEADING, said, link, typed, still_here)
 
 
 def _back() -> str:

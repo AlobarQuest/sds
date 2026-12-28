@@ -118,19 +118,25 @@ def message(
     signed_in: bool,
     back: str | None = None,
     typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
 ) -> HTMLResponse:
     """The client's page that says `said`: `said_page` with a link home, or `signed_out`."""
     if not signed_in:
         return signed_out(status, said, CLIENTS_PAGES, back, typed)
-    return said_page(status, text.TITLE, said, CLIENTS_PAGES.home_link(), typed)
+    return said_page(status, text.TITLE, said, CLIENTS_PAGES.home_link(), typed, still_here)
 
 
 def said_page(
-    status: int, title: str, said: str, link: str, typed: Typed | None = None
+    status: int,
+    title: str,
+    said: str,
+    link: str,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
 ) -> HTMLResponse:
     """A signed-in person's page that says `said`, fixed text, with what they typed, if anything,
-    and `link`."""
-    kept = "" if typed is None else f"<p>{text.STILL_HERE}</p>{typed.form()}"
+    after `still_here`, and `link`."""
+    kept = "" if typed is None else f"<p>{still_here}</p>{typed.form()}"
     return page(status, title, f"<p>{escaped(said)}</p>{kept}<p>{link}</p>", signed_in=True)
 
 
@@ -138,7 +144,7 @@ def signed_out(
     status: int, said: str, pages: OwnPages, back: str | None = None, typed: Typed | None = None
 ) -> HTMLResponse:
     """A page that says `said`, fixed text, with a link to sign in and return to `back`. With text
-    the person typed, that link opens beside the page, which holds the only copy."""
+    the person typed, that link opens beside the page, which holds the text."""
     if typed is None:
         rest = f"<p>{pages.sign_in_link(back)}</p>"
     else:

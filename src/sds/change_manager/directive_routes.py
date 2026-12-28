@@ -150,4 +150,5 @@ class _Directives:
         """The page for a change that was refused."""
         if refusal is Refusal.LOGIN_REFUSED:
             return login_ended(self._sessions, visit, SENT_LOGIN_ENDED)
-        return visit.says(409, text.REFUSED[refusal], signed_in=True)
+        kept = page_text.still_here(refusal)
+        return visit.says(409, text.REFUSED[refusal], signed_in=True, still_here=kept)

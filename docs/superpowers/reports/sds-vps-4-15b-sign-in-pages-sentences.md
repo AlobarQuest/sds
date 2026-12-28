@@ -54,12 +54,16 @@ that the Warden's links are "Sign in as the Warden" and "Back to the client's wo
 When the session has ended:
 
 - You aren't signed in, or your sign-in has ended. Nothing was recorded this time.
-- (new) What you typed is still here, and nowhere else, so keep this page open. Sign in with the link below, which opens in a new tab. Then come back to this page and go back to the form.
+- (new) What you typed is still on this page, so keep it open. Sign in with the link below, which opens in a new tab. Then come back to this page and go back to the form.
 - (new) Sign in (opens in a new tab)
 
 When it was refused, or SDS can't tell whether it was recorded, after the sentence that says so:
 
-- (new) What you typed is still here, and nowhere else. You can go back to the form with it.
+- (new) What you typed is still here. You can go back to the form with it.
+
+When it was refused for having the shape of a secret, in place of that sentence:
+
+- (new) What you typed is still here, so that you can take the secret out. Go back to the form, change it, and then send it.
 
 On both:
 

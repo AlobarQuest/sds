@@ -18,10 +18,11 @@ the one work, exposed credential, or onboarding it names, and no other.
   is a 404 page, and a work the instance couldn't read is a 503 page that says so.
 - `POST /works/{work}/versions/{number}/answer`: approve or refuse, with a reason or none. In this
   order: the request's `Origin` must be Change Manager's own (`sign_in_parts.from_its_own_origin`),
-  or it's a 403 that reads nothing; the session, before the body, or a 401; the body, as an answer
-  form (`answer_form`), or a 400, or a 413 over its cap; then the work is read again, and the answer
-  is sent only when the posted fingerprint is the fingerprint of the version the work and number
-  name (rule 31). Otherwise it's a 409 saying the version changed, and nothing is sent. The instance
+  or it's a 403 that reads nothing; the session, or a 401, which reads the body only to hold the
+  reason that was typed (`posted_form`); the body, as an answer form (`answer_form`), or a 400, or a
+  413 over its cap; then the work is read again, and the answer is sent only when the posted
+  fingerprint is the fingerprint of the version the work and number name (rule 31). Otherwise it's
+  a 409 saying the version changed, and nothing is sent. The instance
   checks the fingerprint again; its refusal is the authority. Stored is a 303 to the work's page.
   The read and the answer block, so they run on Starlette's threads.
 - `POST /works/{work}/rounds/{round}/acceptance`: accept, or don't accept with a reason or none, as
@@ -470,7 +471,7 @@ class _Pages:
         status, said = (
             text.REFUSED[refusal] if refusal is not None else (409, text.REFUSED_OTHERWISE)
         )
-        return visit.says(status, said, signed_in=True)
+        return visit.says(status, said, signed_in=True, still_here=text.still_here(refusal))
 
 
 def _reason_in(

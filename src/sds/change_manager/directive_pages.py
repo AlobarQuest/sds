@@ -177,13 +177,14 @@ def directives_message(
     *,
     signed_in: bool = True,
     typed: Typed | None = None,
+    still_here: str = page_text.STILL_HERE,
 ) -> Response:
     """A page that says `said`, fixed text, with a link to the client's page; or, not `signed_in`,
     one to sign in and return there."""
     if not signed_in:
         return message(status, said, signed_in=False, back=DIRECTIVES_PATH, typed=typed)
     link = f'<a href="{DIRECTIVES_PATH}">{text.BACK}</a>'
-    return said_page(status, text.HEADING, said, link, typed)
+    return said_page(status, text.HEADING, said, link, typed, still_here)
 
 
 def members_shown(

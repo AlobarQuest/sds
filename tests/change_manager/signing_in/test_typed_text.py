@@ -8,6 +8,7 @@ from urllib.parse import quote
 import pytest
 
 from sds.change_manager.answer_form import MOST_BYTES
+from sds.change_manager.page_text import SECRET_STILL_HERE, SIGN_IN_THEN_GO_BACK, STILL_HERE
 from sds.instance.web import wire
 from sds.intake.answers import Refusal
 from tests.change_manager.conftest import WORK
@@ -80,6 +81,7 @@ def test_an_expired_session_keeps_the_text_through_signing_in_until_the_person_a
 
     page = is_a_page(person.post(form.action, form.fields(body)), 401)
     assert "Nothing was recorded this time" in page.text
+    assert SIGN_IN_THEN_GO_BACK in page.text
     back = holds_the_text(page, form)
     [(link, given)] = page.links.items()
     assert given["target"] == "_blank"
@@ -121,6 +123,27 @@ def test_a_form_that_wasnt_taken_keeps_the_text(
         person.signs_in(form.door)
     is_back_at_the_form(person, form, back)
     assert len(instance.answers_sent()) == 1
+
+
+@EACH_FORM
+@pytest.mark.parametrize(
+    ("refusal", "said", "unsaid"),
+    [
+        (Refusal.A_SECRET, SECRET_STILL_HERE, STILL_HERE),
+        (Refusal.CANT_BE_KEPT, STILL_HERE, SECRET_STILL_HERE),
+    ],
+    ids=["a secret", "too long"],
+)
+def test_a_refused_secret_is_kept_to_be_taken_out_and_not_to_send_again(
+    person, instance, body_for, form, refusal, said, unsaid
+):
+    body = body_for(form)
+    person.signs_in(form.door)
+    instance.answers(400, {wire.TAKEN: "refused", wire.REFUSAL: refusal.name})
+    page = is_a_page(person.post(form.action, form.fields(body)), 409)
+    holds_the_text(page, form)
+    assert said in page.text
+    assert unsaid not in page.text
 
 
 @EACH_FORM

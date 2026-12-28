@@ -173,11 +173,13 @@ READ_REFUSED: Final = "SDS refused to show this page. Try again in a few minutes
 # What was typed in a form that wasn't taken, and the way back to the form (`typed_text`).
 WHAT_YOU_TYPED: Final = "What you typed"
 SIGN_IN_THEN_GO_BACK: Final = (
-    "What you typed is still here, and nowhere else, so keep this page open. Sign in with the link"
-    " below, which opens in a new tab. Then come back to this page and go back to the form."
+    "What you typed is still on this page, so keep it open. Sign in with the link below, which"
+    " opens in a new tab. Then come back to this page and go back to the form."
 )
-STILL_HERE: Final = (
-    "What you typed is still here, and nowhere else. You can go back to the form with it."
+STILL_HERE: Final = "What you typed is still here. You can go back to the form with it."
+SECRET_STILL_HERE: Final = (
+    "What you typed is still here, so that you can take the secret out. Go back to the form, change"
+    " it, and then send it."
 )
 BACK_TO_THE_FORM: Final = "Go back to the form"
 FILLED_IN: Final = (
@@ -469,3 +471,8 @@ TIMES_RAISED: Final = "Times raised"
 MARK_ROTATED: Final = "Mark it rotated"
 MARKED_BY: Final = "Marked rotated by"
 NO_SUCH_EXPOSURE: Final = "There's no exposed credential by that name."
+
+
+def still_here(refusal: Refusal | None) -> str:
+    """What a page says about the text it kept, by why the form was refused."""
+    return SECRET_STILL_HERE if refusal is Refusal.A_SECRET else STILL_HERE
