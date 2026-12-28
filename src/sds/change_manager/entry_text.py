@@ -176,6 +176,7 @@ _WHY_ROTATE: Final = MappingProxyType(
     {
         "the secret is exposed": "it's exposed, so someone else may know it",
         "the secret is past its rotation age": "it's old enough to be replaced",
+        "the Warden asked for it": "App Wardens asked for it",
     }
 )
 _CASES: Final = MappingProxyType(

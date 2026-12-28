@@ -3,13 +3,20 @@ kind of entry or a new field is read one release before it's written."""
 
 import dataclasses
 import re
+from datetime import UTC, datetime
 
 import pytest
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.inventory import ROTATED
+from sds.intake.answers import Refusal
+from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.onboarding_proposal import MORE_PARTS, PARTS, ToCreate
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.entries import WhyRotate
 from sds.record.errors import UnreadableEntryError
 from sds.record.last_release import (
+    CODE,
     LIST,
     MEMBER,
     READ_AHEAD,
@@ -24,6 +31,7 @@ from sds.record.last_release import (
 )
 from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.samples import READINESS, onboarded, onboarding_proposed, take_overs_proposed
+from tests.orchestrator.conftest import InMemoryRecord
 
 LAST = LastRelease("c3" * 20, "0002_member_entries", {"Held": frozenset({"commit"})})
 
@@ -129,6 +137,29 @@ def filled_parts(value):
         for each in held if isinstance(held, tuple) else (held,):
             if dataclasses.is_dataclass(each) and not isinstance(each, type):
                 yield from filled_parts(each)
+
+
+def test_rule_29_a_rotation_the_warden_asked_for_is_read_and_isnt_written_yet():
+    """The list doesn't see a new value in a field the last release reads, so this holds it. The
+    door that starts every rotation refuses it, and no code names it but the two that read it."""
+    fact = RotationFact(
+        client="client-made-up",
+        secret=ROTATED[0],
+        why=WhyRotate.THE_WARDEN_ASKED,
+        fact="a made-up ask",
+        by=Actor(ActorKind.MODULE, "a made-up module"),
+        at=datetime(2026, 12, 28, 9, tzinfo=UTC),
+    )
+    record = InMemoryRecord()
+
+    assert a_secret_to_rotate(record, fact).refusal is Refusal.NOT_WHOLE
+    assert record.kept == []
+    named = {
+        path.relative_to(CODE).as_posix()
+        for path in CODE.rglob("*.py")
+        if WhyRotate.THE_WARDEN_ASKED.name in path.read_text()
+    }
+    assert named == {"orchestrator/entries.py", "propose/rotation.py"}
 
 
 def test_rule_29_every_part_of_every_kind_is_filled_in_a_sample():
