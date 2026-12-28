@@ -1,8 +1,8 @@
 # Owned by this repository. Builds the instance's, Change Manager's, and the landlord's images
-# (Infra Brain 1): on a pull request, to prove they build; on a push to `main`, also pushed to GHCR, tagged by the full commit id and never
-# `latest` (Infra Brain 3), with each pushed image's digest in the job summary (rule 33). Each image
-# is first run, to prove that its user can't write its code (rule 3). The only
-# credential is the job's own GITHUB_TOKEN, and only the push job can write.
+# (Infra Brain 1), and runs each one, to prove that its user can't write its code (rule 3): on a pull
+# request, to prove they build; on a push to `main`, also pushed to GHCR, tagged by the full commit
+# id and never `latest` (Infra Brain 3), with each pushed image's digest in the job summary (rule
+# 33). The only credential is the job's own GITHUB_TOKEN, and only the push job can write.
 name: Images
 
 on:
