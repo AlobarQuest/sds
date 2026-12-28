@@ -54,8 +54,34 @@ def test_the_stage_and_the_round_are_in_words():
     assert f"{text.ROUND} 2." in shown
 
 
-def test_ended_work_is_said_to_have_ended_at_its_stage():
-    assert text.ENDED_AT in place_shown(place(finished=True))
+def line(stage, outcome):
+    return {"kind": "StageLine", "stage": stage, "body": {"outcome": outcome}}
+
+
+UNCHANGED = [line("Make", "nothing was needed"), line("Release", "nothing was needed")]
+
+
+@pytest.mark.parametrize(
+    ("entries", "said"),
+    [
+        ([], text.ENDED),
+        ([line("Make", "done"), line("Release", "done")], text.ENDED),
+        (UNCHANGED, text.ENDED_UNCHANGED),
+        # A round that made something, and no line at all from a stage, aren't nothing changed.
+        ([line("Make", "done"), *UNCHANGED], text.ENDED),
+        (UNCHANGED[:1], text.ENDED),
+        ([*UNCHANGED, {"kind": "NotAccepted"}], text.ENDED_NOT_ACCEPTED),
+    ],
+)
+def test_ended_work_says_how_it_ended_and_never_what_a_stage_would_do(entries, said):
+    shown = PlainView(place_shown(place(finished=True), entries)).text
+    assert said in shown
+    assert not [each for each in STAGE_TEXT.values() if each in shown]
+
+
+def test_work_that_hasnt_ended_isnt_said_to_have_ended():
+    shown = place_shown(place(), UNCHANGED)
+    assert text.ENDED_UNCHANGED not in shown and text.ENDED not in shown
 
 
 def test_a_stage_with_no_words_is_named_only_in_the_technical_detail():

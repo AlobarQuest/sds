@@ -9,9 +9,10 @@ it gives back is exchanged for the person's signed login token. Whether those tw
 service's host, with a plain path, is for the sign-in's parts to say when they're built from these
 settings (`sds.change_manager.sign_in_parts`). The eighth is the client's instance, which Change
 Manager calls by its container's name on the client's instance network, since the instance has no
-public address (D-155). Neither login is one of them: the instance checks a token's subject (rule
-31), and Change Manager holds no second copy of it. No setting names a client secret: Change
-Manager holds nothing but sessions.
+public address (D-155). The ninth may be left out: the login service's address that ends its own
+session, where signing out sends the browser. Neither login is one of them: the instance checks a
+token's subject (rule 31), and Change Manager holds no second copy of it. No setting names a client
+secret: Change Manager holds nothing but sessions.
 
 They're read through the instance's own reader, so a missing, repeated, undeclared, unparsed, or
 out-of-limit setting refuses in the same way, naming the setting and never its value.
@@ -48,6 +49,14 @@ LOGIN_SERVICE_TOKEN: Final = HttpsAddress(
         " login token."
     ),
 )
+LOGIN_SERVICE_END_SESSION: Final = HttpsAddress(
+    name="login_service_end_session",
+    meaning=(
+        "Where the login service ends a person's session: signing out of Change Manager sends the"
+        " browser there. Left out, signing out ends Change Manager's session alone, and says so."
+    ),
+    optional=True,
+)
 INSTANCE_ADDRESS: Final = PrivateName(
     name="instance_address",
     meaning=(
@@ -64,6 +73,7 @@ CHANGE_MANAGER_SETTINGS: Final = (
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     INSTANCE_ADDRESS,
+    LOGIN_SERVICE_END_SESSION,
 )
 
 

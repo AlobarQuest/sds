@@ -1,5 +1,7 @@
 """Rule 20: an instance checks its settings when it starts. A bad one refuses, and is named."""
 
+from typing import Any
+
 import pytest
 
 from sds.instance.declarations import Declarations
@@ -7,6 +9,7 @@ from sds.instance.kinds import (
     BitwardenId,
     BoundedName,
     Choices,
+    DeclarationRefusedError,
     HttpsAddress,
     PrivateName,
     SecretName,
@@ -223,6 +226,24 @@ def test_rule_20_an_address_or_a_name_outside_its_limit_refuses_and_is_named(
 ):
     (problem,) = refused(f"{setting.name} = {value}\n", setting)
     assert problem.startswith(f"{setting.name}: it's outside what the code allows")
+
+
+MAY_BE_LEFT_OUT = HttpsAddress(name="service", meaning="Where the service is.", optional=True)
+
+
+def test_rule_20_an_optional_address_left_out_is_empty_and_one_given_is_checked(read, refused):
+    assert read("", MAY_BE_LEFT_OUT).value_of(MAY_BE_LEFT_OUT) == ""
+    given = "https://login.example.test/"
+    assert read(f'service = "{given}"\n', MAY_BE_LEFT_OUT).value_of(MAY_BE_LEFT_OUT) == given
+    for bad in ('""', '"http://login.example.test/"', "1"):
+        (problem,) = refused(f"service = {bad}\n", MAY_BE_LEFT_OUT)
+        assert problem.startswith("service: ")
+
+
+def test_rule_20_an_address_says_whether_its_optional_as_true_or_false():
+    said: Any = "yes"
+    with pytest.raises(DeclarationRefusedError):
+        HttpsAddress(name="service", meaning="Where the service is.", optional=said)
 
 
 PROJECT = BitwardenId(name="project", meaning="Which project.")

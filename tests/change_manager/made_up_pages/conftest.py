@@ -11,6 +11,7 @@ work that holds every kind of entry in the record's samples.
 """
 
 import copy
+import dataclasses
 import json
 import time
 from urllib.parse import quote, urlencode
@@ -50,6 +51,7 @@ from tests.change_manager.conftest import (
     AnswersAfterReading,
     calls_the_real_instance,
     client_of,
+    failing_change_manager,
     page_body,
     to_the_instance,
 )
@@ -65,8 +67,19 @@ from tests.change_manager.made_up_works.conftest import (
     on_its_way,
     onboards,
 )
+from tests.change_manager.signing_in.conftest import (
+    CLIENTS,
+    FORMS,
+    ONE_LINE,
+    TYPED,
+    WARDENS,
+    Person,
+    Seen,
+    without_the_form,
+)
 from tests.change_manager.test_reading import PLACE
 from tests.decide.conftest import KnowsOneToken
+from tests.identity_and_secrets.conftest import LOGIN_HOST
 from tests.instance.web.parts.conftest import Record
 from tests.orchestrator.conftest import InMemoryRecord
 
@@ -293,12 +306,125 @@ def pages_after_a_directives_form(real_browser):
     return {f"after-a-directives-form-{why}": response.text for why, response in shown.items()}
 
 
+def named(door, name):
+    """A page's name: the Warden's versions start with who they're for."""
+    return f"warden-{name}" if door is WARDENS else name
+
+
+@pytest.fixture
+def pages_of_signing_in(change_manager, sign_out_goes_on, login_service, made_up_login_service):
+    """The pages that signing in and out give, and the errors no page of its own answers, by name,
+    each as the client meets it and as the Warden does."""
+
+    def at(client):
+        return Person(client, login_service, made_up_login_service)
+
+    failing = failing_change_manager("made-up failure")
+
+    # Stand-ins for a page that fails, and for one that declares a field, which none does today.
+    @failing.get("/warden/boom")
+    def boom():
+        raise RuntimeError("made-up failure")
+
+    @failing.get("/made-up")
+    @failing.get("/warden/made-up")
+    def made_up(number: int) -> int:
+        return number
+
+    shown = {}
+    for door in (CLIENTS, WARDENS):
+        under = "/warden" if door is WARDENS else ""
+        here, elsewhere, broken = at(change_manager), at(sign_out_goes_on), client_of(failing)
+        responses = {
+            "refused": (403, here.comes_back(door, state="another")),
+            "couldnt-be-checked": (503, here.comes_back(door, reply=(500, b""))),
+            "no-page-at-this-address": (404, here.get(f"{under}/no-such-page")),
+            "an-address-used-another-way": (405, here.post(door.home)),
+            "a-request-that-couldnt-be-taken": (422, broken.get(f"{under}/made-up")),
+            "something-went-wrong": (500, broken.get(f"{under}/boom")),
+        }
+        here.signs_in(door)
+        another = {"Origin": "https://other.example.test"}
+        responses["sign-out-refused"] = (403, here.post("/sign-out", **another))
+        responses["signed-out"] = (200, here.post("/sign-out"))
+        elsewhere.signs_in(door)
+        responses["signed-out-and-on-to-the-login-service"] = (200, elsewhere.post("/sign-out"))
+        for name, (status, response) in responses.items():
+            assert response.status_code == status, name
+            shown[named(door, f"sign-in-{name}")] = response.text
+    warden = at(change_manager)
+    for name, path in (("home", "/warden"), ("a-page", "/warden/works/any")):
+        shown[f"warden-signed-out-{name}"] = warden.get(path).text
+    return shown
+
+
+@pytest.fixture
+def sign_out_goes_on(parts, pending, sessions, caller, wardens):
+    """Change Manager with the login service's end-session address set."""
+    end_session = f"https://{LOGIN_HOST}/end-session/"
+    return client_of(
+        change_manager_application(
+            BUILD,
+            sign_in_parts=dataclasses.replace(parts, end_session_address=end_session),
+            pending=pending,
+            sessions=sessions,
+            caller=caller,
+            wardens=wardens,
+        )
+    )
+
+
+@pytest.fixture
+def instance(read_body):
+    """The made-up instance behind `change_manager`."""
+    made_up = AnswersAfterReading()
+    made_up.replies(200, read_body)
+    return made_up
+
+
+@pytest.fixture
+def pages_with_typed_text(
+    change_manager, instance, read_body, login_service, made_up_login_service
+):
+    """For each form with typed text, the page once the session has ended, the form opened again
+    with the text in it, the page when it's refused, and the page when the form has gone, by
+    name."""
+    shown = {}
+    for name, form in FORMS.items():
+        person = Person(change_manager, login_service, made_up_login_service)
+        body = form.body(read_body)
+        instance.replies(200, body)
+        said = "I'd rather wait until spring."
+        fields = {
+            field: said if typed == TYPED or (field, typed) == ("reason", ONE_LINE) else typed
+            for field, typed in form.fields(body).items()
+        }
+        fields |= {"below": "5.1.0"} if "below" in fields else {}
+        expired = person.post(form.action, fields)
+        back = Seen(expired.text).form_to("/again")
+        person.signs_in(form.door)
+        opened = person.post(back["action"], back["fields"])
+        called = named(form.door, f"typed-{name.replace(' ', '-').replace("'", '')}")
+        shown[f"{called}-signed-out"] = (401, expired)
+        shown[f"{called}-filled-in"] = (200, opened)
+        instance.answers(400, {wire.TAKEN: "refused", wire.REFUSAL: Refusal.CANT_BE_KEPT.name})
+        shown[f"{called}-not-taken"] = (409, person.post(form.action, fields))
+        if wire.WORKS in body:
+            instance.replies(200, without_the_form(body))
+            shown[f"{called}-form-gone"] = (200, person.post(back["action"], back["fields"]))
+    for name, (status, response) in shown.items():
+        assert response.status_code == status, name
+    return {name: response.text for name, (_status, response) in shown.items()}
+
+
 @pytest.fixture
 def pages(
     pages_that_read,
     pages_of_a_made_up_instance,
     pages_after_a_form,
     pages_after_a_directives_form,
+    pages_of_signing_in,
+    pages_with_typed_text,
 ):
     """Every page, by its name."""
     return (
@@ -306,4 +432,6 @@ def pages(
         | pages_of_a_made_up_instance
         | pages_after_a_form
         | pages_after_a_directives_form
+        | pages_of_signing_in
+        | pages_with_typed_text
     )

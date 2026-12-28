@@ -49,7 +49,11 @@ def test_rule_31_every_text_the_answer_covers_is_in_plain_view():
 def test_rule_31_a_new_value_keeps_each_of_its_characters():
     value = " two\n  lines <b>"
     shown = version_shown(version(settings=[{"name": "A", "value": value}]), TO_THE_CLIENT)
-    assert "<pre> two\n  lines &lt;b&gt;</pre>" in shown
+    assert "<pre>\n two\n  lines &lt;b&gt;</pre>" in shown
+
+
+def test_rule_31_a_new_value_thats_empty_is_said_in_words():
+    assert "new value: an empty value" in plain(settings=[{"name": "A", "value": ""}])
 
 
 @pytest.mark.parametrize("part", [part for part in PART_LABELS if part != "kind"])

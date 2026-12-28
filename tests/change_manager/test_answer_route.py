@@ -1,7 +1,8 @@
 """Change Manager's answer route: the `Origin` check before anything, the session before the body,
 the body read under its cap as a form, then the record read again and the answer sent only when the
-posted fingerprint is the version's. Each answer the instance gives has its page and status, and no
-page repeats the posted reason. The last test is step 5's "done when", through the real instance.
+posted fingerprint is the version's. Each answer the instance gives has its page and status, and a
+page that says the answer wasn't taken gives the posted reason back, escaped. The last test is step
+5's "done when", through the real instance.
 
 Where a test must show what the route read of the body, it calls the application itself, with a
 `receive` that counts each part of the body it hands over, since the test client hands over the
@@ -153,15 +154,15 @@ def test_an_answer_routes_page_has_the_page_headers(posted):
 
 
 @pytest.mark.parametrize("cookie", [None, "made-up-unknown-session"])
-def test_a_signed_out_request_is_a_401_that_reads_no_body_and_sends_nothing(
+def test_a_signed_out_request_is_a_401_that_reads_no_more_than_the_cap_and_sends_nothing(
     change_manager, instance, cookie
 ):
     headers = dict(OWN)
     if cookie is not None:
         headers["Cookie"] = f"{SESSION_COOKIE}={cookie}"
-    status, page, asked = called(change_manager.app, headers, [b"made=up"])
-    assert status == 401
-    assert asked == 0
+    chunk = b"a" * (MOST_BYTES // 2 + 1)
+    status, page, asked = called(change_manager.app, headers, [chunk] * 4)
+    assert (status, asked) == (401, 2)
     assert instance.sent == []
     assert SIGN_IN_PATH in page
 
@@ -378,15 +379,17 @@ def test_an_answer_that_couldnt_check_is_a_503_that_says_it_wasnt_recorded_and_i
         (503, {wire.TAKEN: Taken.COULDNT_CHECK.value}),
     ],
 )
-def test_the_posted_reason_is_never_in_the_answers_page(posted, instance, read_body, reply):
+def test_the_posted_reason_is_only_in_a_page_that_says_it_wasnt_taken_and_escaped(
+    posted, instance, read_body, reply
+):
     reason = "made-up-reason-<marker>-1"
     instance.answers(*reply)
     response = posted(
         {FINGERPRINT: fingerprint_of_the_read(read_body), CHOICE: wire.REFUSE, REASON: reason}
     )
-    shown = response.text + str(response.headers)
-    assert "made-up-reason" not in shown
-    assert "marker" not in shown
+    assert "made-up-reason" not in str(response.headers)
+    assert reason not in response.text
+    assert (escaped(reason) in response.text) is (response.status_code != 303)
 
 
 # Step 5's "done when": a person signed in at the login service approves one proposal version, and

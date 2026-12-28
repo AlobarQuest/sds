@@ -20,8 +20,14 @@ there, and replaces the pages it wrote before. Don't commit the files.
 - `directives-…`: the directives and version limits.
 - `after-a-form-…` and `after-a-directives-form-…`: the page after a form that wasn't taken.
 - `error-…` and `signed-out-home`: what couldn't be read or found, and the page before sign-in.
-
-The pages that sign-in itself gives aren't there.
+- `sign-in-…`: signing in and out as the client: a sign-in that was refused or couldn't be checked,
+  the pages after signing out, and an address or a request that Change Manager can't answer.
+- `typed-…`: for each form with typed text, the page when the session has ended
+  (`…-signed-out`), the form opened again with the text in it (`…-filled-in`), the page when the
+  text was refused (`…-not-taken`), and, where the form can go, the page once it has gone
+  (`…-form-gone`).
+- `warden-…`: the Warden's versions of the last two, and the Warden's pages signed out. The rest of
+  the Warden's pages aren't there.
 
 ## Add a page or a state
 

@@ -198,4 +198,5 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `change_manager_address` | `"https://change-manager.example.test/signed-in"` | Its sign-in callback, where Alobar ID sends the person back; its path is none of Change Manager's own |
 | `login_service_authorization` | `"https://id.example.test/authorize"` | Where Alobar ID signs a person in: step W5 gives it |
 | `login_service_token` | `"https://id.example.test/api/oidc/token"` | Where Alobar ID exchanges the one-use code: step W5 gives it |
+| `login_service_end_session` | `"https://id.example.test/end-session/"` | Optional, and unset in the example. Where Alobar ID ends its own session: signing out of Change Manager sends the browser there. Without it, signing out ends Change Manager's session alone, and the page says so. [The login service's sign-out](server-run.md#the-login-services-sign-out) says what to set at the login service |
 | `instance_address` | `"testclient-instance"` | The instance's container, by its name on `sds-<client>-instance`; called over HTTP at port 8000: the kit fixes it |

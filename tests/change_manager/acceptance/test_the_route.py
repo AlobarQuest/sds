@@ -102,14 +102,14 @@ def test_the_routes_page_has_the_page_headers(posted):
 
 
 @pytest.mark.parametrize("cookie", [None, "made-up-unknown-session"])
-def test_a_signed_out_request_is_a_401_that_reads_no_body(change_manager, instance, cookie):
+def test_a_signed_out_request_is_a_401_that_sends_nothing(change_manager, instance, cookie):
     headers = dict(OWN)
     if cookie is not None:
         headers["Cookie"] = f"{SESSION_COOKIE}={cookie}"
-    status, page, asked = called(
+    status, page, _asked = called(
         change_manager.app, headers, [b"acceptance=accept"], ACCEPTANCE_PATH
     )
-    assert (status, asked) == (401, 0)
+    assert status == 401
     assert instance.sent == []
     assert SIGN_IN_PATH in page
 

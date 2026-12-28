@@ -19,17 +19,19 @@ no form (`onboarding_shown`).
 """
 
 from collections.abc import Callable, Mapping
-from typing import Any, TypeGuard
+from typing import Any, Final, TypeGuard
 
 from fastapi.responses import HTMLResponse
 
 from sds.change_manager import page_text as text
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Choice, Onboarding
-from sds.change_manager.pages import link_under, linked, page
+from sds.change_manager.own_pages import link_under
+from sds.change_manager.pages import linked, page
 from sds.change_manager.reading import ListedOnboarding
 from sds.change_manager.shown import NONE, escaped, exactly, in_words, listed, technical_detail
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
+from sds.change_manager.typed_text import NOTHING_TYPED, Boxes, reopened, text_area
 from sds.instance.web.wire import FINGERPRINT_PREFIX
 from sds.members_and_directives.onboarding_proposal import (
     COULDNT_CHECK,
@@ -37,6 +39,9 @@ from sds.members_and_directives.onboarding_proposal import (
     features_on,
     is_unchecked,
 )
+
+# The id of the reason's box on the form.
+ANSWER_BOX: Final = "reason"
 
 
 def onboarding_link(member: str) -> str | None:
@@ -69,14 +74,16 @@ def _list(heading: str, onboardings: list[ListedOnboarding]) -> str:
     return f"<h2>{heading}</h2>{listed([_item(each) for each in onboardings])}"
 
 
-def onboarding_page(onboarding: Onboarding) -> HTMLResponse:
-    """One onboarding, and the form to answer it while it may be answered."""
+def onboarding_page(onboarding: Onboarding, boxes: Boxes = NOTHING_TYPED) -> HTMLResponse:
+    """One onboarding, and the form to answer it while it may be answered; with `boxes`, what was
+    typed, in the form."""
     body = (
         f"<p>{text.ONBOARDING_ASKED}</p>{onboarding_shown(onboarding)}"
-        f"{_answer_part(onboarding)}"
+        f"{_answer_part(onboarding, boxes)}"
         f'<p><a href="{HOME_PATH}">{text.BACK}</a></p>'
     )
-    return page(200, f"{text.ONBOARDING}: {onboarding.member}", body, signed_in=True)
+    title = f"{text.ONBOARDING}: {onboarding.member}"
+    return page(200, title, reopened(body, boxes), signed_in=True)
 
 
 def onboarding_shown(onboarding: Onboarding) -> str:
@@ -134,7 +141,7 @@ def _item(onboarding: ListedOnboarding) -> str:
     return f"{text.ONBOARDING}: {name}.{waiting}"
 
 
-def _answer_part(onboarding: Onboarding) -> str:
+def _answer_part(onboarding: Onboarding, boxes: Boxes) -> str:
     """The client's answer, or the form while it has none and its member has a link."""
     answer = onboarding.answer
     heading = f"<h2>{text.ONBOARDING_YOUR_ANSWER}</h2>"
@@ -154,8 +161,7 @@ def _answer_part(onboarding: Onboarding) -> str:
         f'<label for="approve">{text.APPROVE}</label>'
         f'<input type="radio" id="refuse" name="{CHOICE}" value="{Choice.REFUSE.value}">'
         f'<label for="refuse">{text.REFUSE}</label></fieldset>'
-        f'<label for="reason">{text.REASON}</label>'
-        f'<textarea id="reason" name="{REASON}"></textarea>'
+        f"{text_area(ANSWER_BOX, text.REASON, REASON, boxes)}"
         f'<button type="submit">{text.SEND}</button></form>'
     )
 

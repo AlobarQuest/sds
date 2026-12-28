@@ -86,7 +86,7 @@ def test_each_refusal_has_its_own_text_and_records_nothing(
     assert text.REFUSED[refusal] in said(response)
     assert "nothing was recorded" in said(response)
     assert WARDENS_DIRECTIVES_PATH in Page(response.text).links
-    assert "zz" not in response.text
+    assert (A_SWITCH | changed)[REASON].strip() in response.text
     assert member_record.kept == kept
 
 

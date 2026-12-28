@@ -388,8 +388,9 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
     assert [value for value in held if value in everything] == []
 
 
-# The pages and the answer route: the person's token, the session's id, Change Manager's credential,
-# and the posted reason reach no page, header, or log line, whatever the instance answers. The
+# The pages and the answer route: the person's token, the session's id, and Change Manager's
+# credential reach no page, header, or log line, whatever the instance answers. The posted reason
+# reaches no header or log line: only a page's body gives it back to the person who typed it. The
 # routes log nothing of their own; the caller's line for an answer is the positive control, so the
 # absences mean something.
 
@@ -403,7 +404,7 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
         (400, {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: Refusal.LOGIN_REFUSED.name}),
     ],
 )
-def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
+def test_rule_23_no_page_or_log_holds_the_token_session_id_or_credential_nor_a_log_the_reason(
     parts,
     wardens,
     pending,
@@ -457,8 +458,9 @@ def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     # The positive control: the caller's line for the answer was captured.
     assert [line for line in logged.splitlines() if f"path={wire.ANSWERS}" in line] != []
     everything = "\n".join([*(reply_text(reply) for reply in replies), logged])
-    held = [token.reveal(), credential_text, reason, session_id]
+    held = [token.reveal(), credential_text, session_id]
     assert [value for value in held if value in everything] == []
+    assert reason not in logged + "".join(str(reply.headers) for reply in replies)
 
 
 def test_rule_23_a_read_reply_holding_the_credential_read_for_that_call_couldnt_check(

@@ -8,11 +8,13 @@ import dataclasses
 import secrets
 import time
 from dataclasses import dataclass
+from html import unescape
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from sds.change_manager import page_text
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.pending_sign_ins import OLDEST_SECONDS
 from sds.change_manager.sessions import MOST as MOST_SESSIONS
@@ -26,7 +28,6 @@ from sds.change_manager.sign_in_parts import (
 )
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, STATE_COOKIE
 from sds.identity_and_secrets.values import SecretValue
-from sds.instance.web.request_ids import HEADER
 from tests.change_manager.conftest import (
     AUTHORIZATION_ADDRESS,
     BUILD,
@@ -35,6 +36,7 @@ from tests.change_manager.conftest import (
     WrongShape,
     client_of,
 )
+from tests.change_manager.signing_in.conftest import is_a_page, is_an_error_page
 
 LIFETIME = 600
 NO_STORE = {"cache-control": "no-store", "referrer-policy": "no-referrer"}
@@ -124,16 +126,8 @@ def assert_the_state_cookie_is_cleared(response):
     assert {"max-age": "0", "path": "/", "secure": ""}.items() <= attributes_of(header).items()
 
 
-def assert_an_error(response, status, code):
-    assert response.status_code == status
-    assert response.json() == {
-        "error": {
-            "code": code,
-            "message": response.json()["error"]["message"],
-            "request_id": response.headers[HEADER],
-        }
-    }
-    assert response.json()["error"]["message"].strip()
+def assert_an_error(response, status, said):
+    assert said in is_an_error_page(response, status).text
 
 
 # The start.
@@ -235,7 +229,7 @@ def test_a_callback_refused_before_the_exchange_is_a_403(
     begun = started(change_manager)
     params, cookies = callback(begun)
     response = called_back(change_manager, begun, params, cookies)
-    assert_an_error(response, 403, "sign_in_refused")
+    assert_an_error(response, 403, page_text.SIGN_IN_REFUSED)
     assert made_up_login_service.posts() == []
     assert SESSION_COOKIE not in set_cookies(response)
     assert_the_state_cookie_is_cleared(response)
@@ -249,7 +243,7 @@ def test_a_callback_giving_an_error_is_refused_and_says_nothing_of_it(
     begun = started(change_manager)
     params = {"state": begun.state, "code": "c", "error": error, "error_description": description}
     response = called_back(change_manager, begun, params)
-    assert_an_error(response, 403, "sign_in_refused")
+    assert_an_error(response, 403, page_text.SIGN_IN_REFUSED)
     # The code beside the error isn't exchanged.
     assert made_up_login_service.posts() == []
     captured = capsys.readouterr()
@@ -275,7 +269,7 @@ def test_a_sign_in_the_login_service_or_the_check_refuses_is_a_403(
     else:
         made_up_login_service.gives(*reply)
     response = called_back(change_manager, begun)
-    assert_an_error(response, 403, "sign_in_refused")
+    assert_an_error(response, 403, page_text.SIGN_IN_REFUSED)
     assert SESSION_COOKIE not in set_cookies(response)
     assert_the_state_cookie_is_cleared(response)
 
@@ -288,12 +282,12 @@ def test_a_sign_in_that_couldnt_be_checked_is_a_503(change_manager, made_up_logi
     else:
         made_up_login_service.gives(*reply)
     response = called_back(change_manager, begun)
-    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert_an_error(response, 503, page_text.SIGN_IN_COULDNT_CHECK)
     assert SESSION_COOKIE not in set_cookies(response)
     assert_the_state_cookie_is_cleared(response)
 
 
-def test_refused_and_couldnt_check_are_told_apart_by_their_codes_alone(
+def test_refused_and_couldnt_check_say_different_things_and_never_the_same(
     change_manager, made_up_login_service
 ):
     begun = started(change_manager)
@@ -301,15 +295,8 @@ def test_refused_and_couldnt_check_are_told_apart_by_their_codes_alone(
     begun = started(change_manager)
     made_up_login_service.gives(500, b"")
     couldnt = called_back(change_manager, begun)
-    refused_error, couldnt_error = refused.json()["error"], couldnt.json()["error"]
-    assert (refused_error["code"], couldnt_error["code"]) == (
-        "sign_in_refused",
-        "sign_in_couldnt_check",
-    )
-    # The message is the code's fixed text, never the reason the sign-in gave.
-    begun = started(change_manager)
-    other = called_back(change_manager, begun, params={"state": begun.state})
-    assert other.json()["error"]["message"] == refused_error["message"]
+    assert page_text.SIGN_IN_COULDNT_CHECK not in unescape(refused.text)
+    assert page_text.SIGN_IN_REFUSED not in unescape(couldnt.text)
 
 
 def test_at_the_most_sessions_a_sign_in_keeps_the_session_its_cookie_named(
@@ -320,7 +307,7 @@ def test_at_the_most_sessions_a_sign_in_keeps_the_session_its_cookie_named(
     for _ in range(MOST_SESSIONS - 1):
         sessions.begin(SecretValue("made-up-token-value"), expires_at)
     response, _token = signed_in(**{SESSION_COOKIE: first_id})
-    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert_an_error(response, 503, page_text.SIGN_IN_COULDNT_CHECK)
     assert sessions.token_of(first_id) == token
 
 
@@ -332,7 +319,7 @@ def test_a_session_whose_last_second_passes_as_it_begins_is_ended_not_left(
     wall_clock.now = expires_at - 1.2
     wall_clock.step = 0.5
     response, _token = signed_in()
-    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert_an_error(response, 503, page_text.SIGN_IN_COULDNT_CHECK)
     assert len(sessions) == 0
 
 
@@ -354,13 +341,13 @@ def test_at_the_most_sessions_a_signed_in_callback_couldnt_check_and_its_code_is
     for _ in range(MOST_SESSIONS):
         sessions.begin(SecretValue("made-up-token-value"), expires_at)
     response, _token = signed_in()
-    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert_an_error(response, 503, page_text.SIGN_IN_COULDNT_CHECK)
     assert SESSION_COOKIE not in set_cookies(response)
     assert_the_state_cookie_is_cleared(response)
     # The browser's cookie is cleared, so the callback asked again finishes nothing.
     params = dict(response.request.url.params)
     again = sent_with(change_manager, "GET", CALLBACK_PATH, params=params)
-    assert_an_error(again, 403, "sign_in_refused")
+    assert_an_error(again, 403, page_text.SIGN_IN_REFUSED)
     assert len(made_up_login_service.posts()) == 1
 
 
@@ -377,7 +364,7 @@ def test_a_value_error_from_the_exchange_is_the_server_errors_500(
     )
     client = client_of(application)
     response = called_back(client, started(client))
-    assert_an_error(response, 500, "internal_error")
+    assert_an_error(response, 500, page_text.SERVER_ERROR)
     [line] = [line for line in capsys.readouterr().out.splitlines() if "server error" in line]
     assert "error_type=ValueError" in line
 
@@ -395,8 +382,7 @@ def test_sign_out_ends_the_session_and_clears_its_cookie(signed_in, change_manag
         {SESSION_COOKIE: session_id},
         headers=FROM_ITS_PAGES,
     )
-    assert out.status_code == 303
-    assert out.headers["location"] == HOME_PATH
+    assert page_text.SIGNED_OUT_NOW in is_a_page(out, 200).text
     assert sessions.token_of(session_id) is None
     value, header = set_cookies(out)[SESSION_COOKIE]
     assert value == ""
@@ -406,7 +392,7 @@ def test_sign_out_ends_the_session_and_clears_its_cookie(signed_in, change_manag
 @pytest.mark.parametrize("cookies", [None, {SESSION_COOKIE: "made-up-unknown-id"}])
 def test_sign_out_without_a_session_clears_the_cookie(change_manager, cookies):
     out = sent_with(change_manager, "POST", SIGN_OUT_PATH, cookies, headers=FROM_ITS_PAGES)
-    assert out.status_code == 303
+    assert out.status_code == 200
     assert set_cookies(out)[SESSION_COOKIE][0] == ""
 
 
@@ -424,18 +410,18 @@ def test_sign_out_from_another_origin_is_refused_ending_no_session_and_clearing_
     out = sent_with(
         change_manager, "POST", SIGN_OUT_PATH, {SESSION_COOKIE: session_id}, headers=headers
     )
-    assert_an_error(out, 403, "origin_refused")
+    assert_an_error(out, 403, page_text.SIGN_OUT_REFUSED)
     assert sessions.token_of(session_id) == token
     assert set_cookies(out) == {}
     headers = {name.lower(): value for name, value in out.headers.items()}
     assert NO_STORE.items() <= headers.items()
 
 
-def test_sign_out_by_get_is_a_405_in_the_one_error_shape(signed_in, change_manager, sessions):
+def test_sign_out_by_get_is_a_405_page(signed_in, change_manager, sessions):
     response, token = signed_in()
     session_id = set_cookies(response)[SESSION_COOKIE][0]
     out = sent_with(change_manager, "GET", SIGN_OUT_PATH, {SESSION_COOKIE: session_id})
-    assert_an_error(out, 405, "method_not_allowed")
+    assert_an_error(out, 405, page_text.HTTP_ERRORS[405])
     assert sessions.token_of(session_id) == token
 
 
@@ -458,7 +444,7 @@ def test_every_sign_in_routes_answer_is_never_stored_or_referred(
     change_manager, made_up_login_service, signed_in
 ):
     answers = every_answer(change_manager, made_up_login_service, signed_in)
-    assert sorted(answer.status_code for answer in answers) == [303, 303, 303, 403, 503]
+    assert sorted(answer.status_code for answer in answers) == [200, 303, 303, 403, 503]
     for answer in answers:
         headers = {name.lower(): value for name, value in answer.headers.items()}
         assert NO_STORE.items() <= headers.items()
@@ -487,8 +473,14 @@ def test_change_managers_own_paths_are_its_routes(change_manager):
     assert [path for path in mounted if path.startswith(f"{WORKS_PATH}/")] != []
 
 
-@pytest.mark.parametrize("path", ["/health/live/", CALLBACK_PATH.rstrip("/"), SIGN_IN_PATH + "/"])
+@pytest.mark.parametrize("path", [CALLBACK_PATH.rstrip("/"), SIGN_IN_PATH + "/"])
 def test_another_spelling_of_a_path_is_a_404_never_a_redirect(change_manager, path):
     response = sent_with(change_manager, "GET", path, params={"state": "s", "code": "c"})
-    assert_an_error(response, 404, "not_found")
+    assert_an_error(response, 404, page_text.HTTP_ERRORS[404])
     assert "location" not in response.headers
+
+
+def test_another_spelling_of_a_health_path_is_a_404_in_json(change_manager):
+    response = sent_with(change_manager, "GET", "/health/live/")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

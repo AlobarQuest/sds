@@ -15,13 +15,15 @@ and the Warden's pages (`wardens_view`), which read, and act only as the Warden.
 the Warden's sign-ins each have their own pending sign-ins, sealed with its own key, and sessions.
 Sign-out and every form take a POST only from Change Manager's own origin, `SignInParts.origin`.
 There's no `/health/ready`: Change Manager has no database, and what ready would mean for it isn't
-settled. An exception nothing else answers gets the server error's answer, a 500 in the one error
-shape and one log line naming the exception's type, with no alert: the instance's alarm needs an
-alert sender, and how Change Manager's alerts are set up isn't settled.
+settled. An exception nothing else answers gets the server error's answer, a 500 and one log line
+naming the exception's type, with no alert: the instance's alarm needs an alert sender, and how
+Change Manager's alerts are set up isn't settled.
 
 The middleware, from the outside in: a fresh request id, then the id bound into the log's context,
-then the server error's answer, then FastAPI's handlers, which give a refused or invalid request
-the one error shape. Each is the instance's own.
+then the server error's answer, then FastAPI's handlers for a refused or invalid request. The
+middleware is the instance's own. The errors' answers are Change Manager's (`error_pages`): a page
+with the request id for a person's browser, and the instance's one JSON error shape at the paths
+that machines read.
 """
 
 from asgi_correlation_id import CorrelationIdMiddleware
@@ -32,14 +34,17 @@ from starlette.exceptions import HTTPException
 from sds.change_manager.caller import Caller
 from sds.change_manager.credential_check import credential_check_route
 from sds.change_manager.directive_routes import directive_routes
+from sds.change_manager.error_pages import (
+    answer_http_error,
+    answer_invalid_request,
+    answer_server_error,
+)
 from sds.change_manager.page_routes import page_routes
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in import SignIn
 from sds.change_manager.sign_in_parts import VERSION_PATH, SignInParts
 from sds.change_manager.sign_in_routes import (
-    SESSION_COOKIE,
-    WARDENS_SESSION_COOKIE,
     WARDENS_WAY,
     clients_way,
     sign_in_routes,
@@ -47,7 +52,6 @@ from sds.change_manager.sign_in_routes import (
 )
 from sds.change_manager.wardens_view import WardensSignIn, wardens_page_routes
 from sds.instance.build_commit import COMMIT_FIELD
-from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.every_application import TELEMETRY_OFF, live_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_error_answer import ServerErrorAnswer
@@ -76,7 +80,7 @@ def change_manager_application(
     application.add_exception_handler(HTTPException, answer_http_error)
     application.add_exception_handler(RequestValidationError, answer_invalid_request)
     # Each added middleware wraps the ones added before it.
-    application.add_middleware(ServerErrorAnswer)
+    application.add_middleware(ServerErrorAnswer, answer=answer_server_error)
     application.add_middleware(BindRequestId)
     application.add_middleware(
         CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
@@ -84,14 +88,14 @@ def change_manager_application(
     application.include_router(live_routes(build))
     application.include_router(_version_route(build))
     application.include_router(credential_check_route(caller))
-    clients = SignIn(sign_in_parts, pending)
-    application.include_router(
-        sign_in_routes(clients, sessions, clients_way(sign_in_parts.callback_path))
-    )
+    clients = clients_way(sign_in_parts.callback_path)
+    application.include_router(sign_in_routes(SignIn(sign_in_parts, pending), sessions, clients))
     wardens_sign_in = SignIn(wardens.parts, wardens.pending)
     application.include_router(sign_in_routes(wardens_sign_in, wardens.sessions, WARDENS_WAY))
-    signed_in = ((sessions, SESSION_COOKIE), (wardens.sessions, WARDENS_SESSION_COOKIE))
-    application.include_router(sign_out_route(sign_in_parts.origin, signed_in))
+    signed_in = ((sessions, clients), (wardens.sessions, WARDENS_WAY))
+    application.include_router(
+        sign_out_route(sign_in_parts.origin, signed_in, sign_in_parts.end_session_address)
+    )
     application.include_router(page_routes(caller, sessions, sign_in_parts.origin))
     application.include_router(directive_routes(caller, sessions, sign_in_parts.origin))
     application.include_router(wardens_page_routes(caller, wardens.sessions, sign_in_parts.origin))

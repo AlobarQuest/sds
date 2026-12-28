@@ -27,6 +27,7 @@ and a name the map doesn't hold gets fixed text too.
 from types import MappingProxyType
 from typing import Final
 
+from sds.change_manager.pending_sign_ins import OLDEST_SECONDS
 from sds.intake.answers import Refusal
 from sds.propose.proposal_version import PARTS
 
@@ -49,6 +50,7 @@ PART_LABELS: Final = MappingProxyType({part: _LABELS[part] for part in PARTS})
 WHAT_ITS_FOR: Final = "What this change is for"
 ASKED_FOR: Final = "Work you asked for"
 NEW_VALUE: Final = "new value:"
+AN_EMPTY_VALUE: Final = "an empty value"
 VULNERABLE_VERSIONS: Final = "Versions with the problem:"
 COVERS_THIS_VERSION: Final = (
     "An answer to this version covers exactly what's shown here, and no other version."
@@ -112,7 +114,8 @@ _REFUSED_TEXT: Final = {
         "Your reason has the shape of a secret, so nothing was recorded. Answer again without it."
     ),
     Refusal.CANT_BE_KEPT: (
-        "Your reason holds something the record can't keep, so nothing was recorded."
+        "Your reason is too long, or holds something the record can't keep, so nothing was"
+        " recorded."
     ),
     Refusal.NO_SUCH_WORK: "That work isn't one of yours.",
     Refusal.NOT_AN_ANSWER: "That wasn't a whole answer, so nothing was recorded.",
@@ -141,6 +144,7 @@ REFUSED: Final = MappingProxyType(
 
 TITLE: Final = "Change Manager"
 SIGN_IN: Final = "Sign in"
+IN_A_NEW_TAB: Final = "(opens in a new tab)"
 SIGN_OUT: Final = "Sign out"
 SIGNED_OUT: Final = "Sign in to see your works and answer what's waiting for you."
 NOT_SIGNED_IN: Final = "You aren't signed in, or your sign-in has ended."
@@ -160,7 +164,76 @@ VERSION_CHANGED: Final = (
 )
 ANOTHER_ORIGIN: Final = "This request didn't come from Change Manager's own pages."
 NOT_A_FORM: Final = "That wasn't an answer form, so nothing was sent."
-TOO_LARGE: Final = "That answer is too long, so nothing was sent."
+TOO_LARGE: Final = (
+    "That answer is too long, so nothing was sent. Go back in your browser: what you typed may"
+    " still be there to shorten."
+)
+READ_REFUSED: Final = "SDS refused to show this page. Try again in a few minutes."
+
+# What was typed in a form that wasn't taken, and the way back to the form (`typed_text`).
+WHAT_YOU_TYPED: Final = "What you typed"
+SIGN_IN_THEN_GO_BACK: Final = (
+    "What you typed is still here, and nowhere else, so keep this page open. Sign in with the link"
+    " below, which opens in a new tab. Then come back to this page and go back to the form."
+)
+STILL_HERE: Final = (
+    "What you typed is still here, and nowhere else. You can go back to the form with it."
+)
+BACK_TO_THE_FORM: Final = "Go back to the form"
+FILLED_IN: Final = (
+    "What you typed is filled in below. Going back to the form sent nothing. Read this page again,"
+    " then send the form if you still want to."
+)
+NO_FORM_NOW: Final = (
+    "The form you typed in isn't on this page now. What you typed is here, so that you can copy it."
+)
+
+# The sign-in's own pages (`sign_in_routes`).
+SIGN_IN_REFUSED: Final = (
+    "Your sign-in wasn't accepted. This also happens when a sign-in takes longer than"
+    f" {OLDEST_SECONDS // 60} minutes, or when its page is opened a second time. Sign in again."
+)
+SIGN_IN_COULDNT_CHECK: Final = (
+    "SDS couldn't check your sign-in, so it didn't finish. Try again in a few minutes."
+)
+SIGN_OUT_REFUSED: Final = (
+    "This sign-out didn't come from Change Manager's own pages, so nobody was signed out. To sign"
+    " out, open Change Manager and use its Sign out button."
+)
+SIGNED_OUT_NOW: Final = "You're signed out of Change Manager."
+LOGIN_SERVICE_NOT_ENDED: Final = (
+    "The login service may still be signed in, so signing in again from this browser may not ask"
+    " who you are. If other people use this browser, sign out of the login service too."
+)
+LOGIN_SERVICE_NEXT: Final = (
+    "Next, this page takes you to the login service, to sign out there too. SDS can't see whether"
+    " that worked, so check what the login service says."
+)
+TO_THE_LOGIN_SERVICE: Final = "Go to the login service now"
+
+# The pages for an error that no page of its own answers (`error_pages`).
+HTTP_ERRORS: Final = MappingProxyType(
+    {
+        404: (
+            "There's no page at this address. It may be mistyped, or from an old link. Start from"
+            " one of the links below."
+        ),
+        405: (
+            "This address can't be opened in this way, so nothing was done. Start from one of the"
+            " links below."
+        ),
+    }
+)
+NOTHING_DONE: Final = (
+    "This page couldn't take what was sent to it, so nothing was done. Start from one of the links"
+    " below."
+)
+SERVER_ERROR: Final = (
+    "Something went wrong in Change Manager. If you were sending something, SDS can't tell whether"
+    " it was recorded: open the page you sent it from again to see. If this happens again, tell App"
+    " Wardens, and give them the request's id from the technical detail."
+)
+REQUEST_ID: Final = "The request's id:"
 YOUR_WORKS: Final = "Your works"
 NO_WORKS: Final = "You have no works."
 NO_WORKS_ON_THIS_PAGE: Final = "No work on this page could be listed."
@@ -198,7 +271,9 @@ SETTINGS_COULDNT_CHECK: Final = (
 )
 NOT_IN_THE_FLOW: Final = "SDS hasn't started on it yet."
 STANDS_AT: Final = "This work is at"
-ENDED_AT: Final = "This work ended at"
+ENDED: Final = "This work has ended."
+ENDED_NOT_ACCEPTED: Final = "This work ended because the result wasn't accepted."
+ENDED_UNCHANGED: Final = "This work ended with nothing changed."
 ROUND: Final = "This is round"
 ROUND_SAYS: Final = "A round is one try at making the change."
 IS_STOPPED: Final = (
@@ -206,7 +281,7 @@ IS_STOPPED: Final = (
 )
 IS_CANCELLED: Final = "This work was cancelled, so SDS starts no release of it."
 IS_CLOSED: Final = "The Warden closed this work, so SDS starts no release of it."
-IS_FINISHED: Final = "This work has ended, and nothing is left for SDS to do."
+IS_FINISHED: Final = "Nothing is left for SDS to do."
 ISNT_FINISHED: Final = "This work hasn't ended."
 MAY_HAVE_STEPS_LEFT: Final = "SDS may still have last steps to do for it."
 LATEST: Final = "The latest news:"

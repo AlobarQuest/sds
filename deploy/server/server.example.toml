@@ -258,6 +258,9 @@ change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"
 change_manager_address = "https://change-manager.example.test/signed-in"
 login_service_authorization = "https://id.example.test/authorize"
 login_service_token = "https://id.example.test/api/oidc/token"
+# Optional: where the login service ends its own session, on its own host. Signing out of Change
+# Manager sends the browser there. `docs/operations/server-run.md` says what the login service needs.
+# login_service_end_session = "https://id.example.test/end-session/"
 
 # Optional: the bucket of the client's backups, and the one of the copies of the landlord's own state,
 # each with the Bitwarden IDs of its R2 credential's two halves, which are given together or not at

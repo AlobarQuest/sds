@@ -104,12 +104,18 @@ def _settings(settings: object) -> str | None:
         return None
     return listed(
         [
-            f"{_code(each['name'])}, {text.NEW_VALUE} <pre>{escaped(str(each['value']))}</pre>"
+            f"{_code(each['name'])}, {text.NEW_VALUE} {_value(str(each['value']))}"
             if _holds(each, {"name", "value"})
             else in_words(each)
             for each in settings
         ]
     )
+
+
+def _value(value: str) -> str:
+    """The value after a newline, since a browser drops one that starts a `<pre>`; or, for an empty
+    one, words, since it would show as nothing."""
+    return f"<pre>\n{escaped(value)}</pre>" if value else text.AN_EMPTY_VALUE
 
 
 def _dependency(dependency: object) -> str | None:

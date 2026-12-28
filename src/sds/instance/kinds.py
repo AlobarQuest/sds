@@ -245,11 +245,19 @@ _LEFT_OUT: Final = QUERY_OR_FRAGMENT | frozenset("[]")
 class HttpsAddress(Setting[str]):
     """One https address. The code allows any of the form `limit` says, and a setting names one.
 
-    The host's form and what a path must be are for the code that uses the address to say.
+    The host's form and what a path must be are for the code that uses the address to say. One
+    that's `optional` may be left out of the file, and is then the empty text, which no file can
+    give.
     """
 
-    def _declaration_problem(self) -> None:
-        return None
+    optional: bool = False
+
+    def _declaration_problem(self) -> str | None:
+        return None if type(self.optional) is bool else "it doesn't say whether it's optional"
+
+    @property
+    def when_missing(self) -> str | None:
+        return "" if self.optional else None
 
     def typed(self, value: object) -> str:
         if type(value) is not str:

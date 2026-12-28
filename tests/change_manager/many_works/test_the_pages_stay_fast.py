@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from sds.change_manager.pages import link_to
+from sds.change_manager.own_pages import link_to
 from sds.change_manager.sign_in_parts import HOME_PATH
 from sds.record.work_pages import WORKS_ON_A_PAGE
 from tests.change_manager.test_pages import Page
