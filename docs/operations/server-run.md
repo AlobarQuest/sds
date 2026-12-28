@@ -66,7 +66,8 @@ done yet stops, names the step, and goes on from there when it's run again.
    | `instance.model_secret` | The client's | The client's model key |
 
 4. **The login service.** Register Change Manager, sending back to `change_manager_address`, and make
-   the client's login.
+   the client's login. [The login service's sign-out](#the-login-services-sign-out) says how signing
+   out of Change Manager can end the login service's session too.
 5. **DNS.** Point Change Manager's host, and each member app's, at the server. The instance and the
    landlord have no public name, so they get none.
 6. **The settings file.** Copy `deploy/server/server.example.toml` outside the repository and fill it
@@ -515,6 +516,27 @@ check:
 | Its check hasn't passed within its time limit, `credential_check_time_limit` | Look at [the put-back pass](#the-put-back-pass)'s last line, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
 
 Each place, and its answer, is a line in the instance's log, with no value in it.
+
+## The login service's sign-out
+
+Signing out ends Change Manager's own session. The login service keeps its own, so the next person
+at that browser may be signed in without being asked who they are. The page after signing out says
+so.
+
+`login_service_end_session`, in `[change_manager]`, is the login service's address that ends its
+session. With it, signing out ends Change Manager's session first, then takes the browser to that
+address, a few seconds later or by a link. Change Manager sends no token there, and can't see
+whether the login service's session ended, so its page doesn't say that it did.
+
+- The address is https, on the login service's own host, with a path. Change Manager refuses to start
+  on another, and names the setting.
+- One address serves the client's sign-in and the Warden's.
+- For authentik, it's `<host>/application/o/<application slug>/end-session/`. The provider's
+  Invalidation Flow must include a User Logout stage: the default one ends only the application's
+  session, so the login service would stay signed in.
+- Set it only once the server runs a Change Manager image that knows the setting. An older one refuses
+  to start on it, as on any setting that it doesn't declare.
+- To check it, sign out, then sign in again. The login service must ask who you are.
 
 ## The firewall
 

@@ -22,8 +22,10 @@ def test_rule_26_a_clients_session_never_reaches_the_wardens_pages(
     instance.replies(200, read_body)
     response = got(change_manager, f"{WARDENS_PATH}{path}", **cookie_of(clients_session))
     assert response.status_code == 200
-    assert WORK not in response.text
-    assert Page(response.text).forms == []
+    # The page's one link holds the address that was asked for, and nothing says what's there.
+    page = Page(response.text)
+    assert WORK not in page.text
+    assert len(page.links) == 1 and page.forms == []
     assert instance.sent == []
 
 

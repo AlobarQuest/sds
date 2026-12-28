@@ -16,7 +16,11 @@ from kit_derived import (
     read_settings,
 )
 
-from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS, read_change_managers_settings
+from sds.change_manager.settings import (
+    CHANGE_MANAGER_SETTINGS,
+    LOGIN_SERVICE_END_SESSION,
+    read_change_managers_settings,
+)
 from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.checks.base_images import PYTHON, read_base_images
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
@@ -95,7 +99,20 @@ def test_change_managers_example_is_read_whole_and_builds_its_sign_in(tmp_path):
     path.write_text(change_managers_settings(SETTINGS))
     settings = read_change_managers_settings(path)
     assert set(settings.names) == {setting.name for setting in CHANGE_MANAGER_SETTINGS}
-    sign_in_parts(settings, _nowhere())
+    assert sign_in_parts(settings, _nowhere()).end_session_address is None
+
+
+def test_change_managers_optional_setting_reaches_its_sign_in_and_is_the_tables(
+    changed_settings, tmp_path
+):
+    name = LOGIN_SERVICE_END_SESSION.name
+    given = change_managers_settings(
+        read_settings(changed_settings((f"# {name} = ", f"{name} = ")))
+    )
+    path = tmp_path / "change-managers.toml"
+    path.write_text(given)
+    parts = sign_in_parts(read_change_managers_settings(path), _nowhere())
+    assert parts.end_session_address == tomllib.loads(given)[name] == _table()[name]
 
 
 def test_the_landlords_settings_are_read_whole_by_its_reader():

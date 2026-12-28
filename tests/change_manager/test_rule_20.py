@@ -15,6 +15,7 @@ from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     INSTANCE_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_END_SESSION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
 )
@@ -55,7 +56,7 @@ def refusal_of(path):
 
 def test_rule_20_the_good_settings_are_read(settings_file):
     settings = read_change_managers_settings(settings_file())
-    assert set(settings.declared) == set(DECLARED)
+    assert set(settings.declared) == {*DECLARED, LOGIN_SERVICE_END_SESSION}
 
 
 @pytest.mark.parametrize("setting", DECLARED, ids=lambda setting: setting.name)

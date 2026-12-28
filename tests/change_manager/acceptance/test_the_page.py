@@ -11,6 +11,7 @@ import pytest
 
 from sds.change_manager.acceptance_form import ACCEPTANCE
 from sds.change_manager.answer_form import REASON
+from sds.change_manager.own_pages import link_to
 from sds.change_manager.page_text import (
     ACCEPT,
     ACCEPTANCE_HEADING,
@@ -20,7 +21,7 @@ from sds.change_manager.page_text import (
     WAITING,
     WHERE_IT_STANDS,
 )
-from sds.change_manager.pages import acceptance_path, link_to, work_page
+from sds.change_manager.pages import acceptance_path, work_page
 from sds.change_manager.reading import Work, one_work_of
 from sds.change_manager.sign_in_parts import HOME_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE

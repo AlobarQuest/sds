@@ -9,7 +9,9 @@ setting, the audience the instance checks. No refresh token is asked for or kept
 The start begins a pending sign-in (`sds.change_manager.pending_sign_ins`) and gives it sealed, for
 the browser's cookie, with the browser's address at the login service: its authorization address,
 with a query asking for a code for OpenID, naming Change Manager's client ID and own address as
-written, the sign-in's `state` and `nonce`, and the S256 challenge of its verifier.
+written, the sign-in's `state` and `nonce`, and the S256 challenge of its verifier. The sealed
+sign-in also keeps the address the person returns to, which the login service isn't told; the finish
+gives it back, once the states agree, whatever its answer. Its routes check it (`own_pages`).
 
 The finish takes the callback's `state`, the sealed sign-in the browser's cookie holds, and the
 code, or none for a callback that gives an error. A state or a sealed sign-in that's absent, not
@@ -34,7 +36,7 @@ error's type at most. Nothing here logs.
 import base64
 import hashlib
 import hmac
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Final, NoReturn
 from urllib.parse import urlencode
@@ -99,13 +101,15 @@ def reason_of(refusal: FinishRefusals) -> str:
 @dataclass(frozen=True)
 class FinishAnswer:
     """Signed in gives the ID token, which no `repr` shows, and its expiry; refused names what was
-    refused; couldn't check gives its reason."""
+    refused; couldn't check gives its reason. `back` is the address the browser's sign-in kept, or
+    empty text."""
 
     answer: SignedIn
     token: SecretValue | None = field(default=None, repr=False)
     expires_at: int | None = None
     refusal: FinishRefusals | None = None
     reason: str = ""
+    back: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.answer, SignedIn) or type(self.reason) is not str:
@@ -145,9 +149,10 @@ class SignIn:
     def __repr__(self) -> str:
         return f"SignIn(token_host={self._parts.token_host!r})"
 
-    def start(self) -> StartAnswer:
-        """A new sign-in: the browser's address at the login service, and the sign-in sealed."""
-        begun = self._pending.begin()
+    def start(self, back: str = "") -> StartAnswer:
+        """A new sign-in, which keeps `back`, an address in ASCII: the browser's address at the
+        login service, and the sign-in sealed."""
+        begun = self._pending.begin(back)
         query = urlencode(
             {
                 "response_type": "code",
@@ -177,9 +182,11 @@ class SignIn:
         if not hmac.compare_digest(state, waiting.state.encode("ascii")):
             return _refused(FinishRefusal.STATES_DIFFER)
         # A code that's given is text by now, so anything else is none.
-        if not isinstance(code, str):
-            return _refused(FinishRefusal.NO_CODE)
-        return self._exchanged(code, waiting)
+        if isinstance(code, str):
+            finished = self._exchanged(code, waiting)
+        else:
+            finished = _refused(FinishRefusal.NO_CODE)
+        return replace(finished, back=waiting.back)
 
     def _exchanged(self, code: str, waiting: Pending) -> FinishAnswer:
         """The answer for the ID token the login service gives for `code`, sent once."""

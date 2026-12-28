@@ -57,6 +57,11 @@ def refused(path):
             'login_service_token = "http://id',
             "change_manager: login_service_token",
         ),
+        (
+            '# login_service_end_session = "https://id',
+            'login_service_end_session = "http://id',
+            "change_manager: login_service_end_session",
+        ),
         ("installation = 1", "installation = 0", "client: "),
         (
             'app_hosts = ["member.example.test"]',

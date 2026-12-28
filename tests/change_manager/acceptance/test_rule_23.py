@@ -1,6 +1,7 @@
 """Rule 23 for the acceptance route: whatever the instance answers, and wherever the route stops,
-no page, header, or log line holds the person's login token or the posted reason. The capture sees
-the caller's line, so a log line that held either would be seen."""
+no page, header, or log line holds the person's login token, and no header or log line the posted
+reason, which only a page's body gives back, escaped. The capture sees the caller's line, so a log
+line that held either would be seen."""
 
 import time
 from urllib.parse import urlencode
@@ -47,7 +48,7 @@ def instance(read_body):
 
 
 @pytest.mark.parametrize(("answered", "read", "path"), CASES.values(), ids=CASES.keys())
-def test_rule_23_no_page_or_log_line_holds_the_token_or_the_reason(
+def test_rule_23_no_page_or_log_line_holds_the_token_and_no_log_line_the_reason(
     change_manager, instance, sessions, token, capsys, caplog, answered, read, path
 ):
     caplog.set_level("INFO")
@@ -64,7 +65,8 @@ def test_rule_23_no_page_or_log_line_holds_the_token_or_the_reason(
     captured = capsys.readouterr()
     logged = "\n".join([captured.out, captured.err, caplog.text])
     assert "change manager call" in logged
-    for everything in (response.text + str(response.headers), logged):
+    for everything in (str(response.headers), logged):
         assert "made-up-reason" not in everything
         assert "marker" not in everything
-        assert token.reveal() not in everything
+    assert MARKER not in response.text
+    assert token.reveal() not in response.text + str(response.headers) + logged

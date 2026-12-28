@@ -7,11 +7,12 @@ the session. Every value from the read is escaped."""
 import copy
 import time
 from html.parser import HTMLParser
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import pytest
 
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
+from sds.change_manager.own_pages import link_to
 from sds.change_manager.page_text import (
     CANT_ACCEPT_NOT_SHOWN,
     CANT_ACCEPT_TEXT,
@@ -26,7 +27,7 @@ from sds.change_manager.page_text import (
     UNREAD_TEXT,
     WORK_COULDNT_BE_READ,
 )
-from sds.change_manager.pages import PAGE_HEADERS, link_to
+from sds.change_manager.pages import PAGE_HEADERS
 from sds.change_manager.sign_in_parts import (
     DIRECTIVES_PATH,
     HOME_PATH,
@@ -132,7 +133,8 @@ def test_signed_out_a_works_page_is_a_401_with_a_sign_in_link_and_reads_nothing(
     instance.replies(200, read_body)
     response = got(change_manager, work_path(work), cookie)
     assert response.status_code == 401
-    assert Page(response.text).links == [SIGN_IN_PATH]
+    [link] = Page(response.text).links
+    assert link == f"{SIGN_IN_PATH}?back={work_path(work)}"
     assert instance.sent == []
     assert_page_headers(response)
 
@@ -429,7 +431,8 @@ def test_a_login_the_instance_refuses_ends_the_session_and_clears_its_cookie(
     cleared = [one for one in response.headers.get_list("set-cookie") if SESSION_COOKIE in one]
     assert cleared != []
     assert all("Max-Age=0" in one for one in cleared)
-    assert Page(response.text).links == [SIGN_IN_PATH]
+    [link] = Page(response.text).links
+    assert urlsplit(link).path == SIGN_IN_PATH
     assert_page_headers(response)
 
 

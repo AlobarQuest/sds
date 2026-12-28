@@ -31,7 +31,8 @@ def test_signed_out_a_wardens_page_links_to_the_wardens_sign_in_and_reads_nothin
     response = got(change_manager, f"{WARDENS_PATH}{path}")
     assert response.status_code == 200
     page = Page(response.text)
-    assert page.links == [WARDENS_SIGN_IN_PATH]
+    back = f"?back={WARDENS_PATH}{path}" if path else ""
+    assert page.links == [f"{WARDENS_SIGN_IN_PATH}{back}"]
     assert page.forms == []
     assert instance.sent == []
 

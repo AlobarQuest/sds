@@ -9,11 +9,13 @@ this answer never writes it, and nothing above it receives it.
 
 - **Nothing the exception said leaves here.** Only its type's name goes in the log line, with the
   method, from a closed set, and the route's template, never the path. The body is the generic
-  error shape with the request id, and doesn't name the type.
+  error shape with the request id, unless `answer` makes another, and doesn't name the type.
 - **`after`, when given, gets what's kept of the error** once the 500 is sent, or once sending it
   failed, so it can't change the response. It must raise nothing: what it raised would go on in
   place of the send's error. The instance's alarm sends its alert there, and its alert raises
   nothing.
+- **`answer`, when given, makes the 500's body** from the request's scope, and gets nothing of the
+  exception. Change Manager gives one, for a person's browser. It must raise nothing.
 - **If the 500 itself can't be sent,** the send's own error is raised on to whatever serves the
   application, after `after` ran. It's raised after the exception is handled, so it isn't chained
   to it and holds none of its text.
@@ -30,7 +32,7 @@ from typing import Final
 
 import structlog
 from asgi_correlation_id import correlation_id
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sds.instance.web.errors import INTERNAL_ERROR, INTERNAL_MESSAGE, error_body
@@ -53,12 +55,22 @@ class ServerError:
     request_id: str | None
 
 
+def error_in_json(_scope: Scope) -> Response:
+    """The 500 in the one error shape."""
+    return JSONResponse(error_body(INTERNAL_ERROR, INTERNAL_MESSAGE), status_code=500)
+
+
 class ServerErrorAnswer:
     def __init__(
-        self, app: ASGIApp, *, after: Callable[[ServerError], Awaitable[None]] | None = None
+        self,
+        app: ASGIApp,
+        *,
+        after: Callable[[ServerError], Awaitable[None]] | None = None,
+        answer: Callable[[Scope], Response] = error_in_json,
     ) -> None:
         self.app = app
         self._after = after
+        self._answer = answer
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -88,8 +100,7 @@ class ServerErrorAnswer:
         )
         try:
             if not started:
-                body = error_body(INTERNAL_ERROR, INTERNAL_MESSAGE)
-                await JSONResponse(body, status_code=500)(scope, receive, send)
+                await self._answer(scope)(scope, receive, send)
         finally:
             if self._after is not None:
                 await self._after(fault)

@@ -1,5 +1,5 @@
 """Change Manager's application skeleton: live names the build, every reply has a fresh request id,
-an unknown path gives the one error shape, and there's no docs or schema route."""
+an unknown path is an error page, and there's no docs or schema route."""
 
 import re
 
@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from sds.instance.build_commit import COMMIT_FIELD
 from tests.change_manager.conftest import inert_change_manager
+from tests.change_manager.signing_in.conftest import is_an_error_page
 
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 BUILD = "build-made-up-1"
@@ -57,16 +58,8 @@ def test_every_reply_has_a_fresh_request_id_and_a_given_one_is_refused(client):
     assert ids[0] != ids[1]
 
 
-def test_an_unknown_path_gives_the_one_error_shape(client):
-    response = client.get("/nothing-here")
-    assert response.status_code == 404
-    assert response.json() == {
-        "error": {
-            "code": "not_found",
-            "message": "Not Found",
-            "request_id": response.headers["X-Request-ID"],
-        }
-    }
+def test_an_unknown_path_is_a_page_with_the_request_id(client):
+    is_an_error_page(client.get("/nothing-here"), 404)
 
 
 def test_a_method_live_doesnt_take_gives_the_one_error_shape(client):

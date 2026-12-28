@@ -10,7 +10,8 @@ so the client's pages never reach the Warden's reads and the Warden's session ne
 the client's works or answer forms (rule 26).
 
 `GET /warden` is the list of this client's works. Signed out, or with a client's session, it's a
-page that links to the Warden's sign-in, and reads nothing; so is every page of the view. Signed in
+page that links to the Warden's sign-in, which returns to the same page, and reads nothing; so is
+every page of the view. Signed in
 as the Warden, it reads a page of the works by the instance's Warden's reads (`wire.WARDENS_READS`)
 with the Warden's token: a link to the client's directives and version limits, each onboarding
 proposed, linked to its page, then every work that waits for a person, the client or the Warden,
@@ -41,7 +42,11 @@ Warden may do it is the instance's to judge. Stored is a 303 to the work's page.
 `posted_form` with the Warden's session alone, and sends it with the count of switches the form
 posted, so one made on an old page is the instance's to refuse. Nothing is read before it. Stored is
 a 303 to the page of directives. Refused is a 409 in fixed text (`house_rule_text`), and couldn't
-check a 503 that says SDS can't tell whether the switch was recorded. No page answers,
+check a 503 that says SDS can't tell whether the switch was recorded. Each page that says a switch
+wasn't taken holds the reason the Warden typed (`typed_text`), and `POST
+/warden/directives/switch/again` goes back to the form with it: through the same steps, then the
+page of directives from a read of it now, with the reason in the rule's box, and no switch sent. No
+page answers,
 approves, accepts, or sets a directive: only the client does (rule 7). A login the instance refuses
 ends the Warden's session and clears its cookie, and of something sent the page says that nothing
 was recorded; another refusal is fixed text; a read that couldn't
@@ -51,6 +56,7 @@ pages never show the token or the session's id, and log nothing: the caller logs
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Final
 
 from fastapi import APIRouter, Request
@@ -65,47 +71,50 @@ from sds.change_manager.directive_pages import directives_link, members_shown
 from sds.change_manager.entry_text import TO_THE_WARDEN
 from sds.change_manager.house_rule_pages import (
     SWITCH_PATH,
-    WARDENS_DIRECTIVES_PATH,
     posted_switch,
+    switch_again,
+    switch_boxes,
+    switch_typed,
     switches_shown,
 )
 from sds.change_manager.onboarding_pages import wardens_onboarding
+from sds.change_manager.own_pages import WARDENS_PAGES, link_under
 from sds.change_manager.page_routes import NONE_BY_THE_NAME, page_asked
 from sds.change_manager.pages import (
     PAGE_HEADERS,
     entries_shown,
-    link_under,
     linked,
     member_shown,
     no_works,
     page,
     page_links,
+    said_page,
+    signed_out,
     unread_list,
     where_shown,
     why_unread,
     work_named,
     works_list,
 )
+from sds.change_manager.parts_reading import MemberParts
 from sds.change_manager.pending_sign_ins import PendingSignIns
-from sds.change_manager.posted_form import form_body
+from sds.change_manager.posted_form import Says, Visit, form_body, visit_of
 from sds.change_manager.reading import ListedOnboarding, ListedWork, Page, UnreadWork
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.shown import escaped
 from sds.change_manager.sign_in_parts import (
-    ONBOARDING_PATH,
+    WARDENS_DIRECTIVES_PATH,
+    WARDENS_ONBOARDING_PATH,
     WARDENS_PATH,
-    WARDENS_SIGN_IN_PATH,
-    WORKS_PATH,
+    WARDENS_WORKS_PATH,
     SignInParts,
 )
 from sds.change_manager.sign_in_routes import WARDENS_SESSION_COOKIE, clear_cookie
+from sds.change_manager.typed_text import AGAIN, NOTHING_TYPED, Boxes, Typed, reopened
 from sds.change_manager.version_shown import version_shown
-from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.wire import THE_CLIENT, THE_WARDEN, WARDENS_READS
 from sds.intake.answers import Refusal, Taken
 
-WARDENS_WORKS_PATH: Final = f"{WARDENS_PATH}{WORKS_PATH}"
-WARDENS_ONBOARDING_PATH: Final = f"{WARDENS_PATH}{ONBOARDING_PATH}"
 WAITS_FOR_TEXT: Final = {
     THE_CLIENT: f" {text.WAITS_FOR_THE_CLIENT}",
     THE_WARDEN: f" {text.WAITS_FOR_THE_WARDEN}",
@@ -127,17 +136,19 @@ def wardens_page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIR
     act is taken only from `origin`, Change Manager's own."""
     pages = _WardensPages(caller, sessions, origin)
     routes = APIRouter()
-    for path, shown in (
-        (WARDENS_PATH, pages.all_work),
-        (WARDENS_DIRECTIVES_PATH, pages.directives),
-        (f"{WARDENS_WORKS_PATH}/{{work:path}}", pages.one_work),
-        (f"{WARDENS_ONBOARDING_PATH}/{{member:path}}", pages.one_onboarding),
+    for path, name, shown in (
+        (WARDENS_PATH, None, pages.all_work),
+        (WARDENS_DIRECTIVES_PATH, None, pages.directives),
+        (WARDENS_WORKS_PATH, "work", pages.one_work),
+        (WARDENS_ONBOARDING_PATH, "member", pages.one_onboarding),
     ):
-        routes.add_api_route(path, pages.signed_in(shown), methods=["GET"])
+        route = path if name is None else f"{path}/{{{name}:path}}"
+        routes.add_api_route(route, pages.signed_in(path, name, shown), methods=["GET"])
     for form in WARDENS_FORMS:
         path = _act_path(f"{WARDENS_WORKS_PATH}/{{work:path}}", "{entries}", form.act)
         routes.add_api_route(path, pages.takes(form.act), methods=["POST"])
     routes.add_api_route(SWITCH_PATH, pages.switch, methods=["POST"])
+    routes.add_api_route(f"{SWITCH_PATH}{AGAIN}", pages.switch_again, methods=["POST"])
     return routes
 
 
@@ -152,47 +163,63 @@ class _WardensPages:
         self._origin = origin
 
     def signed_in(
-        self, shown: Callable[[Request, SecretValue], Response | ReadAnswer[Any]]
+        self,
+        path: str,
+        name: str | None,
+        shown: Callable[[Request, Visit], Response | ReadAnswer[Any]],
     ) -> Callable[[Request], Response]:
-        """The route that gives what `shown` makes with the Warden's token, or, signed out, the
-        page to sign in. A read that gave nothing is its answer's page."""
+        """The route at `path`, or, with a `name`, under it by that parameter, that gives what
+        `shown` makes for the Warden's visit, or, signed out, the page to sign in and return. A read
+        that gave nothing is its answer's page."""
 
         def route(request: Request) -> Response:
-            session_id = request.cookies.get(WARDENS_SESSION_COOKIE)
-            token = self._sessions.token_of(session_id)
-            if token is None:
-                return _signed_out(200, text.WARDENS_SIGNED_OUT)
-            given = shown(request, token)
-            return given if isinstance(given, Response) else self._not_read(given, session_id)
+            link = path if name is None else link_under(path, request.path_params[name])
+            visit = visit_of(
+                request, self._sessions, WARDENS_SESSION_COOKIE, partial(_message, back=link)
+            )
+            if visit is None:
+                return signed_out(200, text.WARDENS_SIGNED_OUT, WARDENS_PAGES, link)
+            return self._given(shown(request, visit), visit)
 
         return route
 
-    def all_work(self, request: Request, token: SecretValue) -> Response | ReadAnswer[Page]:
+    def _given(self, given: Response | ReadAnswer[Any], visit: Visit) -> Response:
+        return given if isinstance(given, Response) else self._not_read(given, visit)
+
+    def all_work(self, request: Request, visit: Visit) -> Response | ReadAnswer[Page]:
         number = page_asked(request)
         if number is None:
             return _said(400, text.NO_SUCH_PAGE)
-        read = self._caller.read_page(WARDENS_READS, token, number)
+        read = self._caller.read_page(WARDENS_READS, visit.token, number)
         if read.given is None:
             return read
         if number > read.given.pages:
             return _said(404, text.NO_SUCH_PAGE)
         return _all_work(read.given)
 
-    def directives(self, _request: Request, token: SecretValue) -> Response | ReadAnswer[Any]:
-        read = self._caller.read_parts(WARDENS_READS, token)
+    def directives(
+        self,
+        _request: Request,
+        visit: Visit,
+        boxes_on: Callable[[tuple[MemberParts, ...]], Boxes] = lambda _members: NOTHING_TYPED,
+    ) -> Response | ReadAnswer[Any]:
+        """The page, from a read of it now, with the text `boxes_on` puts in its forms."""
+        read = self._caller.read_parts(WARDENS_READS, visit.token)
         if read.taken is Taken.COULDNT_CHECK:
-            return _said(503, directive_text.COULDNT_READ)
+            return visit.says(503, directive_text.COULDNT_READ, signed_in=True)
         if read.given is None:
             return read
+        boxes = boxes_on(read.given)
+        shown = members_shown(read.given, forms=False, rules=switches_shown, boxes=boxes)
         said = f"<p>{directive_text.WARDENS_SAYS}</p><p>{house_rule_text.WARDENS_SAYS}</p>"
-        body = f"{said}{members_shown(read.given, forms=False, rules=switches_shown)}{_back()}"
+        body = reopened(f"{said}{shown}{_back()}", boxes)
         return page(200, directive_text.HEADING, body, signed_in=True)
 
-    def one_work(self, request: Request, token: SecretValue) -> Response | ReadAnswer[Any]:
+    def one_work(self, request: Request, visit: Visit) -> Response | ReadAnswer[Any]:
         name = request.path_params["work"]
         if link_under(WARDENS_WORKS_PATH, name) is None:
             return _said(404, text.WARDENS_NO_SUCH_WORK)
-        read = self._caller.read_work(WARDENS_READS, token, name)
+        read = self._caller.read_work(WARDENS_READS, visit.token, name)
         if read.refusal in NONE_BY_THE_NAME or isinstance(read.given, Exposure):
             return _said(404, text.WARDENS_NO_SUCH_WORK)
         if read.given is None:
@@ -201,11 +228,11 @@ class _WardensPages:
             return _said(503, f"{text.WORK_COULDNT_BE_READ} {why_unread(read.given)}")
         return _one_work(read.given)
 
-    def one_onboarding(self, request: Request, token: SecretValue) -> Response | ReadAnswer[Any]:
+    def one_onboarding(self, request: Request, visit: Visit) -> Response | ReadAnswer[Any]:
         member = request.path_params["member"]
         if link_under(WARDENS_ONBOARDING_PATH, member) is None:
             return _said(404, text.WARDENS_NO_SUCH_ONBOARDING)
-        read = self._caller.read_onboarding(WARDENS_READS, token, member)
+        read = self._caller.read_onboarding(WARDENS_READS, visit.token, member)
         if read.refusal in NONE_BY_THE_NAME:
             return _said(404, text.WARDENS_NO_SUCH_ONBOARDING)
         if read.given is None:
@@ -218,36 +245,44 @@ class _WardensPages:
         """The route that takes the form of `act`."""
 
         async def route(request: Request) -> Response:
-            given = await form_body(
-                request,
-                origin=self._origin,
-                sessions=self._sessions,
-                cookie=WARDENS_SESSION_COOKIE,
-                says=_message,
-            )
+            work, seen = request.path_params["work"], request.path_params["entries"]
+            says = partial(_message, back=link_under(WARDENS_WORKS_PATH, work))
+            given = await self._form_body(request, says)
             if isinstance(given, Response):
                 return given
-            token, session_id, body = given
+            visit, body = given
             if not is_confirmed(body):
                 return _said(400, act_text.NOT_CONFIRMED)
-            work, seen = request.path_params["work"], request.path_params["entries"]
-            return await run_in_threadpool(self._acted, token, session_id, act, work, seen)
+            return await run_in_threadpool(self._acted, visit, act, work, seen)
 
         return route
 
-    def _acted(
-        self, token: SecretValue, session_id: str | None, act: str, name: str, seen: str
-    ) -> Response:
+    async def _form_body(
+        self,
+        request: Request,
+        says: Says,
+        typed_in: Callable[[bytes], Typed | None] | None = None,
+    ) -> tuple[Visit, bytes] | Response:
+        return await form_body(
+            request,
+            origin=self._origin,
+            sessions=self._sessions,
+            cookie=WARDENS_SESSION_COOKIE,
+            says=says,
+            typed_in=typed_in,
+        )
+
+    def _acted(self, visit: Visit, act: str, name: str, seen: str) -> Response:
         """The work read again, and the act sent only when its record still holds as many entries as
         the Warden saw, `seen`."""
         link = link_under(WARDENS_WORKS_PATH, name)
         if link is None:
             return _said(404, act_text.NO_SUCH_WORK)
-        read = self._caller.read_work(WARDENS_READS, token, name)
+        read = self._caller.read_work(WARDENS_READS, visit.token, name)
         if read.refusal in NONE_BY_THE_NAME or isinstance(read.given, Exposure):
             return _said(404, act_text.NO_SUCH_WORK)
         if read.refusal is Refusal.LOGIN_REFUSED:
-            return self._login_ended(session_id, act_text.LOGIN_ENDED)
+            return self._login_ended(visit, act_text.LOGIN_ENDED)
         if read.taken is Taken.REFUSED:
             return _said(409, act_text.READ_REFUSED)
         work = read.given
@@ -255,83 +290,101 @@ class _WardensPages:
             return _said(503, act_text.COULDNT_CHECK)
         if work.place is None or seen != str(len(work.entries)):
             return _said(409, text.MOVED_ON)
-        given = self._caller.act(token, act, work)
+        given = self._caller.act(visit.token, act, work)
         if given.taken is Taken.STORED:
             return RedirectResponse(link, 303, headers=PAGE_HEADERS)
         if given.refusal is None:
             return _said(503, act_text.COULDNT_CHECK)
         if given.refusal is Refusal.LOGIN_REFUSED:
-            return self._login_ended(session_id, act_text.LOGIN_ENDED)
+            return self._login_ended(visit, act_text.LOGIN_ENDED)
         return _said(409, act_text.CANT_ACT.get(given.refusal, text.REFUSED_OTHERWISE))
 
     async def switch(self, request: Request) -> Response:
-        given = await form_body(
-            request,
-            origin=self._origin,
-            sessions=self._sessions,
-            cookie=WARDENS_SESSION_COOKIE,
-            says=_message,
-        )
+        given = await self._form_body(request, _switch_message, switch_typed)
         if isinstance(given, Response):
             return given
-        token, session_id, body = given
+        visit, body = given
         posted = posted_switch(body)
         if posted is None:
-            return _switch_said(400, text.NOT_A_FORM)
-        return await run_in_threadpool(self._switched, token, session_id, posted)
+            return visit.says(400, text.NOT_A_FORM, signed_in=True)
+        return await run_in_threadpool(self._switched, visit, posted)
 
-    def _switched(
-        self, token: SecretValue, session_id: str | None, posted: HouseRuleSwitch
-    ) -> Response:
-        given = self._caller.switch_house_rule(token, posted)
+    async def switch_again(self, request: Request) -> Response:
+        given = await self._form_body(request, _switch_message, switch_typed)
+        if isinstance(given, Response):
+            return given
+        visit, body = given
+        typed = switch_again(body)
+        if typed is None:
+            return visit.says(400, text.NOT_A_FORM, signed_in=True)
+        shown = await run_in_threadpool(
+            self.directives, request, visit, lambda members: switch_boxes(members, typed)
+        )
+        return self._given(shown, visit)
+
+    def _switched(self, visit: Visit, posted: HouseRuleSwitch) -> Response:
+        given = self._caller.switch_house_rule(visit.token, posted)
         if given.taken is Taken.STORED:
             return RedirectResponse(WARDENS_DIRECTIVES_PATH, 303, headers=PAGE_HEADERS)
         if given.refusal is None:
-            return _switch_said(503, house_rule_text.CANT_TELL)
+            return visit.says(503, house_rule_text.CANT_TELL, signed_in=True)
         if given.refusal is Refusal.LOGIN_REFUSED:
-            return self._login_ended(session_id, act_text.LOGIN_ENDED)
-        return _switch_said(409, house_rule_text.REFUSED[given.refusal])
+            return self._login_ended(visit, act_text.LOGIN_ENDED)
+        said = house_rule_text.REFUSED[given.refusal]
+        kept = text.still_here(given.refusal)
+        return visit.says(409, said, signed_in=True, still_here=kept)
 
-    def _login_ended(
-        self, session_id: str | None, said: str = text.WARDENS_LOGIN_ENDED
-    ) -> Response:
-        self._sessions.end(session_id)
-        response = _signed_out(403, said)
+    def _login_ended(self, visit: Visit, said: str = text.WARDENS_LOGIN_ENDED) -> Response:
+        self._sessions.end(visit.session_id)
+        response = visit.says(403, said, signed_in=False)
         clear_cookie(response, WARDENS_SESSION_COOKIE)
         return response
 
-    def _not_read(self, read: ReadAnswer[Any], session_id: str | None) -> Response:
+    def _not_read(self, read: ReadAnswer[Any], visit: Visit) -> Response:
         if read.refusal is Refusal.LOGIN_REFUSED:
-            return self._login_ended(session_id)
+            return self._login_ended(visit)
         if read.taken is Taken.REFUSED:
-            return _said(409, text.WARDENS_REFUSED)
-        return _said(503, text.WARDENS_COULDNT_READ)
-
-
-def _signed_out(status: int, said: str) -> Response:
-    link = f'<a href="{WARDENS_SIGN_IN_PATH}">{text.WARDENS_SIGN_IN}</a>'
-    body = f"<p>{escaped(said)}</p><p>{link}</p>"
-    return page(status, text.WARDENS_TITLE, body, signed_in=False)
+            return visit.says(409, text.WARDENS_REFUSED, signed_in=True)
+        return visit.says(503, text.WARDENS_COULDNT_READ, signed_in=True)
 
 
 def _said(status: int, said: str) -> Response:
     """A page that says `said`, fixed text, with a link to the list."""
-    return page(status, text.WARDENS_TITLE, f"<p>{escaped(said)}</p>{_back()}", signed_in=True)
+    return said_page(status, text.WARDENS_TITLE, said, WARDENS_PAGES.home_link())
 
 
-def _switch_said(status: int, said: str) -> Response:
-    """A page that says `said`, fixed text, with a link to the page of directives."""
+def _message(
+    status: int,
+    said: str,
+    *,
+    signed_in: bool,
+    back: str | None = None,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
+) -> Response:
+    """`_said`'s page, or, not `signed_in`, one to sign in as the Warden and return to `back`."""
+    if not signed_in:
+        return signed_out(status, said, WARDENS_PAGES, back, typed)
+    return said_page(status, text.WARDENS_TITLE, said, WARDENS_PAGES.home_link(), typed, still_here)
+
+
+def _switch_message(
+    status: int,
+    said: str,
+    *,
+    signed_in: bool,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
+) -> Response:
+    """The same for the page of directives, with a link to it."""
+    if not signed_in:
+        return signed_out(status, said, WARDENS_PAGES, WARDENS_DIRECTIVES_PATH, typed)
     link = f'<a href="{WARDENS_DIRECTIVES_PATH}">{directive_text.BACK}</a>'
-    body = f"<p>{escaped(said)}</p><p>{link}</p>"
-    return page(status, directive_text.HEADING, body, signed_in=True)
-
-
-def _message(status: int, said: str, *, signed_in: bool) -> Response:
-    return _said(status, said) if signed_in else _signed_out(status, said)
+    return said_page(status, directive_text.HEADING, said, link, typed, still_here)
 
 
 def _back() -> str:
-    return f'<p><a href="{WARDENS_PATH}">{text.WARDENS_BACK}</a></p>'
+    return f"<p>{WARDENS_PAGES.home_link()}</p>"
 
 
 def _all_work(listed: Page) -> Response:

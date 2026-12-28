@@ -2,11 +2,12 @@
 
 The sign-in token check (`SignInTokenChecker`) is built from the login service, its published keys,
 and the client's Change Manager, as the login service names it: the audience its tokens are made
-for, and the client ID a sign-in names. The login service's two sign-in addresses are each judged
-here, after the check is built, so a bad host they share with the login service is refused by the
-login service's name: each must be on the login service's host, and have a path of a URL path's
-characters, with no dot segment, escaped or not. The outbound guard would refuse such a path on
-every sign-in; it's refused once, here, at start.
+for, and the client ID a sign-in names. The login service's two sign-in addresses, and the one that
+ends its session when the setting names it, are each judged here, after the check is built, so a bad
+host they share with the login service is refused by the login service's name: each must be on the
+login service's host, and have a path of a URL path's characters, with no dot segment, escaped or
+not. The outbound guard would refuse such a path on every sign-in; it's refused once, here, at
+start.
 
 Change Manager's own address's path is where the login service sends the person back, and where the
 callback's route is mounted (`callback_path`). It's judged here too: a URL path's characters, with
@@ -41,6 +42,7 @@ from starlette.datastructures import Headers
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_END_SESSION,
     LOGIN_SERVICE_TOKEN,
 )
 from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
@@ -84,6 +86,9 @@ EXPOSURES_PATH: Final = "/exposures"
 WARDENS_PATH: Final = "/warden"
 WARDENS_SIGN_IN_PATH: Final = f"{WARDENS_PATH}/sign-in"
 WARDENS_CALLBACK_PATH: Final = f"{WARDENS_PATH}/signed-in"
+WARDENS_WORKS_PATH: Final = f"{WARDENS_PATH}{WORKS_PATH}"
+WARDENS_ONBOARDING_PATH: Final = f"{WARDENS_PATH}{ONBOARDING_PATH}"
+WARDENS_DIRECTIVES_PATH: Final = f"{WARDENS_PATH}{DIRECTIVES_PATH}"
 THE_CLIENTS_VIEW: Final = f"it's the same as {CHANGE_MANAGER.name}"
 
 
@@ -107,7 +112,8 @@ class SignInParts:
     """What a sign-in's start and finish are built from: the check, the outbound guard the check
     and the exchange send through, and the settings they use. `change_manager` is the client ID
     the sign-in names, and the audience its check accepts; `change_manager_address` is where the
-    login service sends the person back. None of it is a secret."""
+    login service sends the person back; and `end_session_address` is where signing out sends the
+    browser, or None when no setting names it. None of it is a secret."""
 
     checker: SignInTokenChecker
     outbound: Outbound
@@ -118,6 +124,7 @@ class SignInParts:
     change_manager_address: str
     callback_path: str
     origin: str
+    end_session_address: str | None
 
 
 def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
@@ -152,6 +159,9 @@ def _parts(
     token_host, token_path = _judged(
         LOGIN_SERVICE_TOKEN, settings.value_of(LOGIN_SERVICE_TOKEN), login_host
     )
+    end_session = settings.value_of(LOGIN_SERVICE_END_SESSION) or None
+    if end_session is not None:
+        _judged(LOGIN_SERVICE_END_SESSION, end_session, login_host)
     change_manager_address = settings.value_of(CHANGE_MANAGER_ADDRESS)
     return SignInParts(
         checker=checker,
@@ -163,6 +173,7 @@ def _parts(
         change_manager_address=change_manager_address,
         callback_path=_callback_path(change_manager_address),
         origin=_origin(change_manager_address),
+        end_session_address=end_session,
     )
 
 

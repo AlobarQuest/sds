@@ -18,19 +18,19 @@ commit, is behind a control that's closed at first (`shown.technical_detail`).
 
 Every value that isn't fixed text is escaped (`shown.escaped`).
 
-A work's link is `/works/` and its name, percent-escaped whole (`link_to`), so any name goes into
-one path segment; a route undoes the escapes. A name that's empty, `.`, or `..` would be undone by
-the browser as a dot segment, or name no page, and a name UTF-8 can't encode can't be escaped, so
-such a work is listed without a link.
+A work's link is `/works/` and its name, percent-escaped whole (`own_pages.link_to`). A work with a
+name no link can hold is listed without one.
+
+A page that says a form wasn't taken holds what was typed in it, and a page opened again from there
+has it in the form's boxes (`typed_text`).
 
 Every page has `PAGE_HEADERS`. `Referrer-Policy: same-origin`, not `no-referrer`: under
 `no-referrer` a browser's form POST sends `Origin: null`, and the answer route refuses every
 request that isn't from Change Manager's own origin. A signed-in page has the sign-out form.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
-from urllib.parse import quote
 
 from fastapi.responses import HTMLResponse
 
@@ -48,9 +48,11 @@ from sds.change_manager.entry_text import (
     news,
     sentence,
 )
+from sds.change_manager.own_pages import CLIENTS_PAGES, OwnPages, link_to
 from sds.change_manager.reading import ListedWork, Page, Place, UnreadWork, Version, Work
-from sds.change_manager.shown import escaped, exact_columns, shown_text, technical_detail
-from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
+from sds.change_manager.shown import escaped, exact_columns, technical_detail
+from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_OUT_PATH
+from sds.change_manager.typed_text import NOTHING_TYPED, Boxes, Typed, reopened, text_area
 from sds.change_manager.version_shown import shown_fingerprint, version_shown
 from sds.instance.web.wire import CANCEL, PAGE, THE_CLIENT
 
@@ -60,26 +62,30 @@ PAGE_HEADERS: Final = {
     "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
 }
-NO_LINK_NAMES: Final = frozenset({"", ".", ".."})
+
+# A stage's outcome in the record, for a stage that had nothing to do.
+NOTHING_NEEDED: Final = "nothing was needed"
+# The stages that change anything.
+WHERE_IT_CHANGES: Final = frozenset({"Make", "Release"})
+type Entries = Sequence[Mapping[str, object]]
 
 
-def link_to(work: str) -> str | None:
-    """The path of `work`'s page, or None for a name no link can hold."""
-    return link_under(WORKS_PATH, work)
-
-
-def link_under(path: str, name: str) -> str | None:
-    """`path` and `name`, percent-escaped whole, or None for a name no link can hold."""
-    if name in NO_LINK_NAMES or shown_text(name) != name:
-        return None
-    return f"{path}/{quote(name, safe='')}"
-
-
-def answer_path(work_link: str, number: int) -> str:
+def answer_path(work_link: str, number: int | str) -> str:
     return f"{work_link}/versions/{number}/answer"
 
 
-def acceptance_path(work_link: str, round: int) -> str:
+def answer_box(number: int | str) -> str:
+    """The id of the reason's box on the form to answer version `number`."""
+    return f"reason-{number}"
+
+
+def acceptance_box(round: int | str) -> str:
+    """The id of the reason's box on the form not to accept `round`: a reason typed about one round
+    is never put in the form for another."""
+    return f"acceptance-reason-{round}"
+
+
+def acceptance_path(work_link: str, round: int | str) -> str:
     return f"{work_link}/rounds/{round}/acceptance"
 
 
@@ -105,20 +111,51 @@ def page(status: int, title: str, body: str, *, signed_in: bool) -> HTMLResponse
     return HTMLResponse(document, status_code=status, headers=PAGE_HEADERS)
 
 
-def message(status: int, said: str, *, signed_in: bool) -> HTMLResponse:
-    """A page that says `said`, fixed text, with a link home when `signed_in`, and a link to sign
-    in when not."""
-    link = (
-        f'<a href="{HOME_PATH}">{text.BACK}</a>'
-        if signed_in
-        else f'<a href="{SIGN_IN_PATH}">{text.SIGN_IN}</a>'
-    )
-    return page(status, text.TITLE, f"<p>{escaped(said)}</p><p>{link}</p>", signed_in=signed_in)
+def message(
+    status: int,
+    said: str,
+    *,
+    signed_in: bool,
+    back: str | None = None,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
+) -> HTMLResponse:
+    """The client's page that says `said`: `said_page` with a link home, or `signed_out`."""
+    if not signed_in:
+        return signed_out(status, said, CLIENTS_PAGES, back, typed)
+    return said_page(status, text.TITLE, said, CLIENTS_PAGES.home_link(), typed, still_here)
+
+
+def said_page(
+    status: int,
+    title: str,
+    said: str,
+    link: str,
+    typed: Typed | None = None,
+    still_here: str = text.STILL_HERE,
+) -> HTMLResponse:
+    """A signed-in person's page that says `said`, fixed text, with what they typed, if anything,
+    after `still_here`, and `link`."""
+    kept = "" if typed is None else f"<p>{still_here}</p>{typed.form()}"
+    return page(status, title, f"<p>{escaped(said)}</p>{kept}<p>{link}</p>", signed_in=True)
+
+
+def signed_out(
+    status: int, said: str, pages: OwnPages, back: str | None = None, typed: Typed | None = None
+) -> HTMLResponse:
+    """A page that says `said`, fixed text, with a link to sign in and return to `back`. With text
+    the person typed, that link opens beside the page, which holds the text."""
+    if typed is None:
+        rest = f"<p>{pages.sign_in_link(back)}</p>"
+    else:
+        rest = (
+            f"<p>{text.SIGN_IN_THEN_GO_BACK}</p><p>{pages.sign_in_beside(back)}</p>{typed.form()}"
+        )
+    return page(status, pages.title, f"<p>{escaped(said)}</p>{rest}", signed_in=False)
 
 
 def signed_out_home() -> HTMLResponse:
-    body = f'<p>{text.SIGNED_OUT}</p><p><a href="{SIGN_IN_PATH}">{text.SIGN_IN}</a></p>'
-    return page(200, text.TITLE, body, signed_in=False)
+    return signed_out(200, text.SIGNED_OUT, CLIENTS_PAGES)
 
 
 def works_page(listed: Page, waiting_too: str, beside: str) -> HTMLResponse:
@@ -192,21 +229,21 @@ def why_unread(work: UnreadWork) -> str:
     return text.UNREAD_TEXT.get(work.why, text.UNREAD_OTHERWISE)
 
 
-def work_page(work: Work) -> HTMLResponse:
+def work_page(work: Work, boxes: Boxes = NOTHING_TYPED) -> HTMLResponse:
     """One work: its member, where it stands, its acceptance, its proposal versions, and what
-    happened."""
+    happened; with `boxes`, what was typed, in its forms."""
     voice = TO_THE_CLIENT
-    versions = "".join(_version(work, version) for version in work.versions)
+    versions = "".join(_version(work, version, boxes) for version in work.versions)
     body = (
         f"<p>{escaped(work.client)}: {escaped(member_shown(work.member, voice))}</p>"
         f"<h2>{text.WHERE_IT_STANDS}</h2>{where_shown(work, voice)}"
-        f"{_acceptance(work)}{_cancel(work)}"
+        f"{_acceptance(work, boxes)}{_cancel(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
         f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work, voice)}"
         f"{work_named(work.work)}"
         f'<p><a href="{HOME_PATH}">{text.BACK}</a></p>'
     )
-    return page(200, work.title, body, signed_in=True)
+    return page(200, work.title, reopened(body, boxes), signed_in=True)
 
 
 def _work_item(work: ListedWork) -> str:
@@ -235,14 +272,14 @@ def _entry(entry: Mapping[str, object], voice: Voice) -> str:
 
 def where_shown(work: Work, voice: Voice) -> str:
     """Where the work stands, and the latest entry that says something of its own."""
-    shown = place_shown(work.place)
+    shown = place_shown(work.place, work.entries)
     latest = news(work.entries)
     if latest is None:
         return shown
     return f"{shown}<p>{text.LATEST} {escaped(sentence(latest, voice))}</p>"
 
 
-def place_shown(place: Place | None) -> str:
+def place_shown(place: Place | None, entries: Entries = ()) -> str:
     """Where the work stands, in sentences, or fixed text for work that hasn't reached a stage.
     After a rollback the default branch doesn't hold yet, it says which version runs, and for closed
     work what the close left behind. The read's own values are behind the control."""
@@ -250,7 +287,7 @@ def place_shown(place: Place | None) -> str:
         return f"<p>{text.NOT_IN_THE_FLOW}</p>"
     commit = place.runs_while_the_branch_catches_up
     said = [] if commit is None else [text.ROLLED_BACK_TO, text.BRANCH_CATCHES_UP]
-    said += [*_left_behind(place), *_status(place)]
+    said += [*_left_behind(place), *_status(place, entries)]
     held = {
         "stage": place.stage,
         "round": place.round,
@@ -265,10 +302,12 @@ def place_shown(place: Place | None) -> str:
     return shown + technical_detail(exact_columns(held))
 
 
-def _status(place: Place) -> list[str]:
-    stage = STAGE_TEXT.get(place.stage, UNKNOWN_STAGE)
+def _status(place: Place, entries: Entries) -> list[str]:
     ended = place.finished and not place.stopped
-    said = [f"{text.ENDED_AT if ended else text.STANDS_AT} {stage}."]
+    if ended:
+        said = [_how_it_ended(entries)]
+    else:
+        said = [f"{text.STANDS_AT} {STAGE_TEXT.get(place.stage, UNKNOWN_STAGE)}."]
     said.append(f"{text.ROUND} {place.round}. {text.ROUND_SAYS}")
     if place.stopped:
         said.append(text.IS_STOPPED)
@@ -283,6 +322,23 @@ def _status(place: Place) -> list[str]:
     elif not place.stopped:
         said.append(text.ISNT_FINISHED)
     return said
+
+
+def _how_it_ended(entries: Entries) -> str:
+    """That the work ended, and how, where its entries say so: with a result that wasn't accepted,
+    or with nothing needed at Make and at Release, so nothing was changed. The stage it ended at
+    would say what happens there, which didn't."""
+    if any(entry.get("kind") == "NotAccepted" for entry in entries):
+        return text.ENDED_NOT_ACCEPTED
+    outcomes = {
+        (entry.get("stage"), body.get("outcome"))
+        for entry in entries
+        if entry.get("kind") == "StageLine"
+        and entry.get("stage") in WHERE_IT_CHANGES
+        and isinstance(body := entry.get("body"), Mapping)
+    }
+    unchanged = outcomes == {(stage, NOTHING_NEEDED) for stage in WHERE_IT_CHANGES}
+    return text.ENDED_UNCHANGED if unchanged else text.ENDED
 
 
 def _left_behind(place: Place) -> list[str]:
@@ -301,7 +357,7 @@ def _left_behind(place: Place) -> list[str]:
     return said
 
 
-def _acceptance(work: Work) -> str:
+def _acceptance(work: Work, boxes: Boxes) -> str:
     """The forms to accept and not to accept the round, when the person may accept it and the work
     has a link; fixed text for a round answered or a fact unread; and nothing otherwise."""
     place = work.place
@@ -320,8 +376,7 @@ def _acceptance(work: Work) -> str:
         f'<form method="post" action="{action}">{hidden} value="{Acceptance.ACCEPT.value}">'
         f'<button type="submit">{text.ACCEPT}</button></form>'
         f'<form method="post" action="{action}">{hidden} value="{Acceptance.NOT_ACCEPT.value}">'
-        f'<label for="acceptance-reason">{text.REASON}</label>'
-        f'<textarea id="acceptance-reason" name="{REASON}"></textarea>'
+        f"{text_area(acceptance_box(place.round), text.REASON, REASON, boxes)}"
         f'<button type="submit">{text.NOT_ACCEPT}</button></form>'
     )
 
@@ -334,14 +389,14 @@ def _cancel(work: Work) -> str:
     return f"<h2>{act_text.CANCEL_HEADING}</h2>{CANCEL_FORM.shown(escaped(cancel_path(link)))}"
 
 
-def _version(work: Work, version: Version) -> str:
+def _version(work: Work, version: Version, boxes: Boxes) -> str:
     return (
         f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version, TO_THE_CLIENT)}"
-        f"{_answer_form(work, version, shown_fingerprint(version))}</section>"
+        f"{_answer_form(work, version, shown_fingerprint(version), boxes)}</section>"
     )
 
 
-def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
+def _answer_form(work: Work, version: Version, fingerprint: str, boxes: Boxes) -> str:
     """The form, when the person may answer the version and its work has a link; otherwise why
     not, in fixed text."""
     link = link_to(work.work)
@@ -360,7 +415,6 @@ def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
         f'<label for="approve-{number}">{text.APPROVE}</label>'
         f'<input type="radio" id="refuse-{number}" name="{CHOICE}" value="{Choice.REFUSE.value}">'
         f'<label for="refuse-{number}">{text.REFUSE}</label></fieldset>'
-        f'<label for="reason-{number}">{text.REASON}</label>'
-        f'<textarea id="reason-{number}" name="{REASON}"></textarea>'
+        f"{text_area(answer_box(number), text.REASON, REASON, boxes)}"
         f'<button type="submit">{text.SEND}</button></form>'
     )
