@@ -3,17 +3,17 @@ one JSON object with its own closed form.
 
 A page (`page_reply`) is a summary, with only what the list shows. `page` is its number, and `pages`
 how many there are. `works` lists the page's works, newest first, and `waiting` every work that
-waits for a person, on whatever page it's listed: each by its name, its member's name (null for the
-instance's own work, such as a rotation of its secret), and whom it waits for, or null. `unread`
-lists each work that couldn't be read, by its name and why: the `Unreadable` member's name. Its
-error goes only in the read route's log line. `onboardings` lists each member with an onboarding
-proposed, and whether the client may answer it. `exposures` lists exposed credentials SDS can't
-rotate: every one the client hasn't marked, and the page's marked ones.
+waits for a person, on whatever page it's listed: each by its name, its title, its member's name
+(null for the instance's own work, such as a rotation of its secret), and whom it waits for, or
+null. `unread` lists each work that couldn't be read, by its name and why: the `Unreadable` member's
+name. Its error goes only in the read route's log line. `onboardings` lists each member with an
+onboarding proposed, and whether the client may answer it. `exposures` lists exposed credentials SDS
+can't rotate: every one the client hasn't marked, and the page's marked ones.
 
 One work (`work_reply`) is one of three, the others null: `work`, the work, whole; `unread`, as a
-page gives it; or `exposure`, an exposed credential. The work whole is its name, its member
-(`client` and `name`, null for the instance's own), its entries, where it stands, and its proposal
-versions.
+page gives it; or `exposure`, an exposed credential. The work whole is its name, its title,
+its member (`client` and `name`, null for the instance's own), its entries, where it stands, and its
+proposal versions. The title says in plain words what the work does (`sds.record.work_title`).
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone,
   and without an ID or a value's fingerprint of a secret in the store
@@ -104,6 +104,7 @@ from sds.instance.web.wire import (
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
+    TITLE,
     TOLD,
     UNREAD,
     VERSION_LIMIT,
@@ -131,6 +132,7 @@ from sds.record.read_the_record import (
     ShownWork,
     UnreadWork,
 )
+from sds.record.work_title import title_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
 from sds.watch_and_report.catching_up import catching_up
@@ -209,7 +211,7 @@ def _rule(rule: ShownRule) -> dict[str, object]:
 
 def _listed(work: ListedWork) -> dict[str, object]:
     waits_for = None if work.waits_for is None else work.waits_for.value
-    return {WORK: work.work, MEMBER: work.member, WAITS_FOR: waits_for}
+    return {WORK: work.work, TITLE: work.title, MEMBER: work.member, WAITS_FOR: waits_for}
 
 
 def _unread(work: UnreadWork) -> dict[str, object]:
@@ -247,6 +249,7 @@ def _work(work: ShownWork | ShownInstancesWork, may_do: MayDo) -> dict[str, Any]
         member = {CLIENT: work.client, NAME: None}
     return {
         WORK: work.work,
+        TITLE: title_of(work.entries),
         MEMBER: member,
         ENTRIES: rows_shown(work.entries),
         PLACE: _place(work.place, work.entries, may_do),

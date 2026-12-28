@@ -8,15 +8,16 @@ which databases aren't backed up, is worked out by the functions the member's re
 
 Everything shown is built from the onboarding's stored content alone, as the read gives it, and its
 fingerprint is the one the caller computed from that content. Each value that isn't fixed text is
-escaped, as `pages` escapes it; a value that isn't text where text is expected is shown as JSON.
-The labels and plain words are `page_text`'s.
+escaped (`shown.escaped`), and a value that isn't text where text is expected is shown in words
+(`shown.in_words`). The labels and plain words are `page_text`'s. The fingerprints, and the content
+exactly as it's stored, with the hosting's ids, are behind the control that holds the technical
+detail; an id is in plain view only where the content gives no name.
 
 An onboarding's link is `ONBOARDING_PATH` and the member's name, percent-escaped whole, as a work's
 is; a name no link can hold is listed without one. The Warden's view shows the same content, with
 no form (`onboarding_shown`).
 """
 
-import json
 from collections.abc import Callable, Mapping
 from typing import Any, TypeGuard
 
@@ -25,8 +26,9 @@ from fastapi.responses import HTMLResponse
 from sds.change_manager import page_text as text
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Choice, Onboarding
-from sds.change_manager.pages import escaped, link_under, linked, page
+from sds.change_manager.pages import link_under, linked, page
 from sds.change_manager.reading import ListedOnboarding
+from sds.change_manager.shown import NONE, escaped, exactly, in_words, listed, technical_detail
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
 from sds.instance.web.wire import FINGERPRINT_PREFIX
 from sds.members_and_directives.onboarding_proposal import (
@@ -51,12 +53,20 @@ def shown_onboarding_fingerprint(onboarding: Onboarding) -> str:
     return FINGERPRINT_PREFIX + onboarding.fingerprint.sha256
 
 
-def onboardings_list(onboardings: tuple[ListedOnboarding, ...]) -> str:
-    """Each onboarding, linked to its page, marked when it waits for an answer; nothing for none."""
+def onboardings_waiting(onboardings: tuple[ListedOnboarding, ...]) -> str:
+    """Each onboarding that waits for an answer, linked to its page; nothing for none."""
+    return _list(text.ONBOARDINGS, [each for each in onboardings if each.may_answer])
+
+
+def onboardings_answered(onboardings: tuple[ListedOnboarding, ...]) -> str:
+    """Each onboarding with its answer, linked to its page; nothing for none."""
+    return _list(text.ONBOARDINGS_ANSWERED, [each for each in onboardings if not each.may_answer])
+
+
+def _list(heading: str, onboardings: list[ListedOnboarding]) -> str:
     if not onboardings:
         return ""
-    items = "".join(f"<li>{_item(onboarding)}</li>" for onboarding in onboardings)
-    return f"<h2>{text.ONBOARDINGS}</h2><ul>{items}</ul>"
+    return f"<h2>{heading}</h2>{listed([_item(each) for each in onboardings])}"
 
 
 def onboarding_page(onboarding: Onboarding) -> HTMLResponse:
@@ -70,25 +80,37 @@ def onboarding_page(onboarding: Onboarding) -> HTMLResponse:
 
 
 def onboarding_shown(onboarding: Onboarding) -> str:
-    """The onboarding's fingerprint, footprint, what's missing, and each feature's readiness, from
-    its content alone. A part the content doesn't say is left out."""
+    """The onboarding's footprint, what's missing, and each feature's readiness, then its technical
+    detail, from its content alone. A part the content doesn't say is left out."""
     content = onboarding.content
     creates = replaces = takes_over = ""
     if "creates" in content:
         said = _creates(content["creates"], content["footprint"])
         creates = f"<h3>{text.ONBOARDING_CREATES}</h3>{said}"
     if "replaces" in content:
-        replaces = f"<p>{text.ONBOARDING_REPLACES} {_fingerprint(content['replaces'])}</p>"
+        replaces = f"<p>{text.ONBOARDING_REPLACES}</p>"
     if "take_over" in content:
         takes_over = f"<h3>{text.TAKE_OVER}</h3>{_take_over(content)}"
-    fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
     return (
-        f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>{replaces}"
-        f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
+        f"{replaces}<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
         f"{takes_over}"
         f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content)}"
         f"<h3>{text.ONBOARDING_READINESS}</h3>"
         f"{_readiness(content)}{_not_backed_up(content)}"
+        f"<p>{text.COVERS_THIS_ONBOARDING}</p>{_detail(onboarding)}"
+    )
+
+
+def _detail(onboarding: Onboarding) -> str:
+    """The onboarding's fingerprint, the one it replaces, and its content as it's stored."""
+    content = onboarding.content
+    replaces = ""
+    if "replaces" in content:
+        replaces = f"<p>{text.REPLACED_FINGERPRINT}: {_fingerprint(content['replaces'])}</p>"
+    fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
+    return technical_detail(
+        f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p><p>{text.FINGERPRINT_SAYS}</p>"
+        f"{replaces}<p>{text.AS_STORED}</p>{exactly(content)}"
     )
 
 
@@ -149,9 +171,9 @@ def _answered_by(onboarding: Onboarding) -> str:
 def _footprint(footprint: Mapping[str, Any]) -> str:
     labels = text.FOOTPRINT_LABELS
     rows = {
-        labels["repository"]: _said(f"{footprint['owner']}/{footprint['repository']}"),
-        labels["resource"]: _said(footprint["resource"]),
-        labels["npm"]: _yes_or_no(footprint["npm"]),
+        labels["repository"]: in_words(f"{footprint['owner']}/{footprint['repository']}"),
+        labels["resource"]: in_words(footprint["resource"]),
+        labels["npm"]: in_words(footprint["npm"]),
         labels["commands"]: _names(footprint["commands"]),
         labels["databases"]: _names(footprint["databases"]),
         labels["deploys"]: _deploys(footprint["deploys"]),
@@ -165,23 +187,23 @@ def _deploys(deploys: object) -> str:
     if deploys is None:
         return text.DOESNT_DEPLOY
     if not isinstance(deploys, Mapping):
-        return _said(deploys)
+        return in_words(deploys)
     commit = f"{deploys['running_commit_host']}{deploys['running_commit_path']}"
     health = f"{deploys['health_host']}{deploys['health_path']}"
     return (
-        f"{text.APP} {_said(deploys['app'])}. {text.RUNNING_COMMIT_AT} {_said(commit)}. "
-        f"{text.HEALTH_AT} {_said(health)}."
+        f"{text.APP} {in_words(deploys['app'])}. {text.RUNNING_COMMIT_AT} {in_words(commit)}. "
+        f"{text.HEALTH_AT} {in_words(health)}."
     )
 
 
 def _migrations(migrations: object) -> str:
     if migrations is None:
-        return text.NONE
+        return NONE
     if not isinstance(migrations, Mapping):
-        return _said(migrations)
+        return in_words(migrations)
     return (
-        f"{text.MIGRATION_COMMAND} {_said(migrations['command'])}, {text.MIGRATIONS_IN} "
-        f"{_said(migrations['path'])}, {text.MIGRATIONS_ON} {_names(migrations['databases'])}."
+        f"{text.MIGRATION_COMMAND} {in_words(migrations['command'])}, {text.MIGRATIONS_IN} "
+        f"{in_words(migrations['path'])}, {text.MIGRATIONS_ON} {_names(migrations['databases'])}."
     )
 
 
@@ -191,8 +213,8 @@ def _missing(content: Mapping[str, Any]) -> str:
     if not missing:
         return f"<p>{text.NOTHING_MISSING}</p>"
     items = "".join(
-        f"<li>{_said(each['feature'])}: {_said(each['missing'])}. "
-        f"{_said(text.ADDED_BY_TEXT.get(each['added_by'], each['added_by']))}</li>"
+        f"<li>{in_words(each['feature'])}: {in_words(each['missing'])}. "
+        f"{in_words(text.ADDED_BY_TEXT.get(each['added_by'], each['added_by']))}</li>"
         for each in missing
     )
     taken = f"<p>{text.EXISTING_ARE_TAKEN_OVER}</p>" if "take_over" in content else ""
@@ -209,8 +231,8 @@ def _readiness(content: Mapping[str, Any]) -> str:
     on = [feature.value for feature in features_on({**content, "footprint": footprint})]
     comes_on = text.ON_ONCE_TAKEN_OVER if "take_over" in content else text.ON_ONCE_APPROVED
     items = "".join(
-        f"<li>{_said(each['feature'])}: "
-        f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}. "
+        f"<li>{in_words(each['feature'])}: "
+        f"{in_words(text.READINESS_TEXT.get(each['answer'], each['answer']))}. "
         f"{comes_on if each['feature'] in on else text.OFF_ONCE_APPROVED}"
         f"{_why([item for item in unread if item['feature'] == each['feature']])}</li>"
         for each in readiness
@@ -239,11 +261,15 @@ def _why(unread: list[Mapping[str, Any]]) -> str:
     if not unread:
         return ""
     items = "".join(
-        f"<li>{text.COULDNT_BE_READ} {_said(each['unread'])}: {_said(each['reason'])}"
-        f"{'' if each['status'] is None else f' ({text.HTTP_STATUS} {_said(each["status"])})'}</li>"
+        f"<li>{text.COULDNT_BE_READ} {in_words(each['unread'])}: {in_words(each['reason'])}"
+        f"{_status(each['status'])}</li>"
         for each in unread
     )
     return f"<ul>{items}</ul>"
+
+
+def _status(status: object) -> str:
+    return "" if status is None else f" ({text.HTTP_STATUS} {in_words(status)})"
 
 
 def _creates(creates: Mapping[str, Any], footprint: Mapping[str, Any]) -> str:
@@ -252,12 +278,12 @@ def _creates(creates: Mapping[str, Any], footprint: Mapping[str, Any]) -> str:
     app, deploys = creates["app"], footprint["deploys"]
     items = []
     if app is not None:
-        name = _said(deploys["app"] if isinstance(deploys, Mapping) else deploys)
+        name = in_words(deploys["app"] if isinstance(deploys, Mapping) else deploys)
         items.append(
-            f"{text.APP} {name}, {text.FROM_THE_BRANCH} {_said(app['branch'])}, "
-            f"{text.ON_PORT} {_said(app['port'])}, {_limits(app)}"
+            f"{text.APP} {name}, {text.FROM_THE_BRANCH} {in_words(app['branch'])}, "
+            f"{text.ON_PORT} {in_words(app['port'])}, {_limits(app)}"
         )
-    items += [f"{text.DATABASE} {_said(e['name'])}, {_limits(e)}" for e in creates["databases"]]
+    items += [f"{text.DATABASE} {in_words(e['name'])}, {_limits(e)}" for e in creates["databases"]]
     if not items:
         return f"<p>{text.NOTHING_CREATED}</p>"
     return f"<ul>{''.join(f'<li>{item}</li>' for item in items)}</ul>"
@@ -274,14 +300,13 @@ def _take_over(content: Mapping[str, Any]) -> str:
         names = [""] * len(databases)
     named = list(zip(names, databases, strict=True))
     rows = {
-        labels["app"]: f"{_checked(app['name'], _said)} ({text.HOSTINGS_ID} {_said(app['uuid'])})",
+        labels["app"]: _named(app["name"], app["uuid"]),
         labels["source"]: _checked(given["source"], _source),
         labels["domains"]: _checked(given["domains"], _names),
         labels["settings"]: _checked(given["settings"], _names),
         labels["storage"]: _checked(given["storage"], lambda each: _listed(each, _storage)),
         labels["databases"]: _listed(named, lambda each: _taken_database(*each)),
         labels["other_database_hosts"]: _other_hosts(given),
-        labels["list_fingerprint"]: _fingerprint(given["list_fingerprint"]),
     }
     shown = "".join(f"<dt>{label}</dt><dd>{said}</dd>" for label, said in rows.items())
     said = f"<p>{text.TAKE_OVER_SAID}</p><p>{text.STORAGE_NOT_BACKED_UP}</p>"
@@ -291,39 +316,46 @@ def _take_over(content: Mapping[str, Any]) -> str:
 def _checked(part: Any, show: Callable[[Any], str]) -> str:
     """The part as `show` gives it, or that it couldn't be checked, and why."""
     if is_unchecked(part):
-        return f"{text.COULDNT_BE_CHECKED}: {_said(part[COULDNT_CHECK])}."
+        return f"{text.COULDNT_BE_CHECKED}: {in_words(part[COULDNT_CHECK])}."
     return show(part)
 
 
+def _named(name: Any, uuid: object) -> str:
+    """The name, or, for one that's blank or couldn't be checked, the hosting's id, so what's taken
+    over is always named in plain view."""
+    if name != "" and not is_unchecked(name):
+        return in_words(name)
+    said = "" if name == "" else f"{_checked(name, in_words)} "
+    return f"{said}{text.KNOWN_BY_ID} {in_words(uuid)}"
+
+
 def _listed[T](items: list[T], show: Callable[[T], str]) -> str:
-    if not items:
-        return text.NONE
-    return f"<ul>{''.join(f'<li>{show(each)}</li>' for each in items)}</ul>"
+    return listed([show(each) for each in items])
 
 
 def _source(source: Mapping[str, Any]) -> str:
-    return f"{_said(source['repository'])}, {text.FROM_THE_BRANCH} {_said(source['branch'])}"
+    return f"{in_words(source['repository'])}, {text.FROM_THE_BRANCH} {in_words(source['branch'])}"
 
 
 def _storage(storage: Mapping[str, Any]) -> str:
-    kind = _said(text.STORAGE_TEXT.get(str(storage["kind"]), storage["kind"]))
-    name = "" if storage["name"] == "" else f" {_said(storage['name'])}"
+    kind = in_words(text.STORAGE_TEXT.get(str(storage["kind"]), storage["kind"]))
+    name = "" if storage["name"] == "" else f" {in_words(storage['name'])}"
     at = storage["host_path"]
-    on_the_server = "" if at is None else f", {text.ON_THE_SERVER_AT} {_said(at)}"
-    return f"{kind}{name}, {text.SEEN_AT} {_said(storage['mount_path'])}{on_the_server}"
+    on_the_server = "" if at is None else f", {text.ON_THE_SERVER_AT} {in_words(at)}"
+    return f"{kind}{name}, {text.SEEN_AT} {in_words(storage['mount_path'])}{on_the_server}"
 
 
 def _taken_database(name: str, database: Mapping[str, Any]) -> str:
-    """The database, by the name it would have and its id, and whether its backup was restored in a
+    """The database, by the name it would have, and whether its backup was restored in a
     test."""
     backup = database["backup"]
     answer, reason = backup["answer"], backup["reason"]
-    said = _said(text.BACKUP_TEXT.get(str(answer), answer))
-    why = "" if reason == "" else f" {_said(reason)}."
+    said = in_words(text.BACKUP_TEXT.get(str(answer), answer))
+    why = "" if reason == "" else f" {in_words(reason)}."
     return (
-        f"{_said(name)} ({text.HOSTINGS_ID} {_said(database['uuid'])}): "
-        f"{_said(database['engine'])}. {text.VERSION_OF_IT}: "
-        f"{_checked(database['version'], lambda version: f'{_said(version)}.')} {said}{why}"
+        f"{_named(name, database['uuid'])}: "
+        f"{in_words(database['engine'])}. {text.VERSION_OF_IT}: "
+        f"{_checked(database['version'], lambda version: f'{in_words(version)}.')} {said}{why}"
     )
 
 
@@ -334,7 +366,7 @@ def _other_hosts(given: Mapping[str, Any]) -> str:
         return text.HOSTS_COULDNT_BE_CHECKED
     hosts, unread = given["other_database_hosts"], given["settings_whose_host_couldnt_be_checked"]
     said = _listed(
-        hosts, lambda each: f"{_said(each['host'])}, {text.NAMED_BY} {_names(each['settings'])}"
+        hosts, lambda each: f"{in_words(each['host'])}, {text.NAMED_BY} {_names(each['settings'])}"
     )
     if unread == []:
         return said
@@ -344,23 +376,20 @@ def _other_hosts(given: Mapping[str, Any]) -> str:
 
 def _limits(given: Mapping[str, Any]) -> str:
     return (
-        f"{text.WITH_AT_MOST} {_said(given['cpu_millicores'])} {text.CPU_MILLICORES} "
-        f"{_said(given['memory_mib'])} {text.MEMORY_MIB}"
+        f"{text.WITH_AT_MOST} {_processors(given['cpu_millicores'])} {text.PROCESSORS} "
+        f"{in_words(given['memory_mib'])} {text.MEMORY_MIB}"
     )
 
 
-def _yes_or_no(value: object) -> str:
-    if value is True:
-        return text.YES
-    if value is False:
-        return text.NO
-    return _said(value)
+def _processors(millicores: object) -> str:
+    """Thousandths of a processor as a decimal, such as 0.5; any other value in words."""
+    return f"{millicores / 1000:g}" if type(millicores) is int else in_words(millicores)
 
 
 def _names(names: object) -> str:
     if _are_names(names):
-        return escaped(", ".join(names)) if names else text.NONE
-    return _said(names)
+        return escaped(", ".join(names)) if names else NONE
+    return in_words(names)
 
 
 def _are_names(given: object) -> TypeGuard[list[str]]:
@@ -369,15 +398,8 @@ def _are_names(given: object) -> TypeGuard[list[str]]:
 
 def _fingerprint(value: object) -> str:
     """A fingerprint in the stored content, as the page shows the onboarding's own."""
-    if type(value) is str:
-        return f"<code>{escaped(FINGERPRINT_PREFIX + value)}</code>"
-    return _said(value)
-
-
-def _said(value: object) -> str:
-    """Text, escaped; a whole number; any other value as JSON, escaped."""
-    if type(value) is str:
-        return escaped(value)
-    if type(value) is int:
-        return str(value)
-    return f"<code>{escaped(json.dumps(value, ensure_ascii=False))}</code>"
+    return (
+        f"<code>{escaped(FINGERPRINT_PREFIX + value)}</code>"
+        if type(value) is str
+        else in_words(value)
+    )

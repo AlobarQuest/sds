@@ -127,6 +127,7 @@ def listed(work):
     waits = may_accept or any(version[wire.MAY_ANSWER] for version in work[wire.VERSIONS])
     return {
         wire.WORK: work[wire.WORK],
+        wire.TITLE: work[wire.TITLE],
         wire.MEMBER: work[wire.MEMBER][wire.NAME],
         wire.WAITS_FOR: wire.THE_CLIENT if waits else None,
     }
@@ -369,11 +370,19 @@ def waiting_for_acceptance(at_decide):
 
 
 def calls_the_real_instance(
-    record, onboardings, credential_text, placed, *, checker, wardens_checker=None, clock=None
+    record,
+    onboardings,
+    credential_text,
+    placed,
+    *,
+    checker,
+    wardens_checker=None,
+    clock=None,
+    portfolio=PORTFOLIO,
 ):
     """The caller, over the guard, to the real web application on `record`, with its credential read
     from `placed`. With no checker for the Warden, every login of theirs is refused; with no clock,
-    it's the time of the record's last entry."""
+    it's the time of the record's last entry. `portfolio` is the client's members."""
     alerts = AlertSender(
         ALERTS_HOST,
         SecretValue(MADE_UP_TOKEN),
@@ -390,7 +399,7 @@ def calls_the_real_instance(
         wardens_checker=wardens_checker or KnowsOneToken(unknown),
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
-        members=lambda: PORTFOLIO,
+        members=lambda: portfolio,
         onboardings=onboardings,
         clock=clock or (lambda: max(entry.at for entry in record.kept)),
         limits=Flow().limits,

@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from sds.change_manager.onboarding_pages import onboarding_shown
+from sds.change_manager.page_text import ONBOARDING_REPLACES, REPLACED_FINGERPRINT
 from sds.change_manager.reading import one_onboarding_of
 from sds.instance.web.record_reply import onboarding_reply
 from sds.members_and_directives.onboard import PROPOSED_BEFORE, Step
@@ -83,8 +84,9 @@ def test_it_says_the_branch_port_and_limits_of_what_this_run_creates(run, record
         databases=(DatabaseToCreate(name=DATABASE, cpu_millicores=250, memory_mib=256),),
     )
     text = page(record)
-    assert "from the branch main, on port 3000, with at most 500 thousandths of a CPU" in text
-    assert f"Database {DATABASE}, with at most 250 thousandths of a CPU" in text
+    assert "from the branch of its code called main, answering on port 3000" in text
+    assert "with at most 0.5 of a processor's time" in text
+    assert f"Database {DATABASE}, with at most 0.25 of a processor's time" in text
 
 
 def test_a_correction_says_it_creates_only_what_isnt_there_yet(run, onboarded, record):
@@ -113,11 +115,11 @@ def test_the_order_of_the_files_creates_isnt_part_of_whats_approved(run, record)
 
 
 CHANGES = {
-    "the branch": (APPS_LIMITS, 'branch = "main"', 'branch = "next"', "from the branch next"),
+    "the branch": (APPS_LIMITS, 'branch = "main"', 'branch = "next"', "code called next"),
     "the port": (APPS_LIMITS, "port = 3000", "port = 3001", "on port 3001"),
-    "the app's CPU": (APPS_LIMITS, "= 500", "= 501", "at most 501 thousandths"),
+    "the app's CPU": (APPS_LIMITS, "= 500", "= 501", "at most 0.501 of"),
     "the app's memory": (APPS_LIMITS, "= 256", "= 257", "257 MiB"),
-    "a database's CPU": (DATABASES_LIMITS, "= 250", "= 251", "at most 251 thousandths"),
+    "a database's CPU": (DATABASES_LIMITS, "= 250", "= 251", "at most 0.251 of"),
     "a database's memory": (DATABASES_LIMITS, "= 256", "= 257", "257 MiB"),
 }
 
@@ -251,10 +253,9 @@ def test_a_correction_names_the_onboarding_in_force_not_the_one_proposed_last(
     refuses(run, record, MOVED)
     run(WITH_ANOTHER_DATABASE)
     assert last(record).replaces == first.fingerprint
-    assert (
-        "It replaces the onboarding you approved before, whose fingerprint is"
-        f" {first.fingerprint}" in page(record)
-    )
+    text = page(record)
+    assert ONBOARDING_REPLACES in text
+    assert f"{REPLACED_FINGERPRINT}: {first.fingerprint}" in text
 
 
 def test_a_member_is_corrected_back_to_an_earlier_footprint(run, onboarded, record, landlord):

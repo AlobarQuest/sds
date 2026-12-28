@@ -354,3 +354,8 @@ def test_a_client_with_no_onboarded_member_is_told_so(browser_of, caller, instan
 def test_an_answer_that_isnt_a_changes_form_says_so(browser):
     response = browser.post({"confirm": "yes"})
     assert (response.status_code, NOT_A_FORM in said(response)) == (400, True)
+
+
+def test_the_directive_for_updates_within_a_major_version_says_it_covers_those_below_one():
+    said = text.DIRECTIVE_TEXT[KIND]
+    assert "below 1.0, such as from 0.2 to 0.3, which may change how it behaves" in said

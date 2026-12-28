@@ -37,7 +37,8 @@ def test_a_rotation_is_on_the_list_and_its_own_page_with_its_label(
     person = people(flow)[viewer]
 
     listed = page_at(person, home)
-    assert f"{flow.work} : {label}." in listed.text
+    title = f"Replace SDS's own secret {SECRET}"
+    assert title in listed.text and label in listed.text
     assert person.path in listed.links
 
     shown = page_at(person, person.path).text

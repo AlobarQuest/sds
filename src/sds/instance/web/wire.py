@@ -22,8 +22,9 @@ instance's web framework, the record, Decide, or the orchestrator.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the reads' replies, as
-  `sds.instance.web.record_reply` states them. A page of works lists each by its name, its member,
-  and the person it waits for (`WAITS_FOR`). One work, whole, holds its versions, each saying
+  `sds.instance.web.record_reply` states them. A page of works lists each by its name, its title,
+  which says what it does (`TITLE`), its member, and the person it waits for (`WAITS_FOR`). One
+  work, whole, holds its title too, and its versions, each saying
   whether the client may answer it (`MAY_ANSWER`), and its place, saying whether the client may
   accept its round (`MAY_ACCEPT`), each beside a `REFUSAL`, and which acts the person who reads it
   may do to the work now (`MAY_DO`), each by its name in `ACTS`. A work's place also says whether
@@ -169,12 +170,14 @@ def page_number(given: list[str]) -> int | None:
 
 
 # A page's reply: `PAGE` and `PAGES`, the page's `WORKS`, all that's `WAITING`, `UNREAD`,
-# `ONBOARDINGS`, and `EXPOSURES`. A work there is `WORK`, `MEMBER`, and `WAITS_FOR`: null, or one of
-# the two people, `sds.record.work_pages.WaitsFor`'s values.
+# `ONBOARDINGS`, and `EXPOSURES`. A work there is `WORK`; `TITLE`, what it does in plain
+# words; `MEMBER`; and `WAITS_FOR`: null, or one of the two people,
+# `sds.record.work_pages.WaitsFor`'s values.
 PAGE: Final = "page"
 PAGES: Final = "pages"
 WAITING: Final = "waiting"
 WAITS_FOR: Final = "waits_for"
+TITLE: Final = "title"
 THE_CLIENT: Final = "the client"
 THE_WARDEN: Final = "the Warden"
 # One work's reply is `WORK`, `UNREAD`, and `EXPOSURE`, and one onboarding's is `ONBOARDING`.

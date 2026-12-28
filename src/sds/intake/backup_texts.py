@@ -25,12 +25,13 @@ BACKUP_TEXT: Final = ProposalText(
     change=BACKUP.name,
     restatement="Back up the member's databases: $databases.",
     what_would_change=(
-        "Each of the databases $databases is dumped and stored off the server, in the client's own"
-        " bucket. Nothing in the member's app, code, settings, or data changes."
+        "Each of the databases $databases is copied, and the copy is stored off the server, in the"
+        " client's own storage. Nothing in the member's app, code, settings, or data changes."
     ),
     what_the_client_sees=(
         "House rule 5 backs up each member at least nightly. The backup of $databases is stored"
-        " with its time, size, and checksum; the app keeps running while it's taken."
+        " with its time, its size, and a code that shows whether it was damaged;"
+        " the app keeps running while it's taken."
     ),
     may_touch=_the_databases,
 )

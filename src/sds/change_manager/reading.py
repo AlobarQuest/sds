@@ -5,9 +5,9 @@ states, with the keys `sds.instance.web.wire` names. Every key is checked presen
 an unexpected key or a missing one is couldn't check. So is a reply that isn't what was asked for:
 a page with another number, or a work or an onboarding by another name.
 
-A page (`page_of`) lists each work by its name, its member, and the person it waits for, or none,
-and each onboarding by its member and whether the person may answer it. A work listed as waiting
-names a person.
+A page (`page_of`) lists each work by its name, its title, its member, and the person it waits
+for, or none, and each onboarding by its member and whether the person may answer it. A work listed
+as waiting names a person.
 
 One work's reply (`one_work_of`) holds exactly one of the work, whole, that it couldn't be read, or
 an exposed credential. The work's place says whether the person may accept its round, and each
@@ -79,6 +79,7 @@ from sds.instance.web.wire import (
     STOPPED,
     THE_CLIENT,
     THE_WARDEN,
+    TITLE,
     TOLD,
     UNREAD,
     VERSIONS,
@@ -104,6 +105,7 @@ PAGE_FORM: Final[Form] = {
 }
 LISTED_WORK_FORM: Final[Form] = {
     WORK: (str,),
+    TITLE: (str,),
     MEMBER: (str, NoneType),
     WAITS_FOR: (str, NoneType),
 }
@@ -117,6 +119,7 @@ ONE_ONBOARDING_FORM: Final[Form] = {ONBOARDING: (dict,)}
 PEOPLE: Final = frozenset({THE_CLIENT, THE_WARDEN})
 WORK_FORM: Final[Form] = {
     WORK: (str,),
+    TITLE: (str,),
     MEMBER: (dict,),
     ENTRIES: (list,),
     PLACE: (dict, NoneType),
@@ -217,6 +220,7 @@ class Work:
     """`place` is None when the work hasn't entered the flow. Each entry is its row, frozen."""
 
     work: str
+    title: str
     client: str
     member: str | None
     entries: tuple[Mapping[str, object], ...]
@@ -278,10 +282,11 @@ class UnreadWork:
 
 @dataclass(frozen=True, kw_only=True)
 class ListedWork:
-    """A work as a page lists it. `member` is None for the client's instance's own work, and
-    `waits_for` is `wire.THE_CLIENT`, `wire.THE_WARDEN`, or None."""
+    """A work as a page lists it. `title` says what it does. `member` is None for the client's
+    instance's own work, and `waits_for` is `wire.THE_CLIENT`, `wire.THE_WARDEN`, or None."""
 
     work: str
+    title: str
     member: str | None
     waits_for: str | None
 
@@ -402,6 +407,7 @@ def _work(given: object) -> Work:
     place = fields[PLACE]
     return Work(
         work=fields[WORK],
+        title=fields[TITLE],
         client=member[CLIENT],
         member=member[NAME],
         entries=tuple(_entry(entry) for entry in fields[ENTRIES]),

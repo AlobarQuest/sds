@@ -33,6 +33,7 @@ from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
     EVERYONE,
     PORTFOLIO,
+    THEIR_WORDS,
     asked_for,
     requested_by_another,
     something_happened,
@@ -186,7 +187,7 @@ def test_works_about_another_clients_member_are_a_line_each_with_nothing_of_thei
         page = read_page()
     assert [work.work for work in page.works] == ["work-mine"]
     assert page.unread == (HIDDEN, HIDDEN)
-    for theirs in ("work-theirs", "client-2", "member-9", "open invoices"):
+    for theirs in ("work-theirs", "client-2", "member-9", THEIR_WORDS[:20]):
         assert theirs not in repr(page)
     assert sorted(log["work"] for log in logs) == ["work-theirs", "work-theirs-too"]
 

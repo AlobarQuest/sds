@@ -13,6 +13,7 @@ from tests.decide.conftest import requested
 from tests.orchestrator.conftest import START, InMemoryRecord
 from tests.record.pages.conftest import finished, finished_works, put_in
 from tests.record.reading.conftest import (
+    THEIR_WORDS,
     a_page,
     asked_for,
     requested_by_another,
@@ -94,7 +95,7 @@ def test_another_clients_work_is_one_line_on_its_page_and_the_others_still_show(
 
     assert (len(first.works), first.unread) == (WORKS_ON_A_PAGE, ())
     assert (second.works, second.unread) == ((), (HIDDEN,))
-    for its in ("another-clients", "client-2", "open invoices"):
+    for its in ("another-clients", "client-2", THEIR_WORDS[:20]):
         assert its not in repr((first, second))
 
 

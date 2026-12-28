@@ -78,7 +78,10 @@ def marks(record):
 def test_the_home_page_shows_the_exposed_credential_and_its_form(client, cookie, exposed):
     page = Page(client.get(HOME_PATH, headers=cookie).text)
 
-    assert "model_secret (for the member member-1) is exposed." in page.text
+    assert (
+        "model_secret (for the member member-1) is exposed, so someone else may know it."
+        in page.text
+    )
     assert "Times raised: 1." in page.text
     [form] = [form for form in page.answer_forms() if form["action"] == MARK_PATH]
     assert [(given["name"], given["value"]) for given in form["inputs"]] == [(EXPOSURE, WORK)]

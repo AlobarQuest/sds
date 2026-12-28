@@ -19,8 +19,8 @@ from sds.change_manager import house_rule_text as text
 from sds.change_manager.answer_form import fields_of
 from sds.change_manager.caller import HouseRuleSwitch
 from sds.change_manager.directive_pages import count_in, form_to, text_box, times_changed
-from sds.change_manager.pages import escaped
 from sds.change_manager.parts_reading import HouseRuleInForce, Parts
+from sds.change_manager.shown import escaped
 from sds.change_manager.sign_in_parts import DIRECTIVES_PATH, WARDENS_PATH
 from sds.instance.web.wire import CHANGES, HOUSE_RULE, MEMBER, ON, REASON, SWITCH_FIELDS
 

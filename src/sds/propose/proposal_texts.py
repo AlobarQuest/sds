@@ -16,6 +16,9 @@ default it declares none, and the version holds no dependency. For house rule 7'
 declare which two values hold the advisories' ids, written as one text split by `IDS_SPLIT`, and
 the range they make vulnerable, so the version holds the advisory (house rule 7). By default it
 declares none.
+
+A text can also declare another text for what the client will see, with the test on the fact's
+values that chooses it (`Instead`), for values that change what the client should expect.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -60,11 +63,26 @@ class AdvisoryValues:
             raise ValueError("an advisory's values: the declaration names one value twice")
 
 
+@dataclass(frozen=True, kw_only=True)
+class Instead:
+    """What the client will see, in place of a proposal text's own, when `when` says the fact's
+    values are the ones it's for."""
+
+    when: Callable[[Mapping[str, str]], bool] = field(compare=False, repr=False)
+    what_the_client_sees: str
+
+    def __post_init__(self) -> None:
+        if not callable(self.when):
+            raise ValueError("another text has a function that says when it's the one")
+        _check_places("what the client sees", self.what_the_client_sees)
+
+
 @dataclass(frozen=True)
 class ProposalText:
     """`fact` names a kind of fact, and `change` a kind of change. `may_touch` reads the fact's
     values, by name, and gives the entries of what the change may touch. `dependency`, when given,
-    names the values that hold the dependency a dependency update moves."""
+    names the values that hold the dependency a dependency update moves. `instead`, when given, says
+    when another text is what the client will see."""
 
     fact: str
     change: str
@@ -74,28 +92,35 @@ class ProposalText:
     may_touch: MayTouch = field(compare=False, repr=False)
     dependency: DependencyValues | None = None
     advisory: AdvisoryValues | None = None
+    instead: Instead | None = None
 
     def __post_init__(self) -> None:
         require_a_name("a proposal text's kind of fact", self.fact)
         require_a_name("a proposal text's kind of change", self.change)
         for name in TEXTS:
-            text = getattr(self, name)
-            if type(text) is not str or not text.strip():
-                raise ValueError(f"a proposal text's {name.replace('_', ' ')} is blank")
-            if not Template(text).is_valid():
-                raise ValueError(
-                    f"a proposal text's {name.replace('_', ' ')} has a place that isn't a name"
-                )
+            _check_places(name.replace("_", " "), getattr(self, name))
         if not callable(self.may_touch):
             raise ValueError("a proposal text has a function for what it may touch")
         if self.dependency is not None and type(self.dependency) is not DependencyValues:
             raise ValueError("a proposal text's dependency isn't a declaration of its values")
         if self.advisory is not None and type(self.advisory) is not AdvisoryValues:
             raise ValueError("a proposal text's advisory isn't a declaration of its values")
+        if self.instead is not None and type(self.instead) is not Instead:
+            raise ValueError("a proposal text's other text isn't a declaration of it")
 
     def filled(self, values: Mapping[str, str]) -> dict[str, str]:
         """Each text, with the values in its places. A place with no value raises `KeyError`."""
-        return {name: Template(getattr(self, name)).substitute(values) for name in TEXTS}
+        texts = {name: getattr(self, name) for name in TEXTS}
+        if self.instead is not None and self.instead.when(values):
+            texts["what_the_client_sees"] = self.instead.what_the_client_sees
+        return {name: Template(text).substitute(values) for name, text in texts.items()}
+
+
+def _check_places(what: str, text: object) -> None:
+    if type(text) is not str or not text.strip():
+        raise ValueError(f"a proposal text's {what} is blank")
+    if not Template(text).is_valid():
+        raise ValueError(f"a proposal text's {what} has a place that isn't a name")
 
 
 class ProposalTexts:

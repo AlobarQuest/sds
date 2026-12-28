@@ -8,16 +8,15 @@ already show what was made, so the section adds no second view of it.
 
 The home page lists the works that wait for the person first, in a list of their own, on every page
 of the list, then one page of all the works, newest first, with links to the newer and older pages.
-Each work there is its name, its member, and whether it waits (`works_list`, which the Warden's view
-shares).
+Each work there is its title, which says what it does, and whether it waits (`works_list`, which the
+Warden's view shares).
 
-Every value that isn't fixed text is escaped with `html.escape(value, quote=True)`: a work's name,
-its member, its place, each entry's columns and values, each part of a version's content, and its
-fingerprint. A value that isn't text is shown as JSON, then escaped. A version's parts are shown
-under their labels (`page_text.PART_LABELS`), from its content alone (rule 31).
+A person reads sentences: each entry says what happened and who did it (`entry_text`), where a work
+stands is said in words, and a proposal version's parts are in plain view under their labels
+(`version_shown`). The technical detail, such as a work's name, an entry's row, a fingerprint, and a
+commit, is behind a control that's closed at first (`shown.technical_detail`).
 
-JSON can give text UTF-8 can't encode, a lone surrogate, and a page can't hold it, so each such
-character is shown as `?`.
+Every value that isn't fixed text is escaped (`shown.escaped`).
 
 A work's link is `/works/` and its name, percent-escaped whole (`link_to`), so any name goes into
 one path segment; a route undoes the escapes. A name that's empty, `.`, or `..` would be undone by
@@ -29,8 +28,6 @@ Every page has `PAGE_HEADERS`. `Referrer-Policy: same-origin`, not `no-referrer`
 request that isn't from Change Manager's own origin. A signed-in page has the sign-out form.
 """
 
-import html
-import json
 from collections.abc import Callable, Mapping
 from typing import Final
 from urllib.parse import quote
@@ -42,9 +39,20 @@ from sds.change_manager import page_text as text
 from sds.change_manager.act_forms import CANCEL_FORM
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.caller import Acceptance, Choice
+from sds.change_manager.entry_text import (
+    STAGE_TEXT,
+    TO_THE_CLIENT,
+    UNKNOWN_STAGE,
+    Voice,
+    moment,
+    news,
+    sentence,
+)
 from sds.change_manager.reading import ListedWork, Page, Place, UnreadWork, Version, Work
+from sds.change_manager.shown import escaped, exact_columns, shown_text, technical_detail
 from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
-from sds.instance.web.wire import CANCEL, FINGERPRINT_PREFIX, PAGE, THE_CLIENT
+from sds.change_manager.version_shown import shown_fingerprint, version_shown
+from sds.instance.web.wire import CANCEL, PAGE, THE_CLIENT
 
 PAGE_HEADERS: Final = {
     "Cache-Control": "no-store",
@@ -62,7 +70,7 @@ def link_to(work: str) -> str | None:
 
 def link_under(path: str, name: str) -> str | None:
     """`path` and `name`, percent-escaped whole, or None for a name no link can hold."""
-    if name in NO_LINK_NAMES or _shown_text(name) != name:
+    if name in NO_LINK_NAMES or shown_text(name) != name:
         return None
     return f"{path}/{quote(name, safe='')}"
 
@@ -77,11 +85,6 @@ def acceptance_path(work_link: str, round: int) -> str:
 
 def cancel_path(work_link: str) -> str:
     return f"{work_link}/{CANCEL}"
-
-
-def shown_fingerprint(version: Version) -> str:
-    """The version's fingerprint as the read gave it, and as the form posts it."""
-    return FINGERPRINT_PREFIX + version.fingerprint.sha256
 
 
 def page(status: int, title: str, body: str, *, signed_in: bool) -> HTMLResponse:
@@ -118,14 +121,16 @@ def signed_out_home() -> HTMLResponse:
     return page(200, text.TITLE, body, signed_in=False)
 
 
-def works_page(listed: Page, before: str = "") -> HTMLResponse:
-    """The works that wait for the person, then a page of all of them, each linked to its page, and
-    each work met that couldn't be read, after `before`, the link to the client's directives and the
-    lists of their exposed credentials and onboardings, already escaped."""
+def works_page(listed: Page, waiting_too: str, beside: str) -> HTMLResponse:
+    """The works that wait for the person, then `waiting_too`, the onboardings and exposed
+    credentials that wait for them, then `beside`, the link to their directives and what's answered,
+    both already escaped; then a page of all the works, each linked to its page, and each work met
+    that couldn't be read."""
     waiting = works_list(text.WAITING_WORKS, listed.waiting, _work_item)
     works = works_list(text.ALL_WORKS, listed.works, _work_item)
     works = works or no_works(listed, text.NO_WORKS)
-    body = before + waiting + works + page_links(HOME_PATH, listed) + unread_list(listed.unread)
+    works += page_links(HOME_PATH, listed) + unread_list(listed.unread)
+    body = waiting + waiting_too + beside + works
     return page(200, text.YOUR_WORKS, body, signed_in=True)
 
 
@@ -168,11 +173,19 @@ def linked(link: str | None, name: str) -> str:
 
 
 def unread_list(unread: tuple[UnreadWork, ...]) -> str:
-    """Each work that couldn't be read, by its name and why in fixed text; nothing for none."""
+    """Each work that couldn't be read, by why in fixed text, with its name behind the control;
+    nothing for none."""
     if not unread:
         return ""
-    items = "".join(f"<li>{escaped(one.work)}: {escaped(why_unread(one))}</li>" for one in unread)
+    items = "".join(
+        f"<li>{text.A_WORK} {escaped(why_unread(one))}{work_named(one.work)}</li>" for one in unread
+    )
     return f"<h2>{text.UNREAD_WORKS}</h2><ul>{items}</ul>"
+
+
+def work_named(work: str) -> str:
+    """The work's name in the record, behind the control."""
+    return technical_detail(f"<p>{text.WORKS_NAME} {escaped(work)}</p>")
 
 
 def why_unread(work: UnreadWork) -> str:
@@ -182,68 +195,100 @@ def why_unread(work: UnreadWork) -> str:
 def work_page(work: Work) -> HTMLResponse:
     """One work: its member, where it stands, its acceptance, its proposal versions, and what
     happened."""
+    voice = TO_THE_CLIENT
     versions = "".join(_version(work, version) for version in work.versions)
     body = (
-        f"<p>{escaped(work.client)}: {escaped(member_shown(work.member))}</p>"
-        f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}"
+        f"<p>{escaped(work.client)}: {escaped(member_shown(work.member, voice))}</p>"
+        f"<h2>{text.WHERE_IT_STANDS}</h2>{where_shown(work, voice)}"
         f"{_acceptance(work)}{_cancel(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
-        f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work)}"
+        f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work, voice)}"
+        f"{work_named(work.work)}"
         f'<p><a href="{HOME_PATH}">{text.BACK}</a></p>'
     )
-    return page(200, work.work, body, signed_in=True)
+    return page(200, work.title, body, signed_in=True)
 
 
 def _work_item(work: ListedWork) -> str:
-    waiting = f" {text.WAITING}" if work.waits_for == THE_CLIENT else ""
-    return (
-        f"{linked(link_to(work.work), work.work)}: {escaped(member_shown(work.member))}.{waiting}"
-    )
+    waiting = f". {text.WAITING}" if work.waits_for == THE_CLIENT else ""
+    whose = f" ({text.THE_CLIENTS_INSTANCE})" if work.member is None else ""
+    return f"{linked(link_to(work.work), work.title)}{whose}{waiting}"
 
 
-def member_shown(member: str | None) -> str:
+def member_shown(member: str | None, voice: Voice) -> str:
     """A work's member, or, for the client's instance's own work, the instance."""
-    return text.THE_CLIENTS_INSTANCE if member is None else member
+    return voice.instance if member is None else member
 
 
-def entries_shown(work: Work) -> str:
-    """What happened to the work: each entry's columns, in order, or fixed text for none."""
-    entries = "".join(f"<li>{_columns(entry)}</li>" for entry in work.entries)
+def entries_shown(work: Work, voice: Voice) -> str:
+    """What happened to the work: each entry as a sentence, in order, with the row itself behind the
+    control; or fixed text for none."""
+    entries = "".join(f"<li>{_entry(entry, voice)}</li>" for entry in work.entries)
     return f"<ol>{entries}</ol>" if entries else f"<p>{text.NOTHING_HAPPENED}</p>"
 
 
+def _entry(entry: Mapping[str, object], voice: Voice) -> str:
+    at = moment(entry)
+    when = "" if at is None else f"{at}: "
+    return f"{when}{escaped(sentence(entry, voice))}{technical_detail(exact_columns(entry))}"
+
+
+def where_shown(work: Work, voice: Voice) -> str:
+    """Where the work stands, and the latest entry that says something of its own."""
+    shown = place_shown(work.place)
+    latest = news(work.entries)
+    if latest is None:
+        return shown
+    return f"{shown}<p>{text.LATEST} {escaped(sentence(latest, voice))}</p>"
+
+
 def place_shown(place: Place | None) -> str:
-    """Where the work stands, or fixed text for work that hasn't reached a stage. After a rollback
-    the default branch doesn't hold yet, it says which version runs, and for closed work what the
-    close left behind."""
+    """Where the work stands, in sentences, or fixed text for work that hasn't reached a stage.
+    After a rollback the default branch doesn't hold yet, it says which version runs, and for closed
+    work what the close left behind. The read's own values are behind the control."""
     if place is None:
         return f"<p>{text.NOT_IN_THE_FLOW}</p>"
-    said = _rolled_back(place.runs_while_the_branch_catches_up) + _left_behind(place)
-    return said + _columns(
-        {
-            "stage": place.stage,
-            "round": place.round,
-            "finished": place.finished,
-            "stopped": place.stopped,
-            "cancelled": place.cancelled,
-            "closed": place.closed,
-        }
-    )
+    commit = place.runs_while_the_branch_catches_up
+    said = [] if commit is None else [text.ROLLED_BACK_TO, text.BRANCH_CATCHES_UP]
+    said += [*_left_behind(place), *_status(place)]
+    held = {
+        "stage": place.stage,
+        "round": place.round,
+        "finished": place.finished,
+        "stopped": place.stopped,
+        "cancelled": place.cancelled,
+        "closed": place.closed,
+    }
+    if commit is not None:
+        held[text.RUNNING_COMMIT] = commit
+    shown = "".join(f"<p>{escaped(each)}</p>" for each in said)
+    return shown + technical_detail(exact_columns(held))
 
 
-def _rolled_back(commit: str | None) -> str:
-    if commit is None:
-        return ""
-    return (
-        f"<p>{text.ROLLED_BACK_TO} <code>{escaped(commit)}</code></p>"
-        f"<p>{text.BRANCH_CATCHES_UP}</p>"
-    )
+def _status(place: Place) -> list[str]:
+    stage = STAGE_TEXT.get(place.stage, UNKNOWN_STAGE)
+    ended = place.finished and not place.stopped
+    said = [f"{text.ENDED_AT if ended else text.STANDS_AT} {stage}."]
+    said.append(f"{text.ROUND} {place.round}. {text.ROUND_SAYS}")
+    if place.stopped:
+        said.append(text.IS_STOPPED)
+    if place.cancelled:
+        said.append(text.IS_CANCELLED)
+    if place.closed:
+        said.append(text.IS_CLOSED)
+    if ended:
+        said.append(text.IS_FINISHED)
+    elif place.cancelled or place.closed:
+        said.append(text.MAY_HAVE_STEPS_LEFT)
+    elif not place.stopped:
+        said.append(text.ISNT_FINISHED)
+    return said
 
 
-def _left_behind(place: Place) -> str:
+def _left_behind(place: Place) -> list[str]:
     """What the instance says a close left merged or changed and not live, or that SDS couldn't
     check; nothing when it left nothing."""
-    said = []
+    said: list[str] = []
     if place.merged_but_not_deployed is None:
         said.append(text.MERGE_COULDNT_CHECK)
     elif place.merged_but_not_deployed:
@@ -253,7 +298,7 @@ def _left_behind(place: Place) -> str:
         said.append(text.SETTINGS_COULDNT_CHECK)
     elif settings:
         said.append(f"{text.SETTINGS_NOT_DEPLOYED} {', '.join(settings)}.")
-    return "".join(f"<p>{escaped(each)}</p>" for each in said)
+    return said
 
 
 def _acceptance(work: Work) -> str:
@@ -291,20 +336,9 @@ def _cancel(work: Work) -> str:
 
 def _version(work: Work, version: Version) -> str:
     return (
-        f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version)}"
+        f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version, TO_THE_CLIENT)}"
         f"{_answer_form(work, version, shown_fingerprint(version))}</section>"
     )
-
-
-def version_shown(version: Version) -> str:
-    """A proposal version's fingerprint and its parts under their labels, from its content alone."""
-    content = version.content
-    parts = "".join(
-        f"<dt>{label}</dt><dd>{_value(content[part])}</dd>"
-        for part, label in text.PART_LABELS.items()
-    )
-    fingerprint = escaped(shown_fingerprint(version))
-    return f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p><dl>{parts}</dl>"
 
 
 def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
@@ -330,35 +364,3 @@ def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
         f'<textarea id="reason-{number}" name="{REASON}"></textarea>'
         f'<button type="submit">{text.SEND}</button></form>'
     )
-
-
-def _columns(columns: Mapping[str, object]) -> str:
-    rows = "".join(
-        f"<dt>{escaped(name)}</dt><dd>{_value(value)}</dd>" for name, value in columns.items()
-    )
-    return f"<dl>{rows}</dl>"
-
-
-def _value(value: object) -> str:
-    if type(value) is str:
-        return escaped(value)
-    return f"<pre>{escaped(json.dumps(_plain(value), ensure_ascii=False, indent=2))}</pre>"
-
-
-def _plain(value: object) -> object:
-    """A frozen JSON value as JSON can write it: each mapping a dict and each tuple a list."""
-    if isinstance(value, Mapping):
-        return {key: _plain(item) for key, item in value.items()}
-    if type(value) is tuple or type(value) is list:
-        return [_plain(item) for item in value]
-    return value
-
-
-def escaped(value: str) -> str:
-    """`value` as page text: each character UTF-8 can't encode shown as `?`, then HTML-escaped."""
-    return html.escape(_shown_text(value), quote=True)
-
-
-def _shown_text(value: str) -> str:
-    """`value`, with each character UTF-8 can't encode shown as `?`."""
-    return value.encode("utf-8", errors="replace").decode("utf-8")

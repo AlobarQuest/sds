@@ -204,7 +204,12 @@ def test_rule_30_a_reply_that_holds_no_work_or_two_couldnt_check(
 
 # A page's reply.
 
-LISTED = {wire.WORK: WORK, wire.MEMBER: "member-1", wire.WAITS_FOR: wire.THE_CLIENT}
+LISTED = {
+    wire.WORK: WORK,
+    wire.TITLE: "What it does",
+    wire.MEMBER: "member-1",
+    wire.WAITS_FOR: wire.THE_CLIENT,
+}
 PAGE = {
     wire.PAGE: 1,
     wire.PAGES: 1,

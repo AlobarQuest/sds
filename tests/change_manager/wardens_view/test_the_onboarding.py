@@ -32,5 +32,5 @@ def test_the_wardens_page_shows_the_onboarding_and_its_answer_with_no_form(
     assert str(proposed.fingerprint) in page.text
     assert "Deploy: a health address. It's added outside SDS." in page.text
     assert "The client approved this onboarding." in page.text
-    assert "Answered by: the client" in page.text
+    assert "The answer is from: the client" in page.text
     assert [form["action"] for form in page.forms] == [SIGN_OUT_PATH]

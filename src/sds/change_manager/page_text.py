@@ -37,14 +37,27 @@ _LABELS: Final = {
     "client": "Client",
     "member": "Member",
     "what_the_client_sees": "What you'll see",
-    "breaks_asked_for": "Breaks you asked for",
-    "follow_ups": "Follow-ups",
+    "breaks_asked_for": "What stops working, as you asked",
+    "follow_ups": "What's left for later",
     "kind": "Kind of change",
-    "dependency": "Dependency",
-    "advisory": "Advisory it fixes",
+    "dependency": "Dependency, a piece of outside code the app uses",
+    "advisory": "Published security problems it fixes",
     "settings": "Settings it sets",
 }
 PART_LABELS: Final = MappingProxyType({part: _LABELS[part] for part in PARTS})
+# The restatement's label for work a reported fact started, which no one asked for.
+WHAT_ITS_FOR: Final = "What this change is for"
+ASKED_FOR: Final = "Work you asked for"
+NEW_VALUE: Final = "new value:"
+VULNERABLE_VERSIONS: Final = "Versions with the problem:"
+COVERS_THIS_VERSION: Final = (
+    "An answer to this version covers exactly what's shown here, and no other version."
+)
+AS_STORED: Final = "Everything in it, exactly as SDS stored it:"
+FINGERPRINT_SAYS: Final = (
+    "A fingerprint is a code worked out from the content. If anything in the content changes, so"
+    " does the code, so an approval can't cover anything else."
+)
 
 CANT_ANSWER_TEXT: Final = MappingProxyType(
     {
@@ -57,7 +70,7 @@ CANT_ANSWER_TEXT: Final = MappingProxyType(
         "CANCELLED": "This work is cancelled.",
         "NO_SUCH_VERSION": "This version isn't one SDS asked about.",
         "ANSWERED": "This version has your answer already.",
-        "CouldntRead": "Whether you can answer this version couldn't be checked.",
+        "CouldntRead": "SDS couldn't check whether you can answer this version now.",
     }
 )
 # What a work names in place of a member when it's the client's instance's own, such as a rotation.
@@ -66,8 +79,8 @@ CANT_ANSWER_OTHERWISE: Final = "This version can't be answered now."
 
 CANT_ACCEPT_TEXT: Final = MappingProxyType(
     {
-        "ANSWERED": "This round has your answer already.",
-        "CouldntRead": "Whether you can accept this work couldn't be checked.",
+        "ANSWERED": "You've already said whether this result is what you asked for.",
+        "CouldntRead": "SDS couldn't check whether you can accept this work now.",
     }
 )
 CANT_ACCEPT_NOT_SHOWN: Final = frozenset(
@@ -113,9 +126,9 @@ _REFUSED_TEXT: Final = {
     ),
     Refusal.ANOTHER_ONBOARDING_ANSWER: "This onboarding has an answer already.",
     Refusal.NO_EXPOSURE: "There's no exposed credential by that name.",
-    Refusal.ANOTHER_MARK: "Someone else marked this credential rotated already.",
+    Refusal.ANOTHER_MARK: "Someone else already marked this credential as rotated.",
 }
-REFUSED_OTHERWISE: Final = "The instance refused this, so nothing was recorded."
+REFUSED_OTHERWISE: Final = "SDS refused this, so nothing was recorded."
 REFUSED: Final = MappingProxyType(
     {
         refusal: (
@@ -159,31 +172,47 @@ OLDER: Final = "Older works"
 NO_SUCH_PAGE: Final = "There's no such page of works."
 WORK_COULDNT_BE_READ: Final = "This work couldn't be read."
 UNREAD_WORKS: Final = "Works that couldn't be read"
-NO_LINK: Final = "Its name can't be opened as a page."
+NO_LINK: Final = "It can't be opened as a page, because of the characters in its name."
 WAITING: Final = "Waiting for your answer."
 WAITING_WORKS: Final = "Works waiting for your answer"
 WHERE_IT_STANDS: Final = "Where it stands"
 ROLLED_BACK_TO: Final = (
-    "This release failed its health check, so SDS put the app back. It runs the version from before"
-    " this change:"
+    "This release failed its health check, so SDS put the app back. It runs the version from"
+    " before this change."
 )
 BRANCH_CATCHES_UP: Final = (
-    "The app's default branch doesn't have the rollback yet. SDS releases nothing else for this app"
-    " until it does, or until the Warden lifts the hold on this change."
+    "The app's own code doesn't have this step back yet. SDS releases nothing else for this app"
+    " until it does, or until the Warden allows this change to be tried again."
 )
-MERGED_NOT_LIVE: Final = "When this work was closed, its change was merged but not live."
+MERGED_NOT_LIVE: Final = "When this work was closed, its change was in the app's code but not live."
 MERGE_COULDNT_CHECK: Final = (
-    "SDS couldn't check whether this work's change was merged when the work was closed, so it may"
-    " be merged but not live."
+    "SDS couldn't check whether this work's change was in the app's code when the work was"
+    " closed, so it may be there but not live."
 )
 SETTINGS_NOT_DEPLOYED: Final = (
-    "When this work was closed, these settings were changed but not deployed:"
+    "When this work was closed, these settings had a new value that the running app didn't use yet:"
 )
 SETTINGS_COULDNT_CHECK: Final = (
     "SDS couldn't check whether this work had changed a setting when the work was closed, so one"
-    " may be changed but not deployed."
+    " may have a new value that the running app doesn't use yet."
 )
-NOT_IN_THE_FLOW: Final = "It hasn't reached a stage yet."
+NOT_IN_THE_FLOW: Final = "SDS hasn't started on it yet."
+STANDS_AT: Final = "This work is at"
+ENDED_AT: Final = "This work ended at"
+ROUND: Final = "This is round"
+ROUND_SAYS: Final = "A round is one try at making the change."
+IS_STOPPED: Final = (
+    "SDS stopped this work, because something went wrong, and raised it to the Warden."
+)
+IS_CANCELLED: Final = "This work was cancelled, so SDS starts no release of it."
+IS_CLOSED: Final = "The Warden closed this work, so SDS starts no release of it."
+IS_FINISHED: Final = "This work has ended, and nothing is left for SDS to do."
+ISNT_FINISHED: Final = "This work hasn't ended."
+MAY_HAVE_STEPS_LEFT: Final = "SDS may still have last steps to do for it."
+LATEST: Final = "The latest news:"
+RUNNING_COMMIT: Final = "the commit the app runs"
+A_WORK: Final = "One work isn't shown."
+WORKS_NAME: Final = "Its name in the record:"
 WHAT_HAPPENED: Final = "What happened"
 NOTHING_HAPPENED: Final = "Nothing yet."
 VERSIONS: Final = "Proposal versions"
@@ -198,7 +227,8 @@ SEND: Final = "Send your answer"
 BACK: Final = "Back to your works"
 ACCEPTANCE_HEADING: Final = "Is this what you asked for?"
 ACCEPTANCE_ASKED: Final = (
-    "Accept this round if the result is what you asked for. If you don't accept it, the work ends."
+    "The change is made and checked, and it isn't live yet. Accept it if the result is what you"
+    " asked for. If you don't accept it, the work ends."
 )
 ACCEPT: Final = "Accept"
 NOT_ACCEPT: Final = "Don't accept"
@@ -222,25 +252,31 @@ WARDENS_BACK: Final = "Back to the client's work"
 WARDENS_THE_INSTANCE: Final = "the client's instance of SDS"
 
 # An onboarding's page (D-174).
-ONBOARDINGS: Final = "Onboarding waiting for you"
+ONBOARDINGS: Final = "Onboarding waiting for your answer"
+ONBOARDINGS_ANSWERED: Final = "Onboarding you've answered"
 ONBOARDING: Final = "Onboarding"
 ONBOARDING_ASKED: Final = (
-    "SDS asks you to approve this member's footprint and the list of what's missing. Nothing here"
-    " takes effect until you approve both. If you approved an onboarding for this member before,"
-    " that one stays in force until then, and if you refuse this one."
+    "SDS asks you to approve this member's footprint, which is everything it needs in order to"
+    " run, and the list of what's missing. Nothing here takes effect until you approve both. If"
+    " you approved an onboarding for this member before, that one stays in force until then, and"
+    " if you refuse this one."
 )
-ONBOARDING_FOOTPRINT: Final = "What the member needs to run"
-ONBOARDING_REPLACES: Final = "It replaces the onboarding you approved before, whose fingerprint is"
+ONBOARDING_FOOTPRINT: Final = "Its footprint: everything it needs in order to run"
+ONBOARDING_REPLACES: Final = "It replaces the onboarding you approved before."
+REPLACED_FINGERPRINT: Final = "Fingerprint of the onboarding it replaces"
+COVERS_THIS_ONBOARDING: Final = (
+    "An answer covers exactly what's shown here, and no other onboarding."
+)
 ONBOARDING_CREATES: Final = "What's created once you approve"
 NOTHING_CREATED: Final = "Nothing is created."
 DATABASE: Final = "Database"
-FROM_THE_BRANCH: Final = "from the branch"
-ON_PORT: Final = "on port"
+FROM_THE_BRANCH: Final = "from the branch of its code called"
+ON_PORT: Final = "answering on port"
 WITH_AT_MOST: Final = "with at most"
-CPU_MILLICORES: Final = "thousandths of a CPU and"
+PROCESSORS: Final = "of a processor's time and"
 MEMORY_MIB: Final = "MiB of memory."
 COULDNT_BE_READ: Final = "SDS couldn't read"
-HTTP_STATUS: Final = "HTTP status"
+HTTP_STATUS: Final = "it answered with the code"
 ONBOARDING_MISSING: Final = "What's missing"
 NOTHING_MISSING: Final = "Nothing is missing."
 ONBOARDING_READINESS: Final = "Each feature's readiness"
@@ -255,7 +291,7 @@ NOT_BACKED_UP_ONCE_TAKEN_OVER: Final = (
     "Not backed up once SDS has taken the app over, since its backup isn't proven to restore"
 )
 ONBOARDING_YOUR_ANSWER: Final = "Your answer"
-ANSWERED_BY: Final = "Answered by"
+ANSWERED_BY: Final = "The answer is from"
 NO_SUCH_ONBOARDING: Final = "There's no onboarding waiting for that member."
 ONBOARDING_CHANGED: Final = (
     "This onboarding changed after you saw it, so your answer wasn't sent. Read it again and"
@@ -265,18 +301,18 @@ FOOTPRINT_LABELS: Final = MappingProxyType(
     {
         "repository": "Its GitHub repository",
         "resource": "Its repository on the hosting side",
-        "npm": "It uses npm",
+        "npm": "It uses npm, a public source of code",
         "commands": "Commands SDS may run",
         "databases": "Its databases",
         "deploys": "Where it runs",
-        "migrations": "Its migrations",
+        "migrations": "Its migrations, which change how its databases are laid out",
     }
 )
 # What taking over an app that already runs would take.
 TAKE_OVER: Final = "The app SDS would take over"
 TAKE_OVER_SAID: Final = (
-    "This app already runs. If you approve, you let SDS take it over. Nothing has changed yet, and"
-    " the app's data stays where it is."
+    "This app already runs. If you approve, you let SDS take it over, which means that SDS runs"
+    " it from then on. Nothing has changed yet, and the app's data stays where it is."
 )
 EXISTING_ARE_TAKEN_OVER: Final = (
     "An app or a database listed here as one that exists is one SDS would take over."
@@ -294,10 +330,9 @@ TAKE_OVER_LABELS: Final = MappingProxyType(
         "storage": "Its storage",
         "databases": "Its databases SDS would take over",
         "other_database_hosts": "Other databases its settings point to, which SDS wouldn't take",
-        "list_fingerprint": "Fingerprint of the whole list, as SDS keeps it",
     }
 )
-HOSTINGS_ID: Final = "at the hosting:"
+KNOWN_BY_ID: Final = "the hosting knows it by the id"
 STORAGE_TEXT: Final = MappingProxyType({"volume": "Volume", "file": "File", "folder": "Folder"})
 SEEN_AT: Final = "which the app sees at"
 ON_THE_SERVER_AT: Final = "on the server at"
@@ -313,13 +348,10 @@ NAMED_BY: Final = "named by"
 COULDNT_BE_CHECKED: Final = "Couldn't be checked"
 HOSTS_COULDNT_BE_CHECKED: Final = "Couldn't be checked, since the app's settings couldn't be read."
 SETTINGS_UNCHECKED: Final = "Which database these settings point to, if any, couldn't be checked"
-YES: Final = "Yes"
-NO: Final = "No"
-NONE: Final = "None"
 DOESNT_DEPLOY: Final = "It doesn't deploy."
 APP: Final = "App"
-RUNNING_COMMIT_AT: Final = "It reports its running commit at"
-HEALTH_AT: Final = "Its health is at"
+RUNNING_COMMIT_AT: Final = "It says which version it runs at"
+HEALTH_AT: Final = "It says whether it works at"
 MIGRATION_COMMAND: Final = "Command"
 MIGRATIONS_IN: Final = "in"
 MIGRATIONS_ON: Final = "on"
@@ -343,15 +375,19 @@ WARDENS_ONBOARDING_ANSWERED_TEXT: Final = MappingProxyType(
 WARDENS_NOT_ANSWERED: Final = "The client hasn't answered it."
 
 # An exposed credential SDS can't rotate (rule 24).
-EXPOSURES: Final = "Exposed credentials SDS can't rotate"
+EXPOSURES: Final = "Credentials that are exposed, which SDS can't rotate"
+EXPOSURES_MARKED: Final = "Credentials that were exposed, and are marked as rotated"
+WAS_EXPOSED: Final = "was exposed."
 EXPOSED: Final = (
-    "is exposed. SDS can't rotate it: rotate it at its vendor, then mark it rotated here. Until"
-    " you do, SDS raises it again at an interval, and stops nothing."
+    "is exposed, so someone else may know it. SDS can't replace it. Get a new one from the"
+    " service it belongs to, which is called rotating it, then mark it rotated here. Until you do,"
+    " SDS raises it again at an interval, and stops nothing."
 )
 EXPOSED_THE_WARDENS: Final = (
-    "is exposed. It's one of SDS's own for you, and only App Wardens can rotate it: App Wardens is"
-    " told each time this is raised. Mark it rotated here once App Wardens says it is. Until then,"
-    " SDS raises it again at an interval, and stops nothing."
+    "is exposed, so someone else may know it. It's one of SDS's own for you, and only App Wardens"
+    " can rotate it, which means replacing it with a new one. App Wardens is told each time this"
+    " is raised. Mark it rotated here once App Wardens says it is. Until then, SDS raises it again"
+    " at an interval, and stops nothing."
 )
 EXPOSED_FOR: Final = "for the member"
 TIMES_RAISED: Final = "Times raised"

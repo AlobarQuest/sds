@@ -14,11 +14,12 @@ another's work, so that work isn't shown (rule 12), and nor is one whose name ho
 member, or its entries, and every other work as ever. The read of that work alone is unread, naming
 the case. Each is logged, by its id too unless the id holds a secret's shape.
 
-`read_a_page` gives one page's works, newest first, each by its name, its member, and the person it
-waits for. Beside them, on every page, it gives each work that waits for a person, whatever page its
-age puts it on, and each exposure's notice the client hasn't marked: `sds.record.work_pages` finds
-the names, and what's read here says which of them wait (`waits_for`). A marked notice is given on
-the page its age puts it on. The page's works are read, and no other.
+`read_a_page` gives one page's works, newest first, each by its name, its title
+(`sds.record.work_title`), its member, and the person it waits for. Beside them, on every page, it
+gives each work that waits for a person, whatever page its age puts it on, and each exposure's
+notice the client hasn't marked: `sds.record.work_pages` finds the names, and what's read here says
+which of them wait (`waits_for`). A marked notice is given on the page its age puts it on. The
+page's works are read, and no other.
 
 `read_one_work` reads the work it names, and no other. It gives the work whole: its name, its
 member, every entry in the order added, where it stands, and each proposal version with its number,
@@ -61,6 +62,7 @@ from sds.record.member_entries import MemberName
 from sds.record.records_own import holds_only_the_records_own
 from sds.record.secret_screen import screen
 from sds.record.work_pages import WaitsFor, WorkPages
+from sds.record.work_title import title_of
 
 LOG = structlog.get_logger(__name__)
 
@@ -128,10 +130,11 @@ class UnreadWork:
 
 @dataclass(frozen=True, kw_only=True)
 class ListedWork:
-    """A work as a page lists it. `member` is None for the client's instance's own work, and
-    `waits_for` when the work waits for no one the read asks about."""
+    """A work as a page lists it. `title` says what it does. `member` is None for the client's
+    instance's own work, and `waits_for` when the work waits for no one the read asks about."""
 
     work: str
+    title: str
     member: str | None
     waits_for: WaitsFor | None
 
@@ -278,7 +281,12 @@ def _listed(
         return read
     member = read.member.name if isinstance(read, ShownWork) else None
     try:
-        return ListedWork(work=read.work, member=member, waits_for=waits_for(read, people, limits))
+        return ListedWork(
+            work=read.work,
+            title=title_of(read.entries),
+            member=member,
+            waits_for=waits_for(read, people, limits),
+        )
     except Exception as error:
         # Not swallowed: the work is given out as unread, naming the error.
         return _entries_unread(read.work, error)
