@@ -1,0 +1,6 @@
+# The clients' names that no code may hold (`client_names_check.py`): the two made-up clients of the
+# tests, and App Wardens' own.
+#
+# This repository is public, so a real client's name never goes here. What a client needs is a setting
+# or a module that every instance has (rule 14), so code has no use for any client's name.
+names = ["testclient", "secondclient", "ProtoClient"]

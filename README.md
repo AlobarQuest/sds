@@ -48,7 +48,7 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, release list, exception text, and secret names, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, release list, exception text, secret names, and client names, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -201,6 +201,16 @@ inventory, and when an entry in the inventory isn't used. It notes where a name 
 
 - `src/sds/checks/secret_names_check.py` says what it follows.
 - `src/sds/identity_and_secrets/inventory.py` is the inventory.
+
+The client names check fails when a file in `src/`, `images/`, or `deploy/`, or its path, holds a
+client's name: instances differ only in settings and secrets (rule 14). A finding names the file and
+the line. It gives couldn't check when the list can't be read, when one of the three folders holds no
+file, or when a file can't be read.
+
+- `src/sds/checks/client_names.toml` is the list: the tests' two made-up clients, and App Wardens'
+  own. A real client's name never goes there, because this repository is public.
+- The list and `deploy/server/server.example.toml`, an example of a settings file, are the only files
+  left out.
 
 ## Images
 

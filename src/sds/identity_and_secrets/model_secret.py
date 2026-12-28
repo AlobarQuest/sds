@@ -2,10 +2,10 @@
 rules 12, 13, 23).
 
 One name, `MODEL_SECRET`, whichever way the instance's setting picks: the client's own key at their
-model vendor, or, for ProtoClient, the token of the Warden's subscription. The store that serves it
-reads the client's other project, which the instance's access token only reads. `ModelSecret`
-gives the value to the model station's adapter, the one part that sends it, and keeps it nowhere:
-each send reads it again, so it can be rotated in place without a restart.
+model vendor, or the token of the Warden's subscription. The store that serves it reads the
+client's other project, which the instance's access token only reads. `ModelSecret` gives the value to
+the model station's adapter, the one part that sends it, and keeps it nowhere: each send reads it
+again, so it can be rotated in place without a restart.
 """
 
 from sds.identity_and_secrets.inventory import MODEL_SECRET
