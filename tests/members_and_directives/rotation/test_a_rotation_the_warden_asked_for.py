@@ -6,6 +6,7 @@ import pytest
 
 from sds.intake.answers import Taken
 from sds.intake.exposed_rotations_lane import ExposedRotationsLane
+from sds.intake.rotation import rotation_work
 from sds.members_and_directives.kinds_of_change import ROTATION
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Proposed, SecretToRotate, WhyRotate
@@ -19,7 +20,8 @@ from tests.members_and_directives.rotation.conftest import NOW, STORE_MODULE
 @pytest.fixture
 def asked_for(flow):
     """The flow with an open rotation the Warden asked for, as a later release will write it."""
-    flow.work = "a made-up rotation the Warden asked for"
+    client, fact = flow.world.vault.client.name, "a made-up ask"
+    flow.work = rotation_work(client, fact)
     flow.record.add(
         SecretToRotate(
             work=flow.work,
@@ -27,10 +29,10 @@ def asked_for(flow):
             round=1,
             by=STORE_MODULE,
             at=NOW,
-            client=flow.world.vault.client.name,
+            client=client,
             secret=SECRET,
             why=WhyRotate.THE_WARDEN_ASKED,
-            fact="a made-up ask",
+            fact=fact,
             kind=ROTATION.name,
         )
     )
