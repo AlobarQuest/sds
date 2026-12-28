@@ -1,4 +1,4 @@
-"""Signing in returns to where the person was: the page's own link carries its address, the sealed
+"""Signing in returns to where the person was: the page's own link holds its address, the sealed
 sign-in keeps it, and the login service is never told it."""
 
 import json

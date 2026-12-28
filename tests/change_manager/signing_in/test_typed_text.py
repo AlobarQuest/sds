@@ -1,5 +1,5 @@
 """What a person typed in a form survives signing in again. The page that says the form wasn't taken
-carries the text, escaped, with a button back to the form; the button opens the page again, read
+holds the text, escaped, with a button back to the form; the button opens the page again, read
 afresh, with the text filled in, and records nothing until the person answers there (rule 31)."""
 
 import re

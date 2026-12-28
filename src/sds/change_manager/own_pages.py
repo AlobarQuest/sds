@@ -6,7 +6,7 @@ goes into one path segment; a route undoes the escapes. A name that's empty, `.`
 undone by the browser as a dot segment, or name no page, and a name UTF-8 can't encode can't be
 escaped, so it has no link.
 
-A link to sign in carries the address of the page the person was on, as `BACK`. `OwnPages.kept` is
+A link to sign in holds the address of the page the person was on, as `BACK`. `OwnPages.kept` is
 the one check of it: it gives the address only when it's exactly one of the same way in's own pages,
 spelled as `link_under` spells it, of at most `MOST_CHARACTERS`, so the sealed sign-in that holds it
 fits a browser's cookie. Anything else, such as another host's address, one with a query, or the
