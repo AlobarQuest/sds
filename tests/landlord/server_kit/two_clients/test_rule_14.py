@@ -6,7 +6,8 @@ import json
 import re
 from base64 import b64decode
 
-from tests.landlord.server_kit.two_clients.conftest import CHANGES, MADE_UP, THE_SECONDS
+from tests.landlord.server_kit.conftest import SECRETS
+from tests.landlord.server_kit.two_clients.conftest import CHANGES, MADE_UP, SHARED, THE_SECONDS
 
 # What a run makes anew: the landlord's credential, its hash, and when it was made.
 MADE_ANEW = re.compile(r'sdsl_[\w-]{43}|(?<=\\")[0-9a-f]{64}(?=\\")|\d{4}-\d\d-\d\dT[\d:.+]+')
@@ -98,7 +99,11 @@ def test_rule_14_two_clients_run_the_same_images_by_the_same_compose_file(client
 
 
 def test_rule_14_each_client_holds_its_own_settings_and_secrets_and_none_of_the_others(clients):
-    first, second = (as_text(everything(world)["containers"], world) for world in clients)
-    for old, new in CHANGES:
+    first, second = (
+        as_text(everything(world), world).replace(SECRETS[SHARED], "") for world in clients
+    )
+    for old, new in (*CHANGES, (MADE_UP, THE_SECONDS)):
         assert old in first and new not in first, new
         assert new in second and old not in second, old
+    # Every secret that's placed has the text that says whose it is.
+    assert not any(each in first for each in SECRETS.values() if MADE_UP not in each)

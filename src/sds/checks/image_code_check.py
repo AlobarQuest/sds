@@ -5,7 +5,8 @@ It looks at every file and folder of `CODE`, where the image installs its code, 
 and the tools' it calls, and at each folder above them, since who can write a folder can put another
 in its place. One the user can write fails, and so does a user that's root, who can write them all.
 One the user owns fails whatever its mode, since its owner can change that. A link is judged by what
-it leads to and the folders above that, and a folder it leads to is looked at like one of `CODE`.
+it leads to and by each folder passed on the way there, and a folder it leads to is looked at like
+one of `CODE`.
 
 It's couldn't check when one of `CODE` isn't there, when a folder the user can enter can't be
 listed, or when the file system is read-only: that hides what would be writable without it. A folder
@@ -26,6 +27,8 @@ from sds.checks.run_check import CouldntCheckError, Found, run_check
 NAME: Final = "the image's code"
 CODE: Final = (Path("/app"), Path("/opt"), Path("/usr"))
 MOST_NAMED: Final = 10
+# As many links as Linux follows for one path.
+MOST_LINKS: Final = 40
 EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3}
 
 
@@ -44,11 +47,33 @@ def check_image_code(places: tuple[Path, ...], user: int) -> Found:
 
 
 def _can_write(path: Path, user: int) -> bool:
+    reached = _folders_passed(path) if path.is_symlink() else set[Path]()
     # Anything else a link leads to, such as `/dev/null`, holds no code.
-    if not (path.is_file() or path.is_dir()):
-        return False
-    reached = (path, *path.resolve().parents) if path.is_symlink() else (path,)
+    if path.is_file() or path.is_dir():
+        reached.add(path)
     return any(each.stat().st_uid == user or os.access(each, os.W_OK) for each in reached)
+
+
+def _folders_passed(link: Path) -> set[Path]:
+    """Each folder that's looked in to follow `link`, through each link on the way, as far as there
+    is one: who can write any of them can change what `link` leads to."""
+    passed: set[Path] = set()
+    at, left, links = Path("/"), [*reversed(link.parts[1:])], 0
+    while left and at.is_dir():
+        passed.add(at)
+        name = left.pop()
+        if name == "..":
+            at = at.parent
+        elif (at / name).is_symlink():
+            links += 1
+            if links > MOST_LINKS:
+                raise CouldntCheckError(f"{link} leads through too many links")
+            to = (at / name).readlink()
+            left += reversed(to.parts[1:] if to.is_absolute() else to.parts)
+            at = Path("/") if to.is_absolute() else at
+        else:
+            at /= name
+    return passed
 
 
 def _held_in(places: tuple[Path, ...]) -> Iterator[Path]:

@@ -110,6 +110,36 @@ def test_a_folder_closed_to_the_user_holds_nothing_it_can_write(checked, linked)
     assert checked().answer is Answer.PASSED
 
 
+@pytest.mark.parametrize("ends", ["at a file", "nowhere"])
+def test_a_link_through_a_folder_the_user_can_write_fails(checked, image, tmp_path, ends):
+    """The user can put another link in the middle one's place, or make what it leads to."""
+    middle, end = tmp_path / "open", tmp_path / "closed"
+    middle.mkdir()
+    end.mkdir()
+    if ends == "at a file":
+        (end / "elsewhere.py").write_text("made up")
+        (end / "elsewhere.py").chmod(0o444)
+    (middle / "between.py").symlink_to(end / "elsewhere.py")
+    image.chmod(0o755)
+    (image / "linked.py").symlink_to("../../open/between.py")
+    image.chmod(0o555)
+    end.chmod(0o555)
+    through = checked()
+    middle.chmod(0o555)
+    closed = checked()
+    end.chmod(0o755)
+
+    assert through.answer is Answer.FAILED and "linked.py" in through.reason
+    assert closed.answer is Answer.PASSED
+
+
+def test_a_link_that_leads_to_itself_is_couldnt_check(checked, image):
+    image.chmod(0o755)
+    (image / "round.py").symlink_to("round.py")
+    image.chmod(0o555)
+    assert checked().answer is Answer.COULDNT_CHECK
+
+
 def test_root_fails_whatever_the_code_says(checked):
     assert checked(user=0).answer is Answer.FAILED
 
