@@ -1,0 +1,101 @@
+"""The check that runs inside a built image: its user can't write the installed code. Here it reads
+a made-up image's folders, as the user that runs the tests."""
+
+import os
+
+import pytest
+
+from sds.checks import image_code_check
+from sds.checks.image_code_check import MOST_NAMED, check_image_code, main
+from sds.checks.result import Answer
+from sds.checks.run_check import run_check
+
+USER = 10001
+
+
+@pytest.fixture
+def image(tmp_path):
+    """A folder of code no user can write, under one no user can write."""
+    code = tmp_path / "image" / "app"
+    (code / "lib").mkdir(parents=True)
+    for name in ("lib/one.py", "lib/two.py"):
+        (code / name).write_text("made up")
+        (code / name).chmod(0o444)
+    (code / "null").symlink_to(os.devnull)
+    folders = (code / "lib", code, code.parent)
+    for folder in folders:
+        folder.chmod(0o555)
+    yield code
+    for folder in reversed(folders):
+        folder.chmod(0o755)
+
+
+@pytest.fixture
+def checked(image, monkeypatch):
+    """The check of the made-up image. The folders above it are the test run's own, so only the
+    first of them is the image's."""
+    access = os.access
+    above = set(image.parent.parents)
+    monkeypatch.setattr(os, "access", lambda path, mode: path not in above and access(path, mode))
+    return lambda user=USER: run_check("made up", lambda: check_image_code((image,), user))
+
+
+def test_code_the_user_cant_write_passes(checked):
+    result = checked()
+    assert result.answer is Answer.PASSED, result.reason
+
+
+@pytest.mark.parametrize("path", ["lib/one.py", "lib", ".", ".."])
+def test_a_file_a_folder_or_one_above_that_the_user_can_write_fails(checked, image, path):
+    (image / path).chmod(0o755)
+    result = checked()
+    assert result.answer is Answer.FAILED
+    assert f"{image / path} can be written" in result.reason or path in {".", ".."}
+
+
+def test_a_link_to_a_file_the_user_can_write_fails(checked, image, tmp_path):
+    (tmp_path / "elsewhere.py").write_text("made up")
+    image.chmod(0o755)
+    (image / "linked.py").symlink_to(tmp_path / "elsewhere.py")
+    image.chmod(0o555)
+    result = checked()
+    assert result.answer is Answer.FAILED and "linked.py" in result.reason
+
+
+def test_root_fails_whatever_the_code_says(checked):
+    assert checked(user=0).answer is Answer.FAILED
+
+
+def test_many_are_counted_and_the_first_named(checked, image):
+    (image / "lib").chmod(0o755)
+    for number in range(MOST_NAMED + 5):
+        (image / "lib" / f"made{number}.py").write_text("made up")
+    assert checked().reason.endswith("and 6 more")
+
+
+def test_what_cant_be_looked_at_is_couldnt_check(checked, image, monkeypatch, tmp_path):
+    missing = run_check("made up", lambda: check_image_code((image, tmp_path / "none"), USER))
+    assert missing.answer is Answer.COULDNT_CHECK
+
+    (image / "lib").chmod(0o000)
+    unlisted = checked()
+    assert unlisted.answer is Answer.COULDNT_CHECK and "can't be listed" in unlisted.reason
+    (image / "lib").chmod(0o555)
+
+    class ReadOnly:
+        f_flag = os.ST_RDONLY
+
+    monkeypatch.setattr(os, "statvfs", lambda place: ReadOnly)
+    read_only = checked()
+    assert read_only.answer is Answer.COULDNT_CHECK and "read-only" in read_only.reason
+
+
+def test_only_passed_exits_with_0(checked, image, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(os, "geteuid", lambda: USER)
+    monkeypatch.setattr(image_code_check, "CODE", (image,))
+    assert main() == 0
+    image.chmod(0o755)
+    assert main() == 1
+    monkeypatch.setattr(image_code_check, "CODE", (tmp_path / "none",))
+    assert main() == 3
+    assert "passed" in capsys.readouterr().out

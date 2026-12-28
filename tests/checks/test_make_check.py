@@ -64,6 +64,7 @@ NAMES = (
     "release list",
     "exception text",
     "secret names",
+    "client names",
 )
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.

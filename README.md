@@ -227,8 +227,10 @@ placed.
 - `images/base/Dockerfile` builds nothing. It's the one home of the Python and uv images the three
   are built from, each with its tag and digest; the server kit's probe runs its Python.
 
-The `Images` workflow builds all three for a pull request, and for a push to `main` also pushes them
-to GHCR, tagged by the commit id, with each digest in the job's summary.
+The `Images` workflow builds all three for a pull request, and runs each as its own user to check that
+the user can't write the installed code (rule 3, `src/sds/checks/image_code_check.py`): only passed is
+green. It builds them for a push to `main` too, and pushes them to GHCR, tagged by the commit id, with
+each digest in the job's summary.
 
 ## In CI
 
@@ -314,8 +316,8 @@ entry has the rule's number and what brings its tests:
 
 ```toml
 [[rule]]
-number = 3
-brought_by = "the two-client tests"
+number = 17
+brought_by = "the held onboarding step"
 ```
 
 A house rule's entry is a `[[house_rule]]`. After the rule tests line, `make check` prints how many

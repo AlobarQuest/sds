@@ -1,8 +1,8 @@
 # Owned by this repository. Builds the instance's, Change Manager's, and the landlord's images
-# (Infra Brain 1): on a pull request, to prove they build; on a push to `main`, also pushed to GHCR,
-# tagged by the full commit id and never `latest` (Infra Brain 3), with each pushed image's digest
-# in the job summary (rule 33). The only credential is the job's own GITHUB_TOKEN, and only the push
-# job can write.
+# (Infra Brain 1): on a pull request, to prove they build, and that no image's user can write its
+# code (rule 3); on a push to `main`, also pushed to GHCR, tagged by the full commit id and never
+# `latest` (Infra Brain 3), with each pushed image's digest in the job summary (rule 33). The only
+# credential is the job's own GITHUB_TOKEN, and only the push job can write.
 name: Images
 
 on:
@@ -56,6 +56,12 @@ jobs:
           uv="$(base uv)"
           docker build --pull --build-arg "COMMIT=$COMMIT" --build-arg "PYTHON_IMAGE=$python" \
             --build-arg "UV_IMAGE=$uv" --file "$DOCKERFILE" --tag "$IMAGE" .
+      - name: Check that the image's user can't write its code
+        run: |
+          # Rule 3. As the image's own user, with no network and no secret. A read-only file system
+          # would hide what the user could write without it, so it's never run with one.
+          docker run --rm --network none --entrypoint /app/.venv/bin/python "$IMAGE" \
+            -I -m sds.checks.image_code_check
       - &clean
         name: Clean up
         if: always()
