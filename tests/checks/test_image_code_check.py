@@ -79,6 +79,37 @@ def test_a_link_to_a_file_in_a_folder_the_user_can_write_fails(checked, image, t
     assert result.answer is Answer.FAILED and "linked.py" in result.reason
 
 
+@pytest.fixture
+def linked(image, tmp_path):
+    """A folder outside the code that no user can write, which a link in the code leads to."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "three.py").write_text("made up")
+    (outside / "three.py").chmod(0o444)
+    # A link back, which mustn't be followed for ever.
+    (outside / "back").symlink_to(outside)
+    image.chmod(0o755)
+    (image / "linked").symlink_to(outside)
+    image.chmod(0o555)
+    outside.chmod(0o555)
+    yield outside
+    outside.chmod(0o755)
+
+
+def test_what_a_linked_folder_holds_is_looked_at_too(checked, linked):
+    assert checked().answer is Answer.PASSED
+
+    (linked / "three.py").chmod(0o644)
+    result = checked()
+    assert result.answer is Answer.FAILED
+    assert f"{linked / 'three.py'} can be written" in result.reason
+
+
+def test_a_folder_closed_to_the_user_holds_nothing_it_can_write(checked, linked):
+    linked.chmod(0o000)
+    assert checked().answer is Answer.PASSED
+
+
 def test_root_fails_whatever_the_code_says(checked):
     assert checked(user=0).answer is Answer.FAILED
 
@@ -94,7 +125,7 @@ def test_what_cant_be_looked_at_is_couldnt_check(checked, image, monkeypatch, tm
     missing = run_check("made up", lambda: check_image_code((image, tmp_path / "none"), USER))
     assert missing.answer is Answer.COULDNT_CHECK
 
-    (image / "lib").chmod(0o000)
+    (image / "lib").chmod(0o111)
     unlisted = checked()
     assert unlisted.answer is Answer.COULDNT_CHECK and "can't be listed" in unlisted.reason
     (image / "lib").chmod(0o555)

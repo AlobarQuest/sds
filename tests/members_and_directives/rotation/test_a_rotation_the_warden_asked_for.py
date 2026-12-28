@@ -44,7 +44,8 @@ def test_the_record_reads_it(asked_for):
     rows = rows_for(first)
     row = rows.row_of(first)
 
-    assert row["body"]["why"] == "the Warden asked for it"
+    body = row["body"]
+    assert isinstance(body, dict) and body["why"] == "the Warden asked for it"
     assert rows.entry_of(row | {"number": 1}) == first
 
 

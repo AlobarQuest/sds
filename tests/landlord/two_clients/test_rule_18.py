@@ -7,7 +7,7 @@ until it has its case.
 Every ask names a resource or a launch today. One that names nothing needs its own shape of case,
 which shows that it acts for the asking client alone."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 import pytest
@@ -52,7 +52,7 @@ class Case:
     it. For an ask that names a launch, `own` gives its body for the launch, and what's tried is the
     first client's launch."""
 
-    own: dict[str, object] | Callable[[str], dict[str, object]]
+    own: Mapping[str, object] | Callable[[str], dict[str, object]]
     theirs: dict[str, tuple[object, ...]] = field(default_factory=dict)
 
 
@@ -128,7 +128,7 @@ def test_rule_18_an_ask_that_names_what_is_another_clients_is_refused_with_nothi
     for key, names in theirs.items():
         assert key in own
         for name in names:
-            status, reply = both.ask(path, own | {key: name}, SECOND)
+            status, reply = both.ask(path, {**own, key: name}, SECOND)
             assert (status, is_the_refusal(reply)) == (403, True), (key, name, reply)
             assert both.done() == before, (key, name)
 

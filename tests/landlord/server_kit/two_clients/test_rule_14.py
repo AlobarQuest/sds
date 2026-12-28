@@ -36,15 +36,20 @@ def _plain(key, value):
     return b64decode(value).decode() if key in ENCODED else value
 
 
+def _unordered(held):
+    """What has no order, as keys: a client's own name can change where one sorts."""
+    return dict.fromkeys(map(str, held), "")
+
+
 def _container(box):
     return {
         "image": box.image,
         "limits": (box.cpu_millicores, box.memory_mib),
-        "networks": sorted(box.networks),
+        "networks": _unordered(box.networks),
         "addresses": {name: str(address) for name, address in sorted(box.addresses.items())},
         "environment": box.environment,
-        "hosts": sorted(box.hosts),
-        "mounts": sorted(box.mounts),
+        "hosts": _unordered(box.hosts),
+        "mounts": _unordered(box.mounts),
         "least access": box.least_access,
         "files": {
             path: (data.decode(), mode, owner) for path, (data, mode, owner) in box.files.items()
@@ -64,16 +69,22 @@ def undone(text):
     return text.replace(THE_SECONDS, MADE_UP)
 
 
-def lines(text):
-    """The lines, so a failure shows which: sorted, since a name can move one."""
-    return sorted(line.rstrip(",") for line in text.splitlines())
-
-
 def test_rule_14_two_clients_differ_only_in_their_settings_and_secrets(clients):
     first, second = (as_text(everything(world), world) for world in clients)
 
     assert first != second
-    assert lines(undone(second)) == lines(first)
+    assert json.loads(undone(second)) == json.loads(first)
+
+
+def test_rule_14_two_containers_with_each_others_limits_are_found(clients):
+    limits = {
+        (box.cpu_millicores, box.memory_mib): box for box in clients.second.server.boxes.values()
+    }
+    (one, a), (other, b) = list(limits.items())[:2]
+    (a.cpu_millicores, a.memory_mib), (b.cpu_millicores, b.memory_mib) = other, one
+    first, second = (as_text(everything(world), world) for world in clients)
+
+    assert json.loads(undone(second)) != json.loads(first)
 
 
 def test_rule_14_two_clients_run_the_same_images_by_the_same_compose_file(clients):

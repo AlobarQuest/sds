@@ -26,6 +26,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.coolify import Coolify
 from tests.landlord.conftest import (
     COMMIT,
+    FakeDocker,
     FakeTokens,
     fake_launches,
     made_up_credential,
@@ -89,10 +90,11 @@ def landlord_creates(world, folder):
     write_hashes(folder / "hashes.json", credentials)
     token = HeldToken(SecretValue(SECRETS["coolify_token"]))
     asks = Outbound(ForTheLandlord(world.coolify), sleep=lambda _: None)
-    launches = fake_launches(folder)
-    launches.docker.networks_ |= {
+    docker = FakeDocker(folder / "docker")
+    docker.networks_ |= {
         each: (network.subnets[0], {}) for each, network in world.server.networks_.items()
     }
+    launches = fake_launches(folder, docker=docker)
     app = {
         "resource": APP,
         "repository": f"{name}-member",
