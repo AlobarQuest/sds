@@ -50,13 +50,30 @@ def test_a_file_a_folder_or_one_above_that_the_user_can_write_fails(checked, ima
     (image / path).chmod(0o755)
     result = checked()
     assert result.answer is Answer.FAILED
-    assert f"{image / path} can be written" in result.reason or path in {".", ".."}
+    assert f"{os.path.normpath(image / path)} can be written" in result.reason
+
+
+def test_code_the_user_owns_fails_though_its_mode_lets_no_one_write(checked, image):
+    result = checked(user=(image / "lib").stat().st_uid)
+    assert result.answer is Answer.FAILED
+    assert f"{image / 'lib' / 'one.py'} can be written" in result.reason
 
 
 def test_a_link_to_a_file_the_user_can_write_fails(checked, image, tmp_path):
     (tmp_path / "elsewhere.py").write_text("made up")
     image.chmod(0o755)
     (image / "linked.py").symlink_to(tmp_path / "elsewhere.py")
+    image.chmod(0o555)
+    result = checked()
+    assert result.answer is Answer.FAILED and "linked.py" in result.reason
+
+
+def test_a_link_to_a_file_in_a_folder_the_user_can_write_fails(checked, image, tmp_path):
+    (tmp_path / "open").mkdir()
+    (tmp_path / "open" / "elsewhere.py").write_text("made up")
+    (tmp_path / "open" / "elsewhere.py").chmod(0o444)
+    image.chmod(0o755)
+    (image / "linked.py").symlink_to(tmp_path / "open" / "elsewhere.py")
     image.chmod(0o555)
     result = checked()
     assert result.answer is Answer.FAILED and "linked.py" in result.reason

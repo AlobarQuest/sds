@@ -4,7 +4,8 @@
 It looks at every file and folder of `CODE`, where the image installs its code, SDS's and Python's
 and the tools' it calls, and at each folder above them, since who can write a folder can put another
 in its place. One the user can write fails, and so does a user that's root, who can write them all.
-A link is judged by what it leads to.
+One the user owns fails whatever its mode, since its owner can change that. A link is judged by what
+it leads to and the folders above that; what a folder outside `CODE` holds isn't looked at.
 
 It's couldn't check when one of `CODE` isn't there, when a folder can't be listed, or when the file
 system is read-only: that hides what would be writable without it.
@@ -34,12 +35,19 @@ def check_image_code(places: tuple[Path, ...], user: int) -> Found:
     writable: list[str] = []
     for path in _held_in(places):
         looked += 1
-        # Anything else a link leads to, such as `/dev/null`, holds no code.
-        if (path.is_file() or path.is_dir()) and os.access(path, os.W_OK):
+        if _can_write(path, user):
             writable.append(f"{path} can be written by the image's user")
     more = len(writable) - MOST_NAMED
     named = writable[:MOST_NAMED] + ([f"and {more} more"] if more > 0 else [])
     return Found(looked, "files and folders", tuple(named))
+
+
+def _can_write(path: Path, user: int) -> bool:
+    # Anything else a link leads to, such as `/dev/null`, holds no code.
+    if not (path.is_file() or path.is_dir()):
+        return False
+    reached = (path, *path.resolve().parents) if path.is_symlink() else (path,)
+    return any(each.stat().st_uid == user or os.access(each, os.W_OK) for each in reached)
 
 
 def _held_in(places: tuple[Path, ...]) -> Iterator[Path]:

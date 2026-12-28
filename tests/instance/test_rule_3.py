@@ -146,11 +146,16 @@ def test_rule_3_an_image_whose_user_could_write_its_code_is_found(old, new, prob
 def _script():
     """The step's script, from the job that builds a pull request's images."""
     build = WORKFLOW.partition("\n  build:\n")[2].partition("\n  push:\n")[0]
-    before, named, step = build.partition(f"      - name: {STEP}\n")
-    assert named and before.rstrip().endswith("."), "it comes after the build"
+    before, named, step = build.partition(f"        name: {STEP}\n")
+    assert named and "- &build\n" in before and before.endswith("      - &code\n")
     return textwrap.dedent(
         step.partition("        run: |\n")[2].partition("\n      - ")[0],
     )
+
+
+def test_rule_3_an_image_is_checked_before_it_is_pushed():
+    push = WORKFLOW.partition("\n  push:\n")[2]
+    assert "\n      - *build\n      - *code\n      - name: Push\n" in push
 
 
 @pytest.mark.parametrize("exits", [0, 1, 3, 125])

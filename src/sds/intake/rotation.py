@@ -9,8 +9,8 @@ client and the fact's own name, so the same fact sent again finds the work it st
 nothing (rule 21).
 
 What arrives is checked before the record sees it (rule 30): it's a `RotationFact`, by a module, at
-a time with a zone, its secret one SDS rotates (`ROTATED`), its reason one of
-those two (`REPORTED`), and its client and fact's name text the record can keep.
+a time with a zone, its secret one SDS rotates (`ROTATED`), its reason that it's exposed or past its
+age (`REPORTED`), and its client and fact's name text the record can keep.
 
 A rotation is open until it's finished, closed, or cancelled: stopped or stuck work is open, and the
 Warden is raised to it already. A secret past its age that has any rotation open finds that work and

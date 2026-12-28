@@ -229,8 +229,8 @@ placed.
 
 The `Images` workflow builds all three for a pull request, and runs each as its own user to check that
 the user can't write the installed code (rule 3, `src/sds/checks/image_code_check.py`): only passed is
-green. It builds them for a push to `main` too, and pushes them to GHCR, tagged by the commit id, with
-each digest in the job's summary.
+green. For a push to `main` it builds and runs them the same way, and then pushes them to GHCR, tagged
+by the commit id, with each digest in the job's summary.
 
 ## In CI
 

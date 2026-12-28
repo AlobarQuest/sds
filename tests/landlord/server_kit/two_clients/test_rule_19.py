@@ -44,7 +44,7 @@ BUILT = {
 NO_PUSH_DEPLOYS = {"is_auto_deploy_enabled": False}
 # What Coolify takes to publish a resource's port on the server, or to put it on more networks.
 PUBLISHES = ("ports_mappings", "public_port", "is_public", "connect_to_docker_network")
-DOCKERS_OPTIONS = re.compile(r"(?:^|\s)(?:-p|-P|--publish|--publish-all|--net|--network)\b")
+DOCKERS_OPTIONS = re.compile(r"(?:^|\s)(?:-[pP]|--(?:publish|publish-all|net|network)\b)")
 COMPOSES_KEYS = re.compile(r"^\s*(?:ports|networks|network_mode):", re.M)
 
 
