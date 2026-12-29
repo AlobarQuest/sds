@@ -1,5 +1,5 @@
-"""The model station's adapter for the Warden's Claude subscription, for ProtoClient (D-170; rules
-13, 23, 30, 33).
+"""The model station's adapter for the Warden's Claude subscription, which any instance's setting
+can pick (D-170; rules 13, 23, 30, 33).
 
 `ClaudeSubscription(model, token, *, timeout, run=run_the_cli)`: the model, a setting; `token`,
 which reads the subscription's token from the store at each send

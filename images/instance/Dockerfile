@@ -16,7 +16,9 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
-RUN uv sync --frozen --no-dev --no-editable
+# uv leaves its lock where any user can write it, and nothing in `/app` is the image's user's to write
+# (rule 3).
+RUN uv sync --frozen --no-dev --no-editable && rm /app/.venv/.lock
 
 FROM ${PYTHON_IMAGE}
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin sds \

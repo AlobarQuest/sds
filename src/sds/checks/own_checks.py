@@ -10,6 +10,7 @@ from pathlib import Path
 
 import sds
 from sds.checks.area_check import check_areas
+from sds.checks.client_names_check import check_client_names
 from sds.checks.exception_text_check import check_exception_text
 from sds.checks.image_pins_check import check_image_pins
 from sds.checks.pins_check import check_pins
@@ -44,6 +45,7 @@ CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("release list", check_release_list),
     ("exception text", check_exception_text),
     ("secret names", check_secret_names),
+    ("client names", check_client_names),
 )
 EXIT_CODES = {Answer.PASSED: 40, Answer.FAILED: 41, Answer.COULDNT_CHECK: 43}
 

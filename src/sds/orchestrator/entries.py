@@ -148,6 +148,8 @@ class Happened(Entry):
 class WhyRotate(Enum):
     EXPOSED = "the secret is exposed"
     PAST_ITS_AGE = "the secret is past its rotation age"
+    # Read one release before it's written.
+    THE_WARDEN_ASKED = "the Warden asked for it"
 
 
 @dataclass(frozen=True, kw_only=True)

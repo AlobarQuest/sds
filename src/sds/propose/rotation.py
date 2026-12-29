@@ -17,6 +17,9 @@ from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 RESTATEMENT: Final = {
     WhyRotate.EXPOSED: "SDS's own secret {secret} is exposed, so it's rotated at once.",
     WhyRotate.PAST_ITS_AGE: "SDS's own secret {secret} is past its rotation age, so it's rotated.",
+    WhyRotate.THE_WARDEN_ASKED: (
+        "SDS's own secret {secret} is rotated because App Wardens asked for it."
+    ),
 }
 
 

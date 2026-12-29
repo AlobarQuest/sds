@@ -9,8 +9,8 @@ client and the fact's own name, so the same fact sent again finds the work it st
 nothing (rule 21).
 
 What arrives is checked before the record sees it (rule 30): it's a `RotationFact`, by a module, at
-a time with a zone, its secret one SDS rotates (`ROTATED`), and its client and fact's name text the
-record can keep.
+a time with a zone, its secret one SDS rotates (`ROTATED`), its reason that it's exposed or past its
+age (`REPORTED`), and its client and fact's name text the record can keep.
 
 A rotation is open until it's finished, closed, or cancelled: stopped or stuck work is open, and the
 Warden is raised to it already. A secret past its age that has any rotation open finds that work and
@@ -26,7 +26,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Final, Protocol
 
 import structlog
 
@@ -50,6 +50,9 @@ from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
 from sds.orchestrator.stages import Stage
 from sds.record.work_list import Gist, UnreadWork
 
+# Why a module reports a secret. The record reads one more reason, the Warden's own ask, one release
+# before anything writes it (rule 29).
+REPORTED: Final = frozenset({WhyRotate.EXPOSED, WhyRotate.PAST_ITS_AGE})
 LOG = structlog.get_logger(__name__)
 
 
@@ -129,7 +132,7 @@ def _not_whole(reported: RotationFact) -> str:
     return wrong_or_blank(
         ("its client", is_text(reported.client)),
         ("its secret", reported.secret in ROTATED),
-        ("why", type(reported.why) is WhyRotate),
+        ("why", type(reported.why) is WhyRotate and reported.why in REPORTED),
         ("its name", is_text(reported.fact)),
         ("its actor", type(by) is Actor and type(by.kind) is ActorKind and is_text(by.name)),
         ("its time", type(reported.at) is datetime and has_a_zone(reported.at)),

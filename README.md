@@ -48,7 +48,7 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, release list, exception text, and secret names, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, release list, exception text, secret names, and client names, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -202,6 +202,16 @@ inventory, and when an entry in the inventory isn't used. It notes where a name 
 - `src/sds/checks/secret_names_check.py` says what it follows.
 - `src/sds/identity_and_secrets/inventory.py` is the inventory.
 
+The client names check fails when a file in `src/`, `images/`, or `deploy/`, or its path, holds a
+client's name: instances differ only in settings and secrets (rule 14). A finding names the file and
+the line. It gives couldn't check when the list can't be read, when one of the three folders holds no
+file, or when a file can't be read.
+
+- `src/sds/checks/client_names.toml` is the list: the tests' two made-up clients, and App Wardens'
+  own. A real client's name never goes there, because this repository is public.
+- The list and `deploy/server/server.example.toml`, an example of a settings file, are the only files
+  left out.
+
 ## Images
 
 Three images are built from the repository's root, each with the full commit id, `COMMIT`, and the
@@ -217,8 +227,10 @@ placed.
 - `images/base/Dockerfile` builds nothing. It's the one home of the Python and uv images the three
   are built from, each with its tag and digest; the server kit's probe runs its Python.
 
-The `Images` workflow builds all three for a pull request, and for a push to `main` also pushes them
-to GHCR, tagged by the commit id, with each digest in the job's summary.
+The `Images` workflow builds all three for a pull request, and runs each as its own user to check that
+the user can't write the installed code (rule 3, `src/sds/checks/image_code_check.py`): only passed is
+green. For a push to `main` it builds and runs them the same way, and then pushes them to GHCR, tagged
+by the commit id, with each digest in the job's summary.
 
 ## In CI
 
@@ -304,8 +316,8 @@ entry has the rule's number and what brings its tests:
 
 ```toml
 [[rule]]
-number = 3
-brought_by = "the two-client tests"
+number = 17
+brought_by = "the held onboarding step"
 ```
 
 A house rule's entry is a `[[house_rule]]`. After the rule tests line, `make check` prints how many
