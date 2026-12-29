@@ -123,6 +123,12 @@ def test_rule_3_an_images_user_isnt_root_and_owns_no_code(name):
     assert problems_of(image, OWNED[name]) == []
 
 
+@pytest.mark.parametrize("name", OWNED)
+def test_rule_3_the_lock_uv_leaves_for_anyone_to_write_isnt_in_the_image(name):
+    [sync] = [line for line in dockerfile(name).splitlines() if line.startswith("RUN uv sync")]
+    assert sync.endswith(" && rm /app/.venv/.lock")
+
+
 @pytest.mark.parametrize(
     ("old", "new", "problem"),
     [
