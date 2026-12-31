@@ -1,4 +1,4 @@
-"""Puts SDS on one server for one named client, from that server's settings file (rule 15): the
+"""Puts SDS on a server for one named client, from that client's settings file (rule 15): the
 firewall's boot service, the client's networks, the landlord, the record's database, the landlord's
 list, which names the record so that it can be backed up, the landlord's secrets, the instance,
 Change Manager, and the timer of the put-back pass. Run it on the server, as root, from the root of
@@ -7,17 +7,21 @@ this repository:
     .venv/bin/python deploy/server/kit.py <settings file>
 
 `docs/operations/server-run.md` says how to make the settings file, what a person does, and how to
-undo a run. Nothing is made until the settings are read whole (rule 20) and the reserved address
-range is known to be free. Each step looks before it acts, so running it again goes on from where
-it stopped, and a run with nothing left to do changes nothing.
+undo a run. A second client's instance is made on the same server by a run with that client's own
+file. The clients share one landlord, one firewall, and one timer, so a run compares its file with
+every other client's first, and changes nothing where they don't fit together (`kit_others`).
+
+Nothing is made until the settings are read whole (rule 20) and the reserved address range is known
+to be free. Each step looks before it acts, so running it again goes on from where it stopped, and a
+run with nothing left to do changes nothing.
 
     .venv/bin/python deploy/server/kit.py --check <settings file>
 
 changes nothing. It says how a run names the record on the landlord's list, and checks the reserved
-range, whether the firewall lets a client's containers ask their DNS servers, who is on the client's
-networks, whether the list names the record, whether the record can be backed up, whether the
-landlord's own state is, and the put-back pass (`put_back.py`): its timer, a pause, and the last
-pass that finished.
+range, whether the client fits beside the server's other clients, whether the firewall lets a
+client's containers ask their DNS servers, who is on the client's networks, whether the list names
+the record, whether the record can be backed up, whether the landlord's own state is, and the
+put-back pass (`put_back.py`): its timer, a pause, and the client's last pass that finished.
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
@@ -46,7 +50,6 @@ from kit_landlord import (
     landlords_files,
     landlords_readiness,
     landlords_secrets,
-    nobody_elses,
     place_in_coolify,
     read_the_secrets,
     states_backup_check,
@@ -64,6 +67,7 @@ from kit_networks import (
     range_check,
     standing_landlord,
 )
+from kit_others import clients_check, clients_on_the_server, follow_the_file, keep_the_places
 from kit_record import (
     BACKUPS,
     LISTED,
@@ -99,12 +103,15 @@ THE_LIST: Final = "landlord's list"
 STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("reserved range", check_the_range),
     ("probe's private address", check_the_private_address),
-    ("landlord's one client", nobody_elses),
+    ("moved settings file", follow_the_file),
+    ("clients on the server", clients_on_the_server),
     ("standing networks", check_the_standing_networks),
     # Before the firewall, whose rules would cut a container off from a private DNS server.
     ("clients' DNS", check_the_dns),
     ("secrets", read_the_secrets),
     ("images", images),
+    # Before anything is made for the client, so that every other run knows of it from then on.
+    ("settings file's place", keep_the_places),
     ("firewall", firewall),
     ("networks", networks),
     ("place in Coolify", place_in_coolify),
@@ -184,7 +191,11 @@ def run(kit: Kit) -> int:
 
 def results_of(kit: Kit) -> list[Result]:
     """Each check's answer. They need no secret and change nothing."""
-    results = [range_check(kit.server, kit.settings.server["reserved_range"]), dns_check(kit)]
+    results = [
+        range_check(kit.server, kit.settings.server["reserved_range"]),
+        clients_check(kit),
+        dns_check(kit),
+    ]
     try:
         found = standing_landlord(kit.server, kit.settings)
     except (StopRun, VendorFailed) as error:
@@ -217,7 +228,7 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(prog="kit.py", description="Put SDS on this server.")
     parser.add_argument(CHECK, action="store_true", help="change nothing, and check")
-    parser.add_argument("settings", type=Path, help="this server's settings file")
+    parser.add_argument("settings", type=Path, help="the client's settings file")
     given = parser.parse_args(argv)
     act = check if given.check else run
     return on_the_server(given.settings, act, kit_for, user, lock, wait)

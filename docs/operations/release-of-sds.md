@@ -63,6 +63,11 @@ added, as [the approved releases](releases.md) says, before step 1 below: a serv
    the Bitwarden secret it names until you won't take [the way back](#the-way-back), since the last release's kit
    reads it by `<settings file>.last`. Then delete it.
 
+   **With more than one client on the server,** steps 2 to 4 are for every client: set each one's stop, keep each
+   settings file, and change `landlord`, and each new setting, in all of them. The kit compares them, and stops while
+   they differ. Then do [the landlord](#1-the-landlord) once, with any client's file, and each step after it for one
+   client at a time.
+
 ## 1. The landlord
 
 Remove its container, and run the kit. Its state and its secrets are on its volumes, which stay.
@@ -278,6 +283,10 @@ Never take a migration back.
    says what happens to that member. The last release doesn't know that the app is the member's, so its `sds-onboard`
    would propose turning the app's features off.
 
+   **Don't go back while the server has more than one client,** either. The last release's kit serves one: it stops
+   at `landlord's one client`, and changes nothing of the landlord's. So add a second client only once you won't take
+   the way back from this release.
+
    Clear the stop, let them finish, and set the stop again. Clearing the stop doesn't end a rotation that's stuck: see
    [A rotation that's stuck](exposed-secret.md#a-rotation-thats-stuck).
 2. Remove both containers:
@@ -316,10 +325,10 @@ the last release's landlord reads the state the new one wrote. Three things are 
   docker exec <landlord> grep -n role /var/lib/sds-landlord/clients.toml
   ```
 
-  If it still gives a line, such as when more than one client is on the list and the kit leaves it alone, take each
+  If it still gives a line, take each
   `role` out with [the list's own command](server-run.md#changing-the-landlords-list), and look again. Never edit the
   file in place. Without a `role`, a rotation of the record's password couldn't check, and changes nothing. The new
-  release's kit writes it again when you go forward; for another client, put it back with the command.
+  release's kit writes it again when you go forward, for each client by a run with its file.
 - **When each client's credential was made.** The last landlord leaves that file as it is, and doesn't watch the
   ages. A credential it makes has no known time, so the new landlord raises that one until there's another.
 

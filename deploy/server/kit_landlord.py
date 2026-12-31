@@ -1,15 +1,18 @@
 """The kit's steps for the landlord: the images, the client's place in Coolify, the landlord itself,
 a Coolify service made from `landlord.compose.yaml` that holds the hosting credential (rule 18), and
-its list, once the record that the list names is made. The landlord joins the client's landlord
-network after each start, since Coolify makes its container on the service's own network alone. Its
-secrets come last, once its list says whose it is, and then its buckets file, so that no bucket is
-there without its credential.
+its list, once the record that the list names is made. A server has one landlord, which each client
+on it shares: a run changes its own client's part of the list, and keeps every other part as it is.
+The landlord joins each client's landlord network after each start, since Coolify makes its
+container on the service's own network alone. Its secrets come last, once its list says whose it is,
+and then its buckets file, so that no bucket is there without its credential.
 
 And a check of the backup of the landlord's own state, which changes nothing: a person makes its
 bucket (`docs/operations/landlord-backups.md`)."""
 
+import json
 import tomllib
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 from kit_backups import buckets_file
 from kit_derived import (
@@ -21,9 +24,10 @@ from kit_derived import (
     LAUNCHES_FOLDER,
     STATE,
     landlords_environment,
-    landlords_list,
+    landlords_part,
+    whole_list,
 )
-from kit_networks import HERE, check_not_anothers, join
+from kit_networks import CLIENT_LABEL, HERE, LANDLORDS, PURPOSE_LABEL, join
 from kit_run import (
     EXEC_CAP,
     EXEC_LIMIT,
@@ -57,6 +61,28 @@ MOUNTS: Final = frozenset(
 COOLIFYS_NETWORK: Final = "coolify"
 STATE_MODE: Final = 0o600
 CHANGE_LIST: Final = "sds.landlord.change_list"
+# Checks a new list as `CHANGE_LIST` does, beside the landlord's records of what it created, and
+# puts nothing in place. It's given the folder of those records and the names served on the server.
+CHECK_LIST: Final = """
+import json, sys
+from pathlib import Path
+from sds.checks.result import Answer
+from sds.landlord.client_list import good_clients
+from sds.landlord.clients import ListError
+from sds.landlord.created import read_records
+from sds.landlord.journal import Journal, JournalError
+
+answer, problems = Answer.PASSED, []
+try:
+    created = read_records(Journal(Path(sys.argv[1]))).for_everyone()
+    good_clients(sys.stdin.buffer.read(), created, json.loads(sys.argv[2]))
+except ListError as error:
+    answer, problems = Answer.FAILED, list(error.problems)
+except JournalError as error:
+    answer, problems = Answer.COULDNT_CHECK, [str(error)]
+print(json.dumps(dict(answer=answer.value, problems=problems)))
+sys.exit(answer is not Answer.PASSED)
+"""
 STATES_BACKUP: Final = "landlord's state's backup"
 # Prints what the landlord's health gives under one name. It's a 503, with the same body, while any
 # check hasn't passed.
@@ -68,14 +94,6 @@ except urllib.error.HTTPError as error:
     reply = error
 print(json.load(reply)[sys.argv[2]])
 """
-
-
-def nobody_elses(kit: Kit) -> bool:
-    """No landlord on the server serves another client: this one's settings and range would replace
-    that client's. Checked before anything is changed."""
-    for container in kit.server.named("landlord-"):
-        check_nobody_elses(kit, container)
-    return False
 
 
 def read_the_secrets(kit: Kit) -> bool:
@@ -185,12 +203,21 @@ def _sockets_group(kit: Kit) -> int:
 
 
 def landlords_files(kit: Kit) -> bool:
-    """The landlord's place on the client's landlord network, which says whose it is until its list
-    does, and its launches' folder; then it answers. A landlord with no container until this run may
-    have another client's list on its volume, so that's looked at again first."""
+    """The landlord's place on each client's landlord network, and its launches' folder; then it
+    answers. A landlord with no container until this run may have a client on the list on its volume
+    that nothing else named, so that's looked at first."""
     server, container = kit.server, kit.landlord
-    check_nobody_elses(kit, container)
-    changed = join(server, container, kit.names.landlord_network)
+    known = {kit.settings.name, *(each.name for each in kit.others)}
+    if unknown := sorted(clients_on(server, container, kit.settings.name).keys() - known):
+        raise couldnt_check(
+            f"the landlord's list holds {', '.join(unknown)}, whose settings weren't compared with"
+            " these: run this again"
+        )
+    changed = False
+    for each in server.every_network():
+        whose, purpose = each.labels.get(CLIENT_LABEL), each.labels.get(PURPOSE_LABEL)
+        if whose in known and purpose == LANDLORDS:
+            changed = join(server, container, each.name) or changed
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
         changed = True
@@ -199,14 +226,31 @@ def landlords_files(kit: Kit) -> bool:
 
 
 def the_list(kit: Kit) -> bool:
-    """The landlord's list, which it reads at each ask. It names the record by its database's uuid
-    in Coolify, so it's written after that's made and only then, and never without the record."""
-    listed = landlords_list(kit.settings, kit.project, kit.destinations, kit.record)
-    if kit.server.read_file(kit.landlord, CLIENTS_FILE) == listed.encode():
+    """The client's part of the landlord's list, which it reads at each ask. It names the record by
+    its database's uuid in Coolify, so it's written after that's made and only then, and never
+    without the record."""
+    name = kit.settings.name
+    part = landlords_part(kit.settings, kit.project, kit.destinations, kit.record)
+    parts = clients_on(kit.server, kit.landlord, name)
+    in_place = kit.server.read_file(kit.landlord, CLIENTS_FILE) is not None
+    if in_place and parts.get(name) == part:
         return False
-    check_nobody_elses(kit, kit.landlord)
-    _change_list(kit, listed)
+    command = ["docker", "exec", "-i", kit.landlord, PYTHON, "-m", CHANGE_LIST]
+    _ask_of_the_list(kit, command, parts | {name: part}, "the landlord's list wasn't changed")
     return True
+
+
+def check_the_part(kit: Kit, landlord: str, part: Mapping[str, Any]) -> None:
+    """Stops when the landlord wouldn't take the client's `part` beside the other clients' and its
+    own records of what it created for them, such as an app. One that isn't running, or isn't of the
+    pinned image, is a later step's to start or to refuse."""
+    found = kit.runs(landlord)
+    if found is None or found.image != kit.settings.images[LANDLORD]:
+        return
+    name, served = kit.settings.name, json.dumps(kit.settings.server["served_here"])
+    parts = clients_on(kit.server, landlord, name) | {name: part}
+    command = ["docker", "exec", "-i", landlord, PYTHON, "-c", CHECK_LIST, LAUNCHES_FOLDER, served]
+    _ask_of_the_list(kit, command, parts, "the landlord wouldn't take the client")
 
 
 def landlords_secrets(kit: Kit) -> bool:
@@ -237,16 +281,21 @@ def _place_the_buckets(kit: Kit) -> bool:
     return True
 
 
-def _change_list(kit: Kit, listed: str) -> None:
-    """Puts `listed` in place by the landlord's own command, which checks it whole first."""
-    ran = kit.server.run(["docker", "exec", "-i", kit.landlord, PYTHON, "-m", CHANGE_LIST], listed)
+def _ask_of_the_list(kit: Kit, command: list[str], parts: Mapping[str, Any], what: str) -> None:
+    """Gives the list of `parts` to a command that runs the landlord's own check of it whole. `what`
+    says what wasn't done when it answers anything but passed."""
+    try:
+        listed = whole_list(parts)
+    except TypeError:
+        raise failed("the landlord's list holds a value that's none of its own shape") from None
+    ran = kit.server.run(command, listed)
     if ran.code != 0:
         said = object_from((ran.output.splitlines() or [""])[-1]) or {}
         problems = said.get("problems")
         named = isinstance(problems, list) and "; ".join(map(str, problems))
         why = named or f"it exited {ran.code}"
         answer = failed if said.get("answer") == Answer.FAILED.value else couldnt_check
-        raise answer(f"the landlord's list wasn't changed: {why}")
+        raise answer(f"{what}: {why}")
 
 
 def landlords_readiness(kit: Kit) -> bool:
@@ -286,20 +335,34 @@ def states_backup_check(server: Server, _: KitSettings, landlord: str) -> Result
     return Result(STATES_BACKUP, Answer.COULDNT_CHECK, reason)
 
 
-def check_nobody_elses(kit: Kit, container: str) -> None:
-    """Stops when a landlord is another client's: it's on that client's network, which it joins
-    before it has a list; or its list, the one in place or the last good one it still uses while
-    that is bad, holds that client, which writing it would drop."""
-    found = kit.server.inspect(container)
-    check_not_anothers(kit, () if found is None else found.networks, "the landlord")
-    for path in (CLIENTS_FILE, f"{LAUNCHES_FOLDER}/{KEPT}"):
-        held = kit.server.read_file(container, path)
-        try:
-            clients = tomllib.loads((held or b"").decode()).get("clients", {})
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-            raise failed(f"the landlord's list can't be read: {type(error).__name__}") from None
-        if set(clients) - {kit.settings.name}:
-            raise failed("the landlord's list holds another client; it's left as it is")
+def clients_on(server: Server, landlord: str, ours: str) -> dict[str, Any]:
+    """Each client's part of the landlord's list: the one in place, or the last good one when
+    there's none. Stops when the last good one, which the landlord uses while the one in place is
+    bad, holds a client other than `ours` that the one in place doesn't: a change would drop it."""
+    in_place, kept = (
+        _parts(server.read_file(landlord, path))
+        for path in (CLIENTS_FILE, f"{LAUNCHES_FOLDER}/{KEPT}")
+    )
+    if in_place is None:
+        return kept or {}
+    if lost := sorted((kept or {}).keys() - in_place.keys() - {ours}):
+        raise failed(
+            f"the landlord's last good list holds {', '.join(lost)}, and the one in place doesn't;"
+            " both are left as they are"
+        )
+    return in_place
+
+
+def _parts(held: bytes | None) -> dict[str, Any] | None:
+    if held is None:
+        return None
+    try:
+        clients = tomllib.loads(held.decode()).get("clients", {})
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise failed(f"the landlord's list can't be read: {type(error).__name__}") from None
+    if not isinstance(clients, dict):
+        raise failed("the landlord's list can't be read: its clients aren't a table")
+    return clients
 
 
 def place(kit: Kit, container: str, name: str, value: str) -> bool:

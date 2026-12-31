@@ -50,8 +50,8 @@ role = "sds_running"
 `landlord's list`, as soon as it has made the record's database or found it: `<client>-record`, the uuid
 Coolify gives that database, and `record_database` and `record_role` from the settings file. The kit writes the list in that
 step alone, so it never writes one without the record. A list from an earlier kit gets it at the next
-run, and a record changed by hand is put back to these values. For a client the kit doesn't serve, a
-person adds the table with
+run, and a record changed by hand is put back to these values. The kit does this for
+each client that has a settings file. For any other, a person adds the table with
 [the command that changes the list](server-run.md#changing-the-landlords-list).
 
 **When a record is backed up.** The instance asks for it each night

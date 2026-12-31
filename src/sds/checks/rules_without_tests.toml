@@ -3,9 +3,5 @@
 # [[house_rule]].
 
 [[rule]]
-number = 15
-brought_by = "the two-client tests"
-
-[[rule]]
 number = 17
 brought_by = "the held onboarding step"

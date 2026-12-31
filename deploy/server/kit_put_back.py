@@ -1,6 +1,7 @@
 """One put-back pass: what a container lacks once Coolify has replaced it, put back with no person
-there (HQ decision D-182). It uses the kit's own placing functions, for the client and the landlord
-the settings file names, and does far less than a run of the kit:
+there (HQ decision D-182). It uses the kit's own placing functions, for the client the settings file
+names and the landlord, which each client on the server shares, and does far less than a run of the
+kit:
 
 - It never creates, deploys, or resizes anything, and it asks Coolify nothing.
 - It issues one thing: an instance with no landlord credential gets a new one, which the landlord
@@ -31,7 +32,7 @@ from kit_derived import (
     instances_settings,
 )
 from kit_instance import place_settings, restart_mark, stop_switch
-from kit_landlord import check_nobody_elses, check_the_landlord, place
+from kit_landlord import check_the_landlord, place
 from kit_networks import check_not_anothers, join, standing_landlord, write_if_other
 from kit_record import SETTINGS_FILE
 from kit_run import Kit, StopRun, check_runs_as_given, couldnt_check, failed
@@ -148,17 +149,15 @@ def _checked(kit: Kit, container: str, part: str) -> Details:
         raise couldnt_check(f"{container} is stopped; it's left as it is")
     if kit.names.instance_network not in found.networks and part != LANDLORD:
         raise failed(f"{container} isn't on the client's network; it's left as it is")
-    check_not_anothers(kit, found.networks, container)
+    check_not_anothers(kit, found.networks, container, is_the_landlord=part == LANDLORD)
     check = check_the_landlord if part == LANDLORD else check_runs_as_given
     check(found, kit.settings.images[part], kit.settings.limits[part])
     return found
 
 
 def _landlord(kit: Kit) -> Details:
-    """The landlord, once its list says it's this client's: with no list, it may be anybody's, or
-    wait for a restore."""
+    """The landlord, once its list holds this client: with no list, it may wait for a restore."""
     found = _checked(kit, standing_landlord(kit.server, kit.settings), LANDLORD)
-    check_nobody_elses(kit, found.id)
     listed = kit.server.read_file(found.id, CLIENTS_FILE)
     if listed is None:
         raise couldnt_check("the landlord has no list; it's left as it is")

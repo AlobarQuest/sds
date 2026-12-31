@@ -11,7 +11,7 @@ from kit_run import WAIT
 from kit_server import Ran
 
 from sds.landlord.client_list import KEPT
-from tests.landlord.server_kit.conftest import EXAMPLE, world_for
+from tests.landlord.server_kit.conftest import CLIENTS_FILE, EXAMPLE, world_for
 from tests.landlord.server_kit.test_rule_35 import RUNBOOK
 
 
@@ -161,9 +161,9 @@ def test_another_client_on_the_landlords_list_is_never_dropped(world):
     other = b"[clients.somebody-else]\n"
     files[path] = (other, 0o600, (0, 0))
     code, lines, changes = world.run()
-    assert (code, changes) == (1, [])
-    assert "another client" in lines[-2]["reason"]
-    assert lines[-1]["at"] == "landlord's one client"
+    assert (code, changes) == (3, [])
+    assert "run the kit for somebody-else first" in lines[-2]["reason"]
+    assert lines[-1]["at"] == "clients on the server"
     assert files[path][0] == other
 
 
@@ -299,16 +299,30 @@ def test_a_list_not_changed_stops_the_run_and_says_why(world, monkeypatch, said,
     assert reason in lines[-2]["reason"]
 
 
-def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_place_is_bad(world):
+@pytest.mark.parametrize(
+    ("in_place", "exits", "reason"),
+    [
+        (None, 3, "run the kit for somebody-else first"),
+        (b"[clients.testclient]\n", 1, "last good list holds somebody-else"),
+        (b"not toml [", 1, "can't be read: TOMLDecodeError"),
+        (b"clients = 5\n", 1, "aren't a table"),
+    ],
+)
+def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_place_is_bad(
+    world, in_place, exits, reason
+):
     world.run()
     [landlord] = world.server.named("landlord-")
     files = world.server.boxes[landlord].files
-    del files["/var/lib/sds-landlord/clients.toml"]
+    del files[CLIENTS_FILE]
+    if in_place is not None:
+        files[CLIENTS_FILE] = (in_place, 0o600, (0, 0))
     kept = f"/var/lib/sds-landlord/launches/{KEPT}"
     files[kept] = (b"[clients.somebody-else]\n", 0o600, (0, 0))
+    before = dict(files)
     code, lines, changes = world.run()
-    assert (code, changes) == (1, [])
-    assert "another client" in lines[-2]["reason"]
+    assert (code, changes, files) == (exits, [], before)
+    assert reason in lines[-2]["reason"]
 
 
 def test_a_settings_file_that_still_gives_a_stored_credential_is_refused_by_name(

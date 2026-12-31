@@ -2,17 +2,22 @@
 # The standing firewall rules on a server for its clients' networks. Run as root on the server:
 #
 #   bash firewall.sh [--check] <reserved range> <launches' range> <apps' subnet> <link-local range> \
-#     <private range>...
+#     <private range>... [<another client's apps' subnet>...]
+#
+# Each client on the server has an apps' subnet of its own. A range after the link-local one is another
+# client's when it's inside the reserved range, and smaller; no private range is. An earlier script
+# takes such a one as more to refuse, so its rules stay whole on these ranges too.
 #
 # - D-161: a new connection from the reserved range to any of the server's own addresses is dropped,
 #   on every port and every protocol.
 # - A new connection from the reserved range to a link-local address, such as the hosting provider's
 #   metadata service, is dropped.
 # - D-164: a new connection from the launches' range, or from the apps' subnet, to each private range
-#   is dropped, so a launch or a member's app reaches public addresses alone. An app still reaches
-#   its own subnet, where its database and the proxy are: with `br_netfilter` on, traffic between two
-#   containers on one network passes here too. Each rule for the apps holds that exception itself, so
-#   no rule's place in the chain matters, and an exception never lets through what another drops.
+#   is dropped, so a launch or a member's app reaches public addresses alone, and no other client's
+#   app. An app still reaches its own subnet, where its database and the proxy are: with
+#   `br_netfilter` on, traffic between two containers on one network passes here too. Each rule for
+#   the apps holds that exception itself, so no rule's place in the chain matters, and an exception
+#   never lets through what another drops.
 #
 # They're in PREROUTING of the `mangle` table, which is read before Docker rewrites a published
 # port's address in `nat`, so they cover the server's own ports and its published ones alike. INPUT
@@ -61,7 +66,7 @@ for each in "$@"; do
 done
 reserved="$1"
 launches="$2"
-apps="$3"
+apps_of_each=("$3")
 link_local="$4"
 shift 4
 
@@ -80,11 +85,19 @@ dotted() { # <number>
 ends_of "$reserved"
 lowest=$first
 highest=$last
-ends_of "$apps"
+ends_of "${apps_of_each[0]}"
 if ((first < lowest || last > highest)); then
   finish 3 "couldn't check" "the apps' subnet isn't inside the reserved range"
 fi
-apps_own="$(dotted "$first")-$(dotted "$last")"
+refused=()
+for each in "$@"; do
+  ends_of "$each"
+  if ((first >= lowest && last <= highest && last - first < highest - lowest)); then
+    apps_of_each+=("$each")
+  else
+    refused+=("$each")
+  fi
+done
 if ! command -v iptables > /dev/null; then
   finish 3 "couldn't check" "iptables isn't on this server's PATH"
 fi
@@ -93,8 +106,13 @@ fi
 ending="-m conntrack --ctstate NEW -m comment --comment $COMMENT -j DROP"
 # The script puts them in in this order.
 matches=("-s $reserved -m addrtype --dst-type LOCAL")
-for each in "$@"; do
-  matches+=("-s $launches -d $each" "-s $apps -d $each -m iprange ! --dst-range $apps_own")
+for each in "${refused[@]}"; do
+  matches+=("-s $launches -d $each")
+  for apps in "${apps_of_each[@]}"; do
+    ends_of "$apps"
+    own="$(dotted "$first")-$(dotted "$last")"
+    matches+=("-s $apps -d $each -m iprange ! --dst-range $own")
+  done
 done
 matches+=("-s $reserved -d $link_local")
 

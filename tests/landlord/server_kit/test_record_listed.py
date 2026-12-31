@@ -102,7 +102,7 @@ def test_a_run_stopped_partway_never_lists_the_client_without_its_record(
         elif stopped == "list refused":
             broken.setattr(world.server, "_change_list", lambda name, given: Ran(3, ""))
         else:
-            broken.setattr(world.server, "_migrate", lambda: Ran(3, ""))
+            broken.setattr(world.server, "_migrate", lambda _: Ran(3, ""))
         assert world.run()[0] in (1, 3)
     assert stopped != "no database" or lists == []
     assert world.run()[0] == 0

@@ -11,6 +11,7 @@ import tempfile
 import tomllib
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field, replace
+from functools import partial
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from uuid import uuid4
@@ -20,10 +21,11 @@ from kit import HeldToken, run
 from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
 from kit_instance import stop_switch
-from kit_landlord import HEALTHS_ANSWER
+from kit_landlord import CHECK_LIST, HEALTHS_ANSWER
 from kit_record import NO_BUCKET, RIGHTS
 from kit_run import Kit, couldnt_check
 from kit_server import Details, Network, Ran, Server
+from put_back import ANSWER_OF
 from put_back import main as put_back
 from wardens_stop import main as wardens_stop
 
@@ -135,9 +137,11 @@ class FakeServer(Server):
         # Each of systemd's services and timers that's on, and that runs.
         self.enabled: set[str] = set()
         self.active: set[str] = set()
-        self.rule = False
-        self.roles = False
-        self.migrated = False
+        # The ranges the firewall's rules are in place for.
+        self.rules_for: list[str] = []
+        # Each instance network whose record has its roles, and its tables.
+        self.roles: set[str] = set()
+        self.migrated: set[str] = set()
         # What the running role may do past reading and adding, and whether the record is one
         # release ahead of the instance's image.
         self.rights_beyond: list[str] = []
@@ -388,53 +392,61 @@ class FakeServer(Server):
                 self.enabled |= set(names) if what == "enable" else set()
                 self.changes.append(" ".join(["systemctl", what, *names]))
                 return Ran(0, "")
-            case ["bash", script, *_]:
+            case ["bash", script, *ranges]:
                 assert Path(script).is_file()
-                return self._firewall()
+                return self._firewall(ranges)
             case ["docker", "exec", "-i", name, _, "-m", "sds.landlord.change_list"]:
                 return self._change_list(name, (given or "").encode())
-            case ["docker", "exec", "-i", _, "sh", "-c", psql]:
-                return self._psql(psql, given or "")
-            case ["docker", "exec", "-i", _, _, "-", *arguments]:
-                return self._ask_change_manager(arguments)
+            case ["docker", "exec", "-i", _, _, "-c", script, _, served] if script == CHECK_LIST:
+                return self._check_list((given or "").encode(), json.loads(served))
+            case ["docker", "exec", "-i", name, "sh", "-c", _]:
+                return self._psql(name, given or "")
+            case ["docker", "exec", "-i", name, _, "-", *arguments]:
+                return self._ask_change_manager(name, arguments)
             case ["docker", "run", *_, "-c", script, "--settings", _]:
                 assert script == RIGHTS
                 return self._rights()
-            case ["docker", "run", *_]:
-                return self._migrate()
+            case ["docker", "run", _, _, "--network", network, *_]:
+                return self._migrate(network)
         raise AssertionError(f"a command the fake doesn't know: {command}")
 
     def _change_list(self, name, given):
         """The landlord's own check of a new list, beside its records of what it created."""
-        try:
-            good_clients(given, self.created, ())
-        except ListError as error:
-            return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
+        if (checked := self._check_list(given)).code:
+            return checked
         self.boxes[name].files[CLIENTS_FILE] = (given, 0o600, SDS_OWNER)
         self.changes.append(f"change list {name}")
         return Ran(0, '{"answer": "passed"}\n')
 
-    def _firewall(self):
+    def _check_list(self, given, served=()):
+        try:
+            good_clients(given, self.created, served)
+        except ListError as error:
+            return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
+        return Ran(0, '{"answer": "passed"}\n')
+
+    def _firewall(self, ranges):
         if "firewall" in self.failing:
             return Ran(1, '{"answer": "failed", "reason": "iptables refused a rule"}\n')
-        changed, self.rule = not self.rule, True
+        changed, self.rules_for = self.rules_for != ranges, ranges
         if changed:
             self.changes.append("firewall rule")
         return Ran(0, json.dumps({"changed": changed, "answer": "passed"}) + "\n")
 
-    def _psql(self, psql, sql):
+    def _psql(self, name, sql):
+        [network] = self.boxes[name].networks
         if "has_table_privilege" in sql:
-            return Ran(0, "1\n" if self.migrated else "0\n")
+            return Ran(0, "1\n" if network in self.migrated else "0\n")
         if "CREATE" in sql:
-            self.roles = True
+            self.roles.add(network)
             self.changes.append("roles")
             return Ran(0, "")
-        return Ran(0, "role\nrole\ndatabase\n" if self.roles else "")
+        return Ran(0, "role\nrole\ndatabase\n" if network in self.roles else "")
 
-    def _migrate(self):
+    def _migrate(self, network):
         if "migrate" in self.failing:
             return Ran(3, "")
-        self.migrated = True
+        self.migrated.add(network)
         self.changes.append("migrate")
         return Ran(1 if self.rights_beyond else 0, "")
 
@@ -444,12 +456,12 @@ class FakeServer(Server):
         said = {"rights": self.rights_beyond, "one_ahead": self.one_ahead}
         return Ran(0, json.dumps(said) + "\n")
 
-    def _ask_change_manager(self, arguments):
+    def _ask_change_manager(self, instance, arguments):
         given = dict(zip(arguments[::2], arguments[1::2], strict=True))
         if "ask" in self.failing:
             return Ran(2, '{"answer": "refused", "reason": "over_share"}\n')
         assert self.coolify is not None
-        self.coolify.landlord_creates_change_manager(given)
+        self.coolify.landlord_creates_change_manager(instance.removesuffix("-instance"), given)
         return Ran(0, '{"answer": "created", "reason": ""}\n')
 
 
@@ -458,23 +470,24 @@ class FakeCoolify:
     container, with none of the last one's files and on its destination's network alone. While
     `slow`, a deploy is taken and no container shows."""
 
-    def __init__(self, server, client="testclient", host="coolify.example.test"):
+    def __init__(self, server, host="coolify.example.test"):
         self.server, self.host = server, host
         server.coolify = self
         self.projects: dict[str, str] = {}
         self.resources: dict[str, dict] = {}
         self.destinations = {"coolify": "destination0"}
-        self.client, self.slow = client, False
+        self.slow = False
         self.sent: list[tuple[str, str, dict]] = []
         self.deploys = 0
+        self.made = 0
         # Whether it gives a service's container what its compose file says of its access.
         self.keeps_the_least_access = True
         self.mounts_besides = set()
 
-    def person_adds_destinations(self):
-        names = Names(self.client)
-        for number, name in enumerate((names.apps_network, names.instance_network), start=1):
-            self.destinations[name] = f"destination{number}"
+    def person_adds_destinations(self, client="testclient"):
+        names = Names(client)
+        for name in (names.apps_network, names.instance_network):
+            self.destinations[name] = f"destination-{name}"
 
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
         assert headers["Authorization"] == f"Bearer {SECRETS['coolify_token']}"
@@ -533,7 +546,8 @@ class FakeCoolify:
     def _make(self, kind, given):
         if "docker_registry_image_tag" in given:
             assert re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", given["docker_registry_image_tag"])
-        uuid = f"made{len(self.resources) + 1}"
+        self.made += 1
+        uuid = f"made{self.made}"
         self.resources[uuid] = given | {"kind": kind}
         if given["instant_deploy"]:
             self._deploy(uuid)
@@ -578,13 +592,13 @@ class FakeCoolify:
         box = self.server.boxes[name] = Box(image, *limits, {network})
         box.hosts = set(re.findall(r"--add-host (\S+)", each.get("custom_docker_run_options", "")))
 
-    def landlord_creates_change_manager(self, given):
+    def landlord_creates_change_manager(self, client, given):
         """What the landlord does with the instance's ask, on its own list."""
         [landlord] = self.server.named("landlord-")
         files = self.server.boxes[landlord].files
         listed = tomllib.loads(files["/var/lib/sds-landlord/clients.toml"][0].decode())
-        hosting = listed["clients"][self.client]["hosting"]
-        name = Names(self.client).change_manager
+        hosting = listed["clients"][client]["hosting"]
+        name = Names(client).change_manager
         if any(each["name"] == name for each in self.resources.values()):
             return
         assert given["--network"] == hosting["instance_network"]
@@ -600,15 +614,15 @@ class FakeCoolify:
                 "docker_registry_image_tag": digest,
                 "limits_cpus": f"{int(given['--cpu-millicores']) / 1000:g}",
                 "limits_memory": f"{given['--memory-mib']}m",
-                "custom_docker_run_options": self._change_managers_hosts(landlord),
+                "custom_docker_run_options": self._change_managers_hosts(landlord, client),
                 "instant_deploy": True,
             },
         )
 
-    def _change_managers_hosts(self, landlord):
+    def _change_managers_hosts(self, landlord, client):
         """The entries the landlord gives a Change Manager, from its own settings."""
         served = json.loads(self.server.boxes[landlord].environment["SDS_LANDLORD_SERVED_HERE"])
-        network = self.server.networks_[Names(self.client).instance_network]
+        network = self.server.networks_[Names(client).instance_network]
         address = IPv4Network(network.subnets[0]).broadcast_address - 1
         return " ".join(f"--add-host {name}:{address}" for name in served)
 
@@ -648,6 +662,8 @@ class World:
     kit: Kit
     capsys: pytest.CaptureFixture
     bitwarden: FakeBitwarden = field(default_factory=FakeBitwarden)
+    # Each other client's, on the same server.
+    others: list["World"] = field(default_factory=list)
 
     def run(self):
         """One run of the kit: its exit code, its lines, and what it changed on the server."""
@@ -667,44 +683,76 @@ class World:
     def put_back(self, *arguments, limit=60.0):
         """One put-back pass, or the command `arguments` give: its exit code, its line, and what it
         changed on the server."""
+        code, [line], changes = self.passes(
+            *(arguments or [str(self.kit.settings.file)]), limit=limit
+        )
+        return code, line, changes
+
+    def passes(self, *arguments, limit=60.0, between=0):
+        """As `put_back`, with each line: `--all` gives one for each client."""
+        kits = {each.kit.settings.name: each for each in self.others}
         self.server.changes.clear()
         self.capsys.readouterr()
-        code = put_back(
-            list(arguments) or [str(self.kit.settings.file)],
-            kit_for=lambda _: self.fresh(),
+        act = partial(
+            put_back,
+            kit_for=lambda settings: kits.get(settings.name, self).fresh(),
             user=lambda: 0,
             lock=self.kit.root / "sds-kit.lock",
             root=self.kit.root,
             limit=limit,
             wait=0,
+            between=between,
         )
-        [line] = self.capsys.readouterr().out.splitlines()
-        return code, json.loads(line), list(self.server.changes)
+
+        def a_pass(client, file):
+            """In this process, where the made-up server is."""
+            return ANSWER_OF[act([str(file), "--client", client])]
+
+        code = act(list(arguments), a_pass=a_pass)
+        lines = [json.loads(line) for line in self.capsys.readouterr().out.splitlines()]
+        return code, lines, list(self.server.changes)
 
     def fresh_switch(self):
         return stop_switch(self.fresh())
 
+    def held(self, name):
+        """The uuid of each resource Coolify holds as `name` for this client or the landlord."""
+        ours = (Names(self.kit.settings.name).project, "sds-landlord")
+        projects = {self.coolify.projects.get(each) for each in ours}
+        resources = self.coolify.resources.items()
+        return [u for u, r in resources if r["name"] == name and r["project_uuid"] in projects]
+
     def redeploy(self, name):
         """Coolify replaces the container of the resource `name`, which then keeps failing at its
         start until it has its files."""
-        [app] = [u for u, each in self.coolify.resources.items() if each["name"] == name]
+        [app] = self.held(name)
         self.coolify._deploy(app)
-        [container] = [n for n in self.server.boxes if app in n or n == name]
+        ours = (name, app, f"landlord-{app}")
+        boxes = self.server.boxes
+        [container] = [n for n in boxes if n in ours or n.startswith(f"{app}-")]
         self.server.boxes[container].running = name == "sds-landlord"
         return self.server.boxes[container]
 
     def fresh(self):
         """The kit as a new process has it: nothing kept from the last run."""
         return replace(
-            self.kit, secrets={}, project="", destinations={}, landlord="", record="", left=""
+            self.kit,
+            secrets={},
+            project="",
+            destinations={},
+            landlord="",
+            record="",
+            others=(),
+            left="",
         )
 
 
-def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):
+def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None, coolify=None):
+    """A client's settings on a made-up server: a new one, or the one that's given."""
     settings, bitwarden = read_settings(settings_path), FakeBitwarden()
     settings = replace(settings, landlord={**settings.landlord, **BACKUPS})
     server = server or FakeServer()
-    coolify = FakeCoolify(server, settings.name)
+    coolify = coolify or FakeCoolify(server)
     clock = [0.0]
 
     def sleep(seconds):

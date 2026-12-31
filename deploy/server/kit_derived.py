@@ -114,6 +114,8 @@ class Names:
 def read_settings(path: Path) -> KitSettings:
     """The settings file at `path`, or `SettingsRefusedError` naming every setting that's bad."""
     settings = read_file(path)
+    if problems := _of_no_part(settings):
+        raise SettingsRefusedError(tuple(problems))
     problems = _given_twice(settings)
     for table, check in (
         (LANDLORD, _landlords_problems),
@@ -126,6 +128,20 @@ def read_settings(path: Path) -> KitSettings:
     if problems:
         raise SettingsRefusedError(tuple(problems))
     return settings
+
+
+def _of_no_part(settings: KitSettings) -> list[str]:
+    """Each value that no part's settings can hold, such as a date."""
+    problems = []
+    tables = {INSTANCE: settings.instance, CHANGE_MANAGER: settings.change_manager}
+    for table, given in (tables | {"client": settings.client}).items():
+        for name, value in given.items():
+            try:
+                json.dumps(value)
+            except TypeError:
+                # Not swallowed: named, and the file is refused for it.
+                problems.append(f"{table}.{name}: it's of the wrong shape")
+    return problems
 
 
 def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
@@ -169,12 +185,17 @@ def _derived_for_the_instance(settings: KitSettings, landlord: str, record: str)
     }
 
 
-def landlords_environment(settings: KitSettings) -> dict[str, str]:
-    """The landlord's own settings, by their environment variables' names. An optional one left out
-    is empty, which the landlord reads as unset."""
+def landlords_own(settings: KitSettings) -> dict[str, str]:
+    """The settings the file's `[landlord]` gives, by their environment variables' names. An
+    optional one left out is empty, which the landlord reads as unset."""
     optional = {name: "" for group in OPTIONAL for name, _ in group.values()}
     optional |= {name: "" for name, _, _ in WITH_DEFAULTS.values()}
-    return optional | dict(settings.landlord) | _derived_for_the_landlord(settings)
+    return optional | dict(settings.landlord)
+
+
+def landlords_environment(settings: KitSettings) -> dict[str, str]:
+    """All of the landlord's settings, by their environment variables' names."""
+    return landlords_own(settings) | _derived_for_the_landlord(settings)
 
 
 def instances_settings(settings: KitSettings, landlord: str, record: str) -> str:
@@ -201,10 +222,10 @@ def records_entry(settings: KitSettings, uuid: str) -> dict[str, str]:
     }
 
 
-def landlords_list(
+def landlords_part(
     settings: KitSettings, project: str, destinations: Mapping[str, str], record: str
-) -> str:
-    """The landlord's list, with the client on it: its resources, its record, by its database's uuid
+) -> dict[str, Any]:
+    """The client's part of the landlord's list: its resources, its record, by its database's uuid
     in Coolify, `record`, its share, SDS's containers that stand for it (Change Manager is the
     landlord's to create, so it's counted there), where its new resources go, by Coolify's uuids of
     its `project` and of each network's destination, and its public names."""
@@ -226,7 +247,7 @@ def landlords_list(
         "change_manager_image": images[CHANGE_MANAGER],
         "database_image": images[RECORD],
     }
-    client = {
+    return {
         "repositories": settings.client["repositories"],
         "apps": settings.client["apps"],
         "record": records_entry(settings, record),
@@ -238,7 +259,19 @@ def landlords_list(
             "apps": list(settings.client["app_hosts"]),
         },
     }
-    return _toml({"clients": {settings.name: client}})
+
+
+def planned_part(settings: KitSettings) -> dict[str, Any]:
+    """The client's part of the list before Coolify has given a uuid of it. What stands in for each
+    is the client's own, so two clients' parts can be checked together."""
+    names, not_yet = Names(settings.name), f"{NOT_YET}-{settings.name}"
+    destinations = {names.apps_network: not_yet, names.instance_network: not_yet}
+    return landlords_part(settings, not_yet, destinations, not_yet)
+
+
+def whole_list(parts: Mapping[str, Any]) -> str:
+    """The landlord's list, of each client's part by the client's name."""
+    return _toml({"clients": dict(parts)})
 
 
 def change_managers_host(settings: KitSettings) -> str:
@@ -308,9 +341,7 @@ def _change_managers_problems(settings: KitSettings) -> tuple[str, ...]:
 
 
 def _lists_problems(settings: KitSettings) -> tuple[str, ...]:
-    names = Names(settings.name)
-    destinations = {names.apps_network: NOT_YET, names.instance_network: NOT_YET}
-    listed = landlords_list(settings, NOT_YET, destinations, NOT_YET)
+    listed = whole_list({settings.name: planned_part(settings)})
     served_here = settings.server["served_here"]
     return _problems_in(listed, lambda path: good_clients(read_list(path), {}, served_here))
 

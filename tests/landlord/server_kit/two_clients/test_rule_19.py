@@ -1,7 +1,7 @@
-"""Rule 19: a member's app can't reach its instance. For each of two clients, on what the kit and
-the landlord themselves create: an app's network holds neither the instance, a Change Manager, the
-record's database, nor the landlord, and none of those has a published port. It holds again after
-each part a deploy replaces is deployed again.
+"""Rule 19: a member's app can't reach an instance. For each of two clients on one server, on what
+the kit and the landlord themselves create: an app's network holds neither client's instance, Change
+Manager, or record, nor the landlord, nor the other client's apps, and none of those has a published
+port. It holds again after each part a deploy replaces is deployed again.
 
 This shows which networks each container is put on, and what's asked of Coolify. It can't show that
 the server's real network refuses a connection: "Try the addresses a client can't reach" in
@@ -128,8 +128,9 @@ def landlord_creates(world, folder):
 
 def containers_of(world, resource):
     """The containers of the resource Coolify holds under the name `resource`."""
-    [uuid] = [each for each, held in world.coolify.resources.items() if held["name"] == resource]
-    return {name for name in world.server.boxes if uuid in name or name == resource}
+    [uuid] = world.held(resource)
+    ours = (resource, uuid, f"landlord-{uuid}")
+    return {n for n in world.server.boxes if n in ours or n.startswith(f"{uuid}-")}
 
 
 def parts_of_sds(world):
@@ -148,6 +149,22 @@ def assert_an_app_cant_reach_sds(world):
     assert {name for name, box in boxes.items() if apps in box.networks} == members | {PROXY}
     assert all(boxes[name].networks == {apps} for name in members)
     assert all(boxes[name].networks for name in parts_of_sds(world))
+
+
+def assert_no_client_is_on_anothers_networks(clients):
+    for world, other in (clients, reversed(tuple(clients))):
+        theirs = set(networks_of(other))
+        [landlord] = containers_of(world, "sds-landlord")
+        members = containers_of(world, APP) | containers_of(world, DATABASE)
+        for name in (parts_of_sds(world) | members) - {landlord}:
+            assert not world.server.boxes[name].networks & theirs, name
+        shared = world.server.boxes[landlord].networks
+        assert shared & theirs == {Names(other.kit.settings.name).landlord_network}
+
+
+def networks_of(world):
+    names = Names(world.kit.settings.name)
+    return names.apps_network, names.instance_network, names.landlord_network
 
 
 def published(world):
@@ -174,6 +191,7 @@ def working(clients, tmp_path):
 def test_rule_19_an_apps_network_holds_no_part_of_sds_for_either_client(working):
     for world in working:
         assert_an_app_cant_reach_sds(world)
+    assert_no_client_is_on_anothers_networks(working)
 
 
 def test_rule_19_no_part_of_sds_has_a_published_port_for_either_client(working):
@@ -187,17 +205,19 @@ def test_rule_19_it_holds_again_after_a_redeploy(working):
     for world in working:
         before = {name: box.id for name, box in world.server.boxes.items()}
         # A database's container isn't replaced by a deploy, so it's left as it is.
-        for held in list(world.coolify.resources.values()):
-            if held["kind"] != "postgresqls":
-                world.redeploy(held["name"])
+        names = Names(world.kit.settings.name)
+        for name in (names.instance, names.change_manager, "sds-landlord", APP):
+            world.redeploy(name)
         assert_an_app_cant_reach_sds(world)
-        code, line, _ = world.put_back()
-        assert code == 0, line["reason"]
+        code, lines, _ = world.passes("--all")
+        assert code == 0, lines
         assert_an_app_cant_reach_sds(world)
+        assert_no_client_is_on_anothers_networks(working)
         code, lines, _ = world.run()
         assert code == 0, lines[-2:]
         assert_an_app_cant_reach_sds(world)
-        kept = {name for name, box in world.server.boxes.items() if box.id == before.get(name)}
-        record = containers_of(world, Names(world.kit.settings.name).record)
-        assert kept == containers_of(world, DATABASE) | record | {PROXY}
+        assert_no_client_is_on_anothers_networks(working)
+        ours = parts_of_sds(world) | containers_of(world, APP) | containers_of(world, DATABASE)
+        kept = {name for name in ours if world.server.boxes[name].id == before.get(name)}
+        assert kept == containers_of(world, DATABASE) | containers_of(world, names.record)
         assert published(world) == []

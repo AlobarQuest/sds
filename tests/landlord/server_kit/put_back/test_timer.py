@@ -5,9 +5,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from kit import main
+from kit_clients import places, settings_file
 from kit_derived import read_settings
 from kit_lock import held
-from kit_timer import SERVICE, TIMER, service, timer, timer_checks
+from kit_timer import SERVICE, TIMER, timer, timer_checks
 
 from sds.checks.result import Answer
 from sds.landlord.vendors import VendorFailed
@@ -32,7 +33,8 @@ def test_a_run_installs_one_timer_and_another_run_leaves_it(whole):
     assert TIMER in whole.server.enabled & whole.server.active
     given = (folder / SERVICE).read_text()
     assert "Type=oneshot\n" in given and "TimeoutStartSec=150\n" in given
-    assert f'put_back.py" "{whole.kit.settings.file}"\n' in given
+    assert 'put_back.py" "--all"\n' in given
+    assert settings_file(places(whole.kit.root)["testclient"]) == whole.kit.settings.file
     assert (folder / TIMER).read_text() == timer(60)
     assert whole.run()[2] == []
     assert {path.name for path in folder.iterdir()} == names
@@ -49,10 +51,6 @@ def test_a_timer_that_was_turned_off_is_turned_on(whole):
     whole.server.active.remove(TIMER)
     whole.server.enabled.remove(TIMER)
     assert whole.run()[2] == [f"systemctl enable {TIMER}", f"systemctl restart {TIMER}"]
-
-
-def test_a_path_systemd_would_read_another_way_is_quoted(tmp_path):
-    assert '"/made up/100%%/a$$b.toml"\n' in service(tmp_path / "/made up/100%/a$b.toml")
 
 
 def test_a_paused_pass_does_nothing_until_its_resumed(whole):
@@ -126,7 +124,7 @@ def test_the_check_fails_a_last_pass_thats_too_old(whole):
 
 @pytest.mark.parametrize("text", ["", "[]", '{"finished": "now"}', '{"answer": "passed"}'])
 def test_a_last_pass_that_cant_be_read_is_couldnt_check(whole, text):
-    (whole.kit.root / "opt/sds/put-back.last.json").write_text(text)
+    (whole.kit.root / "opt/sds/testclient/put-back.last.json").write_text(text)
     assert answers(whole)[2] == "couldn't check"
 
 
