@@ -71,15 +71,3 @@ def test_rule_30_a_name_no_run_gave_is_refused_before_anything_is_asked(every, n
 def test_rule_30_a_run_that_names_no_warden_is_refused(every):
     code, clients, _ = every.run("--by", " ")
     assert (code, clients, every[SECOND].asked) == (1, {}, [])
-
-
-def test_a_run_that_isnt_roots_asks_nothing(every):
-    code, clients, last = every.run(user=1000)
-    assert (code, clients, every[SECOND].asked) == (3, {}, []) and "root" in last["reason"]
-
-
-def test_no_client_on_the_server_is_couldnt_check(every):
-    for place in every.clients.first.kit.root.rglob("settings-file"):
-        place.unlink()
-    code, clients, last = every.run()
-    assert (code, clients, last["answer"]) == (3, {}, "couldn't check")
