@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.members_and_directives.people import Client
 from sds.orchestrator.entries import Closed, Moved, Outcome, StageLine, WhyRotate
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import LAST, Stage
@@ -66,7 +67,7 @@ def test_a_rotation_is_listed_until_it_has_finished(pages, fresh, state):
         by=FLOW.module_actor,
         at=START,
     )
-    work = a_secret_to_rotate(own, fact).work
+    work = a_secret_to_rotate(own, Client("client-1", "a made-up login"), fact).work
     assert work is not None
     entries = [
         *own.entries(work),

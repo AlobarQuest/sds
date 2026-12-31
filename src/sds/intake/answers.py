@@ -6,7 +6,7 @@ No reason repeats what a fact or a request held, nor a request's login token.
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import NoReturn
+from typing import Final, NoReturn
 
 
 class Taken(Enum):
@@ -78,6 +78,10 @@ class Refusal(Enum):
     NO_EXPOSURE = "no exposed credential goes by its name"
     CANT_UPDATE = "Make can't update the dependency as the member's manifest writes it"
     ANOTHER_MARK = "another person's mark is stored for the exposed credential"
+
+
+# The detail of `NOT_A_MEMBER` for a fact about a client whose instance this isn't.
+ANOTHER_CLIENT: Final = "it names another client"
 
 
 @dataclass(frozen=True)

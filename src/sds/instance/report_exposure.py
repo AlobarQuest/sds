@@ -30,11 +30,10 @@ from typing import Final, NoReturn
 
 import structlog
 
-from sds.instance.instance_secrets import sdk_for
+from sds.instance.instance_secrets import client_of, sdk_for
 from sds.instance.json_logs import configure_logging
 from sds.instance.onboard_member import instances_outbound
 from sds.instance.outside import outside_parts
-from sds.instance.outside_settings import CLIENT_NAME
 from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
 from sds.instance.run_settings import INSTANCE_NAME
 from sds.instance.settings import Settings, SettingsRefusedError
@@ -108,8 +107,9 @@ def main(
         LOG.error("the report is refused: the settings", problems=list(refusal.problems))
         return REFUSED
     configure_logging(settings.value_of(INSTANCE_NAME))
+    client = client_of(settings)
     report = ExposureReported(
-        client=settings.value_of(CLIENT_NAME),
+        client=client.name,
         secret=arguments.secret,
         member=arguments.member,
         by=arguments.by,
@@ -118,7 +118,7 @@ def main(
     try:
         outside = parts_of(settings)
         with outside.rotation_turn():
-            reported = report_an_exposure(outside.record, outside.members, report)
+            reported = report_an_exposure(outside.record, client, outside.members, report)
     except Exception as error:
         # Not swallowed: said as couldn't check, by the error's type, since its text can hold a part
         # of the record's address, or of what was given.

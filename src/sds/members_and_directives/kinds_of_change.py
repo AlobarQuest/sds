@@ -3,10 +3,11 @@
 The two dependency updates are in the Update service. `SECURITY_PATCH` is the kind house rule 7
 covers: a dependency moved to the lowest published version outside a known vulnerability's range.
 `ROTATION` is the kind house rules 1 and 2 cover: a secret SDS makes for itself, changed in place,
-whether it's exposed or past its rotation age. `RESTART` is the kind house rule 4 covers: a member's
-app that's down by accident, restarted. `BACKUP` is the kind house rule 5 covers: a member's
-databases, each backed up. Each kind has its own check at Verify, which code declares there. Every
-other part imports these kinds from here and never writes their names again.
+whether it's exposed, past its rotation age, or one the Warden asked to have rotated. `RESTART` is
+the kind house rule 4 covers: a member's app that's down by accident, restarted. `BACKUP` is the
+kind house rule 5 covers: a member's databases, each backed up. Each kind has its own check at
+Verify, which code declares there. Every other part imports these kinds from here and never writes
+their names again.
 
 `DIRECTIVES_ON_OFFER` are the kinds a client can turn a directive on for: only updates within a
 major version. A directive already in force for another kind stays until the client removes it.
@@ -17,7 +18,8 @@ every member, whatever the client's directives; house rules 1 and 2 cover `ROTAT
 covers `RESTART`, and house rule 5 `BACKUP`, each unless it's turned off for the member; and no
 other house rule covers a kind yet. `house_rules_covering` gives the house rules that cover a kind
 for the client's instance, which has no member, no directive, and no house rule turned off: a
-rotation's work names no member (HQ's answer to B2, 2026-12-16).
+rotation's work names no member (HQ's answer to B2, 2026-12-16). House rule 1 is about an exposed
+credential, so it doesn't cover a rotation the Warden asked for; house rule 2 does (D-194).
 """
 
 from types import MappingProxyType
@@ -41,8 +43,9 @@ KINDS_OF_CHANGE: Final = Declared(
 
 DIRECTIVES_ON_OFFER: Final = (WITHIN_ITS_MAJOR_VERSION,)
 
+ABOUT_AN_EXPOSURE: Final = 1
 _COVERED: Final = {
-    1: frozenset({ROTATION}),
+    ABOUT_AN_EXPOSURE: frozenset({ROTATION}),
     2: frozenset({ROTATION}),
     4: frozenset({RESTART}),
     5: frozenset({BACKUP}),
@@ -53,6 +56,12 @@ HOUSE_RULE_KINDS: Final = MappingProxyType(
 )
 
 
-def house_rules_covering(kind: KindOfChange) -> tuple[HouseRule, ...]:
-    """The house rules that cover `kind` for the client's instance, in their order."""
-    return tuple(rule for rule in HOUSE_RULES if kind in HOUSE_RULE_KINDS[rule.number])
+def house_rules_covering(
+    kind: KindOfChange, *, the_warden_asked: bool = False
+) -> tuple[HouseRule, ...]:
+    """The house rules that cover `kind` for the client's instance, in their order.
+    `the_warden_asked` is whether the work is a rotation the Warden asked for."""
+    covering = (rule for rule in HOUSE_RULES if kind in HOUSE_RULE_KINDS[rule.number])
+    return tuple(
+        rule for rule in covering if not (the_warden_asked and rule.number == ABOUT_AN_EXPOSURE)
+    )

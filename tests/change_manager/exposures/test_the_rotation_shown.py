@@ -13,6 +13,7 @@ from sds.change_manager.sign_in_parts import HOME_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import WhyRotate
 from tests.change_manager.conftest import BUILD, client_of
@@ -43,7 +44,7 @@ def test_the_client_sees_an_exposures_rotation_beside_the_one_it_waits_for(
         fact = RotationFact(
             client="client-1", secret=secret, why=why, fact=f"made up: {why.name}", by=by, at=at
         )
-        return a_secret_to_rotate(record, fact).work
+        return a_secret_to_rotate(record, Client("client-1", "a made-up login"), fact).work
 
     works = {
         rotation(WhyRotate.PAST_ITS_AGE, AT),

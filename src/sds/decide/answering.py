@@ -2,10 +2,10 @@
 
 The client answers a proposal version while the work stands at Decide with no line there yet. For
 work they asked for, they may answer before Decide asks them. For work that came in because
-something happened, the module that reported the fact wrote the version, and the client may answer
-it only once the round the work came to Decide in holds Decide's call asking them to (HQ decision
-D-118). An answer is judged by the entries before it, so one kept before that call has no effect,
-and so does one kept after the round's version expired unanswered (rule 21): it's no approval.
+something happened, a module wrote the version, and the client may answer it only once the round the
+work came to Decide in holds Decide's call asking them to (HQ decision D-118). An answer is judged
+by the entries before it, so one kept before that call has no effect, and so does one kept after the
+round's version expired unanswered (rule 21): it's no approval.
 A fact that this needs and that can't be read is couldn't check, never a refusal and never a pass.
 """
 

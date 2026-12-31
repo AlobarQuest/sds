@@ -279,6 +279,7 @@ from sds.propose.dependency import Dependency
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
 from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
 from sds.propose.proposal_texts import ProposalTexts
+from sds.propose.rotation import WRITER as THE_ROTATIONS_WRITER
 from sds.propose.rotation import version_for_a_rotation
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.propose.version_limit import check_version_limits
@@ -1210,12 +1211,13 @@ class Orchestrator:
         return stops or Step(StepKind.RAN)
 
     def _propose_a_rotation(self, place: Place, rotation: SecretToRotate, now: datetime) -> Step:
-        """Write the proposal version of a rotation, by the module that reported the fact."""
+        """Write the proposal version of a rotation, by the secret store module, whoever opened
+        the work: the Warden asks for one, and the module writes its version (rule 11)."""
         proposed = Proposed(
             work=place.work,
             stage=place.stage,
             round=place.round,
-            by=rotation.by,
+            by=THE_ROTATIONS_WRITER,
             at=now,
             number=1,
             version=version_for_a_rotation(rotation),

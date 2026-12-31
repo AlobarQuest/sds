@@ -172,7 +172,7 @@ class RotationLane:
             by=self.by,
             at=now,
         )
-        return RotationReport(secret, a_secret_to_rotate(read, fact), past)
+        return RotationReport(secret, a_secret_to_rotate(read, self.client, fact), past)
 
     def _rotates(self, secret: str, opening: Entry | None) -> bool:
         """Whether the work the entry opened rotates the client's secret."""

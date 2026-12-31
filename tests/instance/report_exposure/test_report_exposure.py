@@ -129,6 +129,7 @@ def test_an_exposure_beside_an_open_rotation_is_recorded_and_says_what_it_waits_
 ):
     scheduled = a_secret_to_rotate(
         parts.record,
+        CLIENT,
         RotationFact(
             client=CLIENT.name,
             secret=secret,

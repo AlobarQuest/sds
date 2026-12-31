@@ -20,6 +20,7 @@ from tests.intake.exposure.conftest import (
     PORTFOLIO,
     ROTATES,
     STORE,
+    THE_CLIENT,
 )
 from tests.record.reading.conftest import a_page
 
@@ -124,7 +125,7 @@ def test_rule_24_a_credential_sds_can_rotate_still_goes_to_rotation_work(record,
     fact = RotationFact(
         client=CLIENT, secret=ROTATES, why=WhyRotate.EXPOSED, fact="found", by=STORE, at=NOW
     )
-    answer = a_secret_to_rotate(record, fact)
+    answer = a_secret_to_rotate(record, THE_CLIENT, fact)
 
     assert answer.taken is Taken.STORED and not is_an_exposure(answer.work)
     [first] = record.entries(answer.work)

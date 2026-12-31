@@ -12,6 +12,7 @@ from sds.identity_and_secrets.inventory import ROTATED
 from sds.intake.answers import Refusal
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.members_and_directives.onboarding_proposal import MORE_PARTS, PARTS, ToCreate
+from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import WhyRotate
 from sds.record.errors import UnreadableEntryError
@@ -142,8 +143,9 @@ def filled_parts(value):
 def test_rule_29_a_rotation_the_warden_asked_for_is_read_and_isnt_written_yet():
     """The list doesn't see a new value in a field the last release reads, so this holds it. The
     door that starts every rotation refuses it, and no code names it but the two that read it."""
+    client = Client("client-made-up", "a made-up login")
     fact = RotationFact(
-        client="client-made-up",
+        client=client.name,
         secret=ROTATED[0],
         why=WhyRotate.THE_WARDEN_ASKED,
         fact="a made-up ask",
@@ -152,7 +154,7 @@ def test_rule_29_a_rotation_the_warden_asked_for_is_read_and_isnt_written_yet():
     )
     record = InMemoryRecord()
 
-    assert a_secret_to_rotate(record, fact).refusal is Refusal.NOT_WHOLE
+    assert a_secret_to_rotate(record, client, fact).refusal is Refusal.NOT_WHOLE
     assert record.kept == []
     named = {
         path.relative_to(CODE).as_posix()

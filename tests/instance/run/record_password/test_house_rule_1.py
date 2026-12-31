@@ -10,14 +10,15 @@ from sds.orchestrator.stop import Switch
 
 
 def reported(settings, outside, clock):
+    client = client_of(settings)
     report = ExposureReported(
-        client=client_of(settings).name,
+        client=client.name,
         secret=RECORD_PASSWORD,
         member=None,
         by="a made-up Warden",
         at=clock(),
     )
-    return report_an_exposure(outside.record, outside.members, report)
+    return report_an_exposure(outside.record, client, outside.members, report)
 
 
 def test_house_rule_1_the_reported_password_is_rotated(

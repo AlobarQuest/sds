@@ -39,7 +39,7 @@ def scheduled(outside):
         by=Actor(ActorKind.MODULE, "a made-up module"),
         at=now(),
     )
-    return (a_secret_to_rotate(outside.record, fact).work,)
+    return (a_secret_to_rotate(outside.record, outside.ages.client, fact).work,)
 
 
 @pytest.mark.parametrize("before", [lambda outside: (), scheduled])
@@ -50,7 +50,9 @@ def test_rule_21_two_reports_at_once_start_one_rotation(outside, before):
         given = ExposureReported(
             client=CLIENT_A, secret=RECORD_PASSWORD, member=None, by=by, at=now()
         )
-        return report_an_exposure(outside.record, outside.members, given).answer.work
+        return report_an_exposure(
+            outside.record, outside.ages.client, outside.members, given
+        ).answer.work
 
     found = []
 

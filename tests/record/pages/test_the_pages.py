@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.members_and_directives.people import Client
 from sds.orchestrator.entries import WhyRotate
 from sds.record import read_the_record
 from sds.record.read_the_record import NOT_NAMED, Unreadable, UnreadWork
@@ -76,7 +77,7 @@ def test_the_instances_own_work_is_in_its_place_by_age_among_the_members(pages, 
         at=START + timedelta(hours=1),
     )
     own = InMemoryRecord()
-    rotation = a_secret_to_rotate(own, fact).work
+    rotation = a_secret_to_rotate(own, Client("client-1", "a made-up login"), fact).work
     put_in(fresh, own.entries(rotation))
 
     assert names(a_page(pages)) == ["newer", rotation, "older"]

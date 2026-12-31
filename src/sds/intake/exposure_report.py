@@ -63,10 +63,14 @@ class ExposureReported:
 
 
 def report_an_exposure(
-    works: ExposureWorks, members: Callable[[], object], report: ExposureReported
+    works: ExposureWorks,
+    client: object,
+    members: Callable[[], object],
+    report: ExposureReported,
 ) -> Reported:
-    """Starts the response, or finds it open. `members` gives the client's members, a `Portfolio` or
-    `Unread`, and is asked only for a secret SDS can't rotate."""
+    """Starts the response, or finds it open. `client` is the `Client` whose instance this is, and
+    `members` gives its members, a `Portfolio` or `Unread`: asked only for a secret SDS can't
+    rotate, so members that can't be read hold back no rotation."""
     if report.secret not in {each.name for each in INVENTORY}:
         return Reported(refused(Refusal.NOT_WHOLE, NOT_IN_THE_INVENTORY))
     if not report.by.strip():
@@ -85,7 +89,7 @@ def report_an_exposure(
             by=by,
             at=report.at,
         )
-        return _reported(a_secret_to_rotate(works, rotation), Response.ROTATION)
+        return _reported(a_secret_to_rotate(works, client, rotation), Response.ROTATION)
     exposure = ExposureFact(
         client=report.client, secret=secret, fact=fact, by=by, at=report.at, member=report.member
     )

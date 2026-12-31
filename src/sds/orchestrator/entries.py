@@ -159,9 +159,10 @@ class SecretToRotate(Entry):
 
     It's the reported fact itself, held as the work's own first entry: the secret is the client's
     instance's, not a member's, so it names the client and no member, and no member's record holds
-    it (HQ's answer to B2, 2026-12-16). It's by the module that reported it. It names the secret by
-    the store's name, why it's rotated, the fact's own name, and the kind of change. Its name is its
-    work's, and it approves nothing.
+    it (HQ's answer to B2, 2026-12-16). It's by the module that reported it, or by the Warden, who
+    opens one for no reason but that they asked. It names the secret by the store's name, why it's
+    rotated, the fact's own name, and the kind of change. Its name is its work's, and it approves
+    nothing.
     """
 
     # The Warden's is read one release before it's written.
@@ -179,6 +180,8 @@ class SecretToRotate(Entry):
             raise ValueError("a secret to rotate starts its work, so it's at Intake, round 1")
         if type(self.why) is not WhyRotate:
             raise ValueError("a secret to rotate says why, as a `WhyRotate`")
+        if self.by.kind is ActorKind.WARDEN and not self.the_warden_asked:
+            raise ValueError("a secret to rotate by the Warden says that the Warden asked for it")
         for what, name in (
             ("a client", self.client),
             ("its secret", self.secret),
@@ -187,6 +190,10 @@ class SecretToRotate(Entry):
         ):
             if type(name) is not str or not name.strip():
                 raise ValueError(f"the work a secret to rotate starts names {what}")
+
+    @property
+    def the_warden_asked(self) -> bool:
+        return self.why is WhyRotate.THE_WARDEN_ASKED
 
     @property
     def name(self) -> str:
@@ -199,7 +206,8 @@ class Proposed(Entry):
 
     For a request, a model writes it, or the Warden standing in for one, and it holds no kind of
     change: a model never says the kind (rule 22). For work that came in because something
-    happened, the module that reported the fact writes it, and it holds that work's kind.
+    happened, the module that reported the fact writes it, or for a rotation the secret store
+    module, and it holds that work's kind.
 
     Its name is its number, so a new version is a new entry under the next number, and none is
     changed. Its fingerprint isn't kept: it's derived from the version.

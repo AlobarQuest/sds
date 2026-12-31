@@ -90,19 +90,20 @@ class Instance:
             by=MODULE,
             at=self.clock(),
         )
-        return a_secret_to_rotate(self.record, fact).work
+        return a_secret_to_rotate(self.record, client_of(self.settings), fact).work
 
     def report(self, by="a made-up Warden"):
         """The Warden's report that the secret is exposed, a second after what came before."""
         self.clock.later(1)
+        client = client_of(self.settings)
         given = ExposureReported(
-            client=client_of(self.settings).name,
+            client=client.name,
             secret=self.secret,
             member=None,
             by=by,
             at=self.clock(),
         )
-        return report_an_exposure(self.record, self.outside.members, given).answer
+        return report_an_exposure(self.record, client, self.outside.members, given).answer
 
     def run_until(self, there):
         for _ in range(PASSES):

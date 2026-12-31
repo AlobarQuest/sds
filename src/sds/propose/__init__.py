@@ -59,7 +59,7 @@ tries' declarations, which the instance's start reads (`sds.instance.the_instanc
 The proposal texts for npm's kinds of fact are Intake's (`npm_texts`).
 
 For a rotation of one of SDS's own secrets, `rotation` builds the version from the work's
-`SecretToRotate` alone, by the module that reported it: declared texts, what it may touch the one
+`SecretToRotate` alone, by the secret store module: declared texts, what it may touch the one
 secret, the kind, the client, and no member. The orchestrator writes it before the stage runs, and
 for an exposed secret Propose's done line tells the client (rule 24).
 """
