@@ -92,8 +92,8 @@ def created(body: Callable[..., dict[str, object]], other: Names, **own: object)
 def asks_of(client: str) -> dict[str, Case]:
     """The case of each path, asked by `client`."""
     own, other = NAMES[client], NAMES[OTHER[client]]
-    app = {"resource": (other.app,)}
-    databases = {"resource": (other.database, other.record)}
+    app: dict[str, tuple[object, ...]] = {"resource": (other.app,)}
+    databases: dict[str, tuple[object, ...]] = {"resource": (other.database, other.record)}
     return {
         GITHUB_TOKEN_PATH: Case({"resource": own.repository}, {"resource": (other.repository,)}),
         DEPLOY_PATH: Case({"resource": own.app, "commit": COMMIT}, app),
