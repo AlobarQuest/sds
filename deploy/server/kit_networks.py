@@ -29,6 +29,7 @@ from sds.landlord.vendors import VendorFailed
 HERE: Final = Path(__file__).parent
 CLIENT_LABEL: Final = "sds.client"
 PURPOSE_LABEL: Final = "sds.network"
+APPS, LANDLORDS = "apps", "landlord"
 # What Docker names a network's bridge on the server, before the start of the network's id.
 BRIDGE: Final = "br-"
 ID_SHOWN: Final = 12
@@ -157,8 +158,9 @@ def firewall(kit: Kit) -> bool:
     changes nothing, and is active from then on. The service is written before the script: an older
     script takes these ranges as more to refuse a launch, and a restart between the two is safe."""
     server = kit.settings.server
-    ours = (server["reserved_range"], server["launch_subnet"], server["apps_subnet"])
-    ranges = [str(each) for each in (*ours, LINK_LOCAL, *PRIVATE)]
+    first, *more = _apps_subnets(kit)
+    ours = (server["reserved_range"], server["launch_subnet"], first)
+    ranges = [str(each) for each in (*ours, LINK_LOCAL, *PRIVATE, *more)]
     script = kit.root / SCRIPTS_FOLDER / SCRIPT
     changed = write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(ranges))
     if changed:
@@ -177,6 +179,14 @@ def firewall(kit: Kit) -> bool:
         changed = True
         systemctl(kit, "restart", BOOT_SERVICE)
     return changed or said.get("changed") is not False
+
+
+def _apps_subnets(kit: Kit) -> list[IPv4Network]:
+    """The apps' subnet of every client on the server, by its settings file and by its network that
+    stands, in one order whichever client the run is for."""
+    given = {each.server["apps_subnet"] for each in (kit.settings, *kit.others)}
+    networks = [n for n in kit.server.every_network() if n.labels.get(PURPOSE_LABEL) == APPS]
+    return sorted(given | {IPv4Network(subnet) for each in networks for subnet in _ipv4(each)})
 
 
 def systemctl(kit: Kit, *arguments: str) -> None:
@@ -200,14 +210,14 @@ def write_if_other(path: Path, text: str) -> bool:
 def networks(kit: Kit) -> bool:
     server, names = kit.settings.server, kit.names
     wanted = (
-        (names.apps_network, "apps", server["apps_subnet"]),
+        (names.apps_network, APPS, server["apps_subnet"]),
         (names.instance_network, "instance", server["instance_subnet"]),
-        (names.landlord_network, "landlord", server["landlord_subnet"]),
+        (names.landlord_network, LANDLORDS, server["landlord_subnet"]),
     )
     standing = {each.name: each for each in kit.server.every_network()}
     changed = False
     for name, purpose, subnet in wanted:
-        internal = purpose == "landlord"
+        internal = purpose == LANDLORDS
         others = None if internal else str(others_range(subnet))
         found = standing.get(name)
         if found is None:
@@ -234,10 +244,15 @@ def join(server: Server, container: str, network: str) -> bool:
     return True
 
 
-def check_not_anothers(kit: Kit, on: Collection[str], what: str) -> None:
-    """Stops when `on`, the networks `what` is on, has another client's among them."""
+def check_not_anothers(
+    kit: Kit, on: Collection[str], what: str, *, is_the_landlord: bool = False
+) -> None:
+    """Stops when `on`, the networks `what` is on, has another client's among them. The landlord is
+    on each client's landlord network, and on no other of a client's."""
     for network in kit.server.every_network():
         whose = network.labels.get(CLIENT_LABEL)
+        if is_the_landlord and network.labels.get(PURPOSE_LABEL) == LANDLORDS:
+            continue
         if network.name in on and whose not in (None, kit.settings.name):
             raise failed(f"{what} is on another client's network; it's left as it is")
 

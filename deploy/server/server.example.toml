@@ -1,6 +1,6 @@
-# One server's settings for the kit, `deploy/server/kit.py`. Copy this file outside the repository,
-# one copy for each server, and fill it in: `docs/operations/server-run.md` says where each value
-# comes from. It holds no secret, only Bitwarden IDs, and every value here is made up.
+# One client's settings for the kit, `deploy/server/kit.py`. Copy this file outside the repository,
+# one copy for each client, and fill it in: `docs/operations/server-run.md` says where each value comes
+# from, and which ones every client on the same server must share. It holds no secret, only Bitwarden IDs, and every value here is made up.
 #
 # These limits are for a small server that other work shares: SDS, with one test client, stays
 # within 2 processors and 3 GB. `tests/landlord/server_kit/test_limits.py` adds them up.

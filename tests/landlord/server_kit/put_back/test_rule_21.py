@@ -176,7 +176,7 @@ def test_rule_21_a_pass_past_its_time_limit_says_so_and_isnt_kept_as_finished(wh
     finally:
         go_on.set()
     assert (code, changes) == (3, []) and "ran past" in line["reason"]
-    assert not (whole.kit.root / "opt/sds/put-back.last.json").exists()
+    assert not (whole.kit.root / "opt/sds/testclient/put-back.last.json").exists()
 
 
 @pytest.mark.parametrize("stopped", [INSTANCE, "Change Manager", "the landlord"])

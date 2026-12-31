@@ -359,7 +359,7 @@ def main(
     parser = argparse.ArgumentParser(
         prog="onboarding_status.py", description="Say where a client's onboarding stands."
     )
-    parser.add_argument("settings", type=Path, help="this server's settings file")
+    parser.add_argument("settings", type=Path, help="the client's settings file")
     parser.add_argument("--member", required=True, help="the client's member, by its name")
     given = parser.parse_args(argv)
 

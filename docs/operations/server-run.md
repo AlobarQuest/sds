@@ -1,16 +1,17 @@
 # Putting SDS on a server
 
-`deploy/server/` is one kit that puts SDS on one server for one named client, from one settings file:
-the firewall's boot service, the client's three networks, the landlord, the record's database, the
-instance, Change Manager, and [the put-back pass](#the-put-back-pass)'s timer. A new server is a new settings file, not new steps. The dev server uses
-the same kit ([the dev Coolify run](dev-coolify-run.md)).
+`deploy/server/` is one kit that puts SDS on a server for one named client, from that client's settings
+file: the firewall's boot service, the client's three networks, the landlord, the record's database, the
+instance, Change Manager, and [the put-back pass](#the-put-back-pass)'s timer. A new server, or
+[another client on the same one](#adding-a-client-to-a-server), is a new settings file, not new steps.
+The dev server uses the same kit ([the dev Coolify run](dev-coolify-run.md)).
 
 It's step 2 of [onboarding a client](onboard-a-client.md), which has the whole path in order, and a command that
 says where a client stands.
 
 The kit creates. It doesn't move a standing part to another image or other limits, which is a
-release's work: it stops and leaves that part as it is. It serves one client on a server: when the
-landlord's list already holds another client, it stops and leaves the list alone.
+release's work: it stops and leaves that part as it is. The clients on a server share one landlord, one
+firewall, and one timer. Everything else is each client's own.
 
 It's written for Coolify 4.7.13. Its first run against a real one, on 2026-12-23 from commit
 `52cafa5d`, passed at every step with no change to the kit, and the next run changed nothing. Read each
@@ -112,6 +113,48 @@ checks, and deletes it. Its log names the branch before each. If a run is stoppe
 says the branch is left, delete that branch by hand, or run the command again while the default branch
 is still at the same commit and no onboarding is proposed.
 
+## Adding a client to a server
+
+A server that has one client takes another by a run of the kit with the new client's own settings file. The
+first client's instance keeps going, and nothing of it is changed. Do
+[what a person does](#what-a-person-does) for the new client, but for what the two share, and run
+`kit.py --check` with its file before the kit.
+
+**What its file must share with the others'.** The kit compares the files before it changes anything. When one
+of these differs, it stops and names each one, so the landlord never goes back and forth between two files:
+
+| Table | The same in every client's file |
+|---|---|
+| `[server]` | Everything but `apps_subnet`, `instance_subnet`, and `landlord_subnet` |
+| `[landlord]` | Everything |
+| `[images]`, `[limits.landlord]` | The landlord's image, and its limits |
+| `[coolify]` | `host` and `server` |
+| `[secrets]` | `landlord_project`, `coolify_token`, `github_app_key`, `landlord_heartbeat_address`, and `landlord_release_heartbeat_address` |
+| `[backups.landlord]` | Everything |
+
+`served_here` is one list for the server, so it holds the names that any client's containers call. To change a
+shared setting, change it in every client's file, and then run the kit for any one of them.
+
+**What must be its own.** The kit refuses these when another client has them, also before it changes anything:
+
+- its name, and its three subnets, each inside `reserved_range` and overlapping no other client's;
+- its public hosts, its repositories, and its apps, those the landlord created among them;
+- its two Bitwarden projects, its instance's token, its record's passwords, its other secrets' IDs, its
+  heartbeat's address, and its backups' bucket with that bucket's credential;
+- `change_manager` in `[instance]`, the audience its Change Manager has at the login service;
+- its Coolify project, its two destinations, and its networks, with nothing of another client's on them.
+
+The GitHub App must be installed on the new client's repositories, and the kit's machine account needs read on
+SDS's project for the new client.
+
+**Keep every client's settings file on the server.** The kit keeps where each one is, in
+`/opt/sds/<client>/settings-file`, and reads them all at each run. One it can't find is couldn't check: run the
+kit for that client first, with its file where it is now. When you move several, run the kit for each, and then
+again for each one that stopped. Run every client's from the one folder of this
+repository, since the timer has one.
+
+**The limits.** The kit adds up no two clients' shares, so check that the server holds both `[share]`s.
+
 ## Running it
 
 On the server, as root, from the repository's root:
@@ -163,15 +206,17 @@ Bitwarden ID for is a person's to place again.
 .venv/bin/python deploy/server/kit.py --check <settings file>
 ```
 
-It checks that nothing else uses the reserved range, and that the client's landlord network holds the
-landlord and that client's instance and nothing else. Until both have joined, it's couldn't check. It
+It checks that nothing else uses the reserved range, that the client fits beside the server's other
+clients (`clients on the server`), and that the client's landlord network holds the landlord and that client's instance and nothing else. Until both have joined, it's couldn't check. It
 gives three answers for [the put-back pass](#the-put-back-pass) too.
 
 ## The put-back pass
 
 When Coolify replaces a container, the files the kit placed in it are gone, and it's on its own network
 alone. A timer, `sds-put-back.timer`, runs a pass each minute, as root, that puts them back
-(`deploy/server/put_back.py`). The kit installs it, and its service is `sds-put-back.service`.
+(`deploy/server/put_back.py`). The kit installs it, and its service is `sds-put-back.service`. It runs one
+pass for each client on the server, one after another, each from that client's own settings file and with its
+own two minutes, so one client's that fails holds up no other's. What's the landlord's own goes back once.
 `put_back_every`, in `[server]`, sets the seconds between two passes, from 30 to 900; it's 60 when it's left
 out.
 
@@ -191,21 +236,22 @@ out.
 - **Every other secret is read from Bitwarden when its file is missing,** with the kit's token, so
   `secrets.kit_token_file` stays on the server. No other copy is kept. While Bitwarden can't be reached, those
   files wait, what needs nothing from Bitwarden goes back, and the next pass tries again.
-- **It runs from this repository's folder and the settings file the kit was last run with.** Leave both where
-  they are, or run the kit again from the new place.
+- **It runs from this repository's folder and the settings file the kit was last run with for each client.**
+  Leave them where they are, or run the kit again from the new place.
 
-**To run one now,** as root, from the repository's root:
+**To run one now,** as root, from the repository's root, for one client or for every one:
 
 ```sh
 .venv/bin/python deploy/server/put_back.py <settings file>
+.venv/bin/python deploy/server/put_back.py --all
 ```
 
-It prints one JSON line, and so does each of the timer's: `journalctl -u sds-put-back.service`. `said` is `put
+It prints one JSON line for each client, and so does the timer's: `journalctl -u sds-put-back.service`. `said` is `put
 back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; `made` names a new
 credential, in the pass that had the landlord make it and in the one that places it; `removed` names a copy of
 it that was removed; and `reason` names each thing it couldn't do, and why. It exits 0 for passed, 1 for failed,
-and 3 for couldn't check. A pass may take two minutes. It gives way while the kit runs, and a run of the kit
-waits up to three minutes for a pass.
+and 3 for couldn't check, and `--all` by the worst of them. One client's pass may take two minutes. It gives
+way while the kit runs. A run of the kit waits up to three minutes, and takes its turn between two clients'.
 
 **To hold it,** as [a restore](restore.md) does:
 
@@ -214,7 +260,7 @@ waits up to three minutes for a pass.
 .venv/bin/python deploy/server/put_back.py --resume
 ```
 
-A pause holds until it's resumed, through a restart of the server and a run of the kit. When `--pause` answers
+A pause holds for every client until it's resumed, through a restart of the server and a run of the kit. When `--pause` answers
 couldn't check, a run or a pass was still going: the pause holds from then on, so wait for that one to end.
 
 `kit.py --check` answers for it:
@@ -223,7 +269,7 @@ couldn't check, a run or a pass was still going: the pause holds from then on, s
 |---|---|---|---|
 | `put-back timer` | It's installed as the settings file gives it, on, and counting | It isn't: run the kit | systemd or its files couldn't be read |
 | `put-back pause` | There's none | It's paused: resume it | It couldn't be read |
-| `last put-back pass` | The last one that finished passed | It failed, or none has finished for too long | It couldn't check something, or none has finished yet |
+| `last put-back pass` | The client's last one that finished passed | It failed, or none has finished for too long | It couldn't check something, or none has finished yet |
 
 ## The Warden's stop
 
@@ -299,9 +345,10 @@ has: its repositories, apps, share, hosting, and public names, the only domains 
 apps and Change Manager at. `src/sds/landlord/clients.py` gives its shape. Adding a client, or changing
 one, is the Warden's act. The landlord reads the list at each ask, so a change needs no restart.
 
-**The kit's client** is in the server's settings file. Change it there and run the kit, which changes the
-list with the command below. A change made in the list alone is undone by the next run of the kit.
-Once another client is on the list, the kit stops and leaves it alone, so change it with the command.
+**Each client's part** comes from that client's settings file. Change it there and run the kit, which changes
+that part with the command below and keeps every other client's as it is. A change made in the list alone is
+undone by the next run of the kit for that client. The kit stops at a client on the list whose settings file it
+doesn't know.
 
 **The command** takes the whole new list on its standard input. On the server, as root:
 
@@ -548,11 +595,12 @@ own address. Each refuses new connections:
 | Every client network | The server's own addresses, on any port, its own or a published one (D-161) | `reserved_range` |
 | Every client network | Link-local addresses, `169.254.0.0/16`, the hosting provider's metadata service among them | `reserved_range` |
 | A launch | Private and shared addresses (D-164) | `launch_subnet` |
-| A member's app | Private and shared addresses, but its own network's | `apps_subnet` |
+| A member's app | Private and shared addresses, but its own network's | `apps_subnet` of each client's file |
 
 So a launch and a member's app reach public addresses alone, and an app also reaches its own network, where
 its database and the proxy are. A container still reaches the proxy at the proxy's address on its own network.
-Each rule for the apps holds that exception itself, so their order in the chain doesn't matter. The instance and the
+Each client's apps have rules of their own, which each run of the kit gives for every client, so one client's app
+never reaches another's. Each rule for the apps holds its exception itself, so their order in the chain doesn't matter. The instance and the
 landlord's network aren't held to public addresses. An app that needs a service at any other private address,
 such as a database on the provider's private network, can't use it.
 
@@ -642,6 +690,10 @@ members answers there, and the landlord's probe tests a launch's.
 
 ## A server an earlier kit set up
 
+A server that has one client from the kit just before this one needs no step by hand. The client's next run keeps
+where its settings file is and changes the timer's service, and the run after it changes nothing. A second client's
+run may come first: it finds the first one's file by the earlier timer. What follows is about older kits.
+
 This kit's networks keep one address back for the proxy, and an earlier kit's don't. It finds those in
 another shape, and stops with them left as they are. [Undo that run](#undoing-a-run) first, before a
 landlord of this version starts there: it would move the proxy to its fixed address, and an app created
@@ -667,7 +719,7 @@ The proxy has one fixed address on each of the first two, the last in the subnet
 other container one from the subnet's lower half, so none takes it. Launches' networks are cut from
 `launch_subnet`, which holds nothing else. No network has IPv6, which the firewall's rules don't cover.
 
-No network holds two clients' instances. The instance and the landlord call each other over plain
+No network holds two clients' instances, and the landlord alone is on every client's landlord network. The instance and the landlord call each other over plain
 HTTP by their containers' names there, and the landlord checks the credential at every ask.
 
 ## Undoing a run
@@ -693,5 +745,15 @@ the record, before deleting it. First take out the put-back pass, so that nothin
 5. A person revokes the Coolify token, the two machine accounts' tokens, and the GitHub App, and
    deletes the secrets.
 
-Undo it whole. The landlord's state says what it created, so a Change Manager deleted by itself is
+**When other clients stay on the server,** keep the timer, the landlord, the firewall, and what the clients share,
+and pause the put-back pass while you work. Take the client's part, `[clients.<client>]`, off the landlord's list
+with [the command](#changing-the-landlords-list). Take a copy of its record. In Coolify, delete the client's
+members' apps and databases, `<client>-change-manager`, `<client>-instance`, and `<client>-record`, each with its
+volumes, and then its two destinations and the project `sds-<client>`, but not `sds-landlord`. Disconnect the landlord from `sds-<client>-landlord` and the proxy from the
+other two, and delete the three networks and `/opt/sds/<client>`. In step 5, take only what's this client's alone.
+Then run the kit for a client that stays, which takes the rules for the other's apps out, and resume the pass.
+The landlord's own records of what it created for the client stay, so ask the Warden before the same client is put
+on this server again.
+
+With one client, undo it whole. The landlord's state says what it created, so a Change Manager deleted by itself is
 never made again.

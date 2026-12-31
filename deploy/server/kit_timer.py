@@ -1,16 +1,21 @@
 """When the put-back pass (`put_back.py`) runs: a systemd service and its timer, for root alone,
-that the kit installs as it does the firewall's boot service. Their names are fixed, so another run
-of the kit leaves one timer. The timer counts from the end of a pass, so two never overlap.
+that the kit installs as it does the firewall's boot service. The service runs a pass for each
+client on the server (`kit_clients`), one after another. Their names are fixed, so another run of
+the kit, for any client, leaves one timer. It counts from the end of the last pass, so two never
+overlap.
 
-A person's pause is a file here, and so is what the last pass that finished said. `timer_checks`
-gives `kit.py --check` the timer, the pause, and that pass, each with one of the three answers."""
+A person's pause is a file here, and so is what each client's last pass that finished said.
+`timer_checks` gives `kit.py --check` the timer, the pause, and that pass, each with one of the
+three answers."""
 
 import json
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Final
 
+from kit_clients import places
 from kit_derived import SETTINGS_FOLDER
 from kit_networks import FIRST_SECTION, HERE, SERVICES_FOLDER, systemctl, write_if_other
 from kit_run import Kit
@@ -23,15 +28,19 @@ from sds.landlord.vendors import VendorFailed
 
 SERVICE: Final = "sds-put-back.service"
 TIMER: Final = "sds-put-back.timer"
-# The seconds one pass may take. systemd ends one that goes on for longer still.
+# The seconds one client's pass may take, and those with a while more for it to end.
 PASS_LIMIT: Final = 120
-SYSTEMDS_LIMIT: Final = PASS_LIMIT + 30
+ENDS_WITHIN: Final = PASS_LIMIT + 30
+EVERY_CLIENT: Final = "--all"
+# How an earlier kit's service gives the pass its one client's settings file.
+ONE_FILE: Final = re.compile(r'put_back\.py" "(/.*)"$', re.MULTILINE)
 # Counted from the end of the last pass, so one that takes long is never followed at once.
 SINCE_THE_LAST: Final = "OnUnitInactiveSec"
 PAUSE: Final = f"{SETTINGS_FOLDER}/put-back.paused"
 # There from before the files are written until systemd has taken them.
 NOT_TAKEN: Final = f"{SETTINGS_FOLDER}/put-back.timer-due"
-LAST: Final = f"{SETTINGS_FOLDER}/put-back.last.json"
+# In the client's own folder.
+LAST: Final = "put-back.last.json"
 RESUME: Final = ".venv/bin/python deploy/server/put_back.py --resume"
 PAUSED: Final = (
     "the put-back pass is paused, so a replaced container gets nothing back until a person runs"
@@ -39,8 +48,13 @@ PAUSED: Final = (
 )
 
 
-def service(settings: Path) -> str:
-    command = (REPOSITORY / ".venv/bin/python", HERE / "put_back.py", settings)
+def systemds_limit(root: Path) -> int:
+    """The seconds after which systemd ends the service: each client's pass may take its own."""
+    return ENDS_WITHIN * max(1, len(places(root)))
+
+
+def service(limit: int) -> str:
+    command = (REPOSITORY / ".venv/bin/python", HERE / "put_back.py", EVERY_CLIENT)
     return f"""{FIRST_SECTION}
 Description=Put back what a container of SDS's lacks once Coolify has replaced it
 After=docker.service
@@ -48,7 +62,7 @@ After=docker.service
 [Service]
 Type=oneshot
 UMask=0077
-TimeoutStartSec={SYSTEMDS_LIMIT}
+TimeoutStartSec={limit}
 ExecStart={" ".join(_quoted(str(each)) for each in command)}
 """
 
@@ -74,10 +88,18 @@ def _quoted(text: str) -> str:
     return f'"{text}"'
 
 
+def earlier_settings_file(root: Path) -> Path | None:
+    """The settings file an earlier kit's service names. That kit kept it nowhere else."""
+    path = root / SERVICES_FOLDER / SERVICE
+    found = ONE_FILE.search(path.read_text()) if path.is_file() else None
+    # `_quoted`, undone: each of its pairs stands for its last character.
+    return None if found is None else Path(re.sub(r"\\.|%%|\$\$", lambda p: p[0][-1], found[1]))
+
+
 def _files(kit: Kit) -> dict[Path, str]:
     folder = kit.root / SERVICES_FOLDER
     return {
-        folder / SERVICE: service(kit.settings.file),
+        folder / SERVICE: service(systemds_limit(kit.root)),
         folder / TIMER: timer(kit.settings.put_back_every),
     }
 
@@ -116,10 +138,10 @@ def _there(path: Path) -> bool:
     return True
 
 
-def keep_last(root: Path, finished: datetime, answer: Answer, reason: str) -> None:
-    """Keeps what the last pass that finished said, for `timer_checks`."""
+def keep_last(root: Path, client: str, finished: datetime, answer: Answer, reason: str) -> None:
+    """Keeps what the client's last pass that finished said, for `timer_checks`."""
     said = {"finished": finished.isoformat(), "answer": answer.value, "reason": reason}
-    path = root / LAST
+    path = root / SETTINGS_FOLDER / client / LAST
     path.parent.mkdir(parents=True, exist_ok=True)
     replace_file(path, json.dumps(said).encode())
 
@@ -161,7 +183,8 @@ def _pause_check(kit: Kit) -> Result:
 def _last_check(kit: Kit) -> Result:
     check = "last put-back pass"
     try:
-        said = object_from((kit.root / LAST).read_bytes()) or {}
+        path = kit.root / SETTINGS_FOLDER / kit.settings.name / LAST
+        said = object_from(path.read_bytes()) or {}
         age = (kit.clock() - datetime.fromisoformat(str(said.get("finished")))).total_seconds()
         answer, reason = Answer(said.get("answer")), str(said.get("reason") or "")
     except FileNotFoundError:
@@ -169,7 +192,7 @@ def _last_check(kit: Kit) -> Result:
     except (OSError, ValueError, TypeError) as error:
         # Not swallowed: what can't be read is couldn't check, by the error's type.
         return Result(check, Answer.COULDNT_CHECK, f"it couldn't be read: {type(error).__name__}")
-    if age > 2 * kit.settings.put_back_every + SYSTEMDS_LIMIT:
+    if age > 2 * kit.settings.put_back_every + systemds_limit(kit.root):
         reason = f"none has finished for {age:.0f} seconds: `journalctl -u {SERVICE}` says why"
         return Result(check, Answer.FAILED, reason)
     if answer is Answer.PASSED:

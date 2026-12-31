@@ -1,9 +1,9 @@
 """The server's settings file, read whole and checked before the kit does anything (rule 20): every
 bad or missing setting is named, by its table and its key, and none is named with its value.
 
-The file is TOML, one for each server, kept outside this repository. `server.example.toml` beside
-this file shows its shape and says what each setting is. It holds no secret: `[secrets]` holds
-Bitwarden IDs, and where a person places the kit's own Bitwarden token.
+The file is TOML, one for each client on a server, kept outside this repository.
+`server.example.toml` beside this file shows its shape and says what each setting is. It holds no
+secret: `[secrets]` holds Bitwarden IDs, and where a person places the kit's own Bitwarden token.
 
 `[instance]`, `[change_manager]`, and `[landlord]` hold those three parts' own settings, by the
 names the parts declare. What the kit works out itself (`kit_derived`), such as a container's name,
@@ -40,8 +40,9 @@ from sds.landlord.clients import SHARE_KEYS, Share
 from sds.landlord.launch_network import SUBNET_PREFIX
 
 # The client's name starts each of its resources' names, the longest `<client>-change-manager`, and
-# a private host's name starts with a letter.
-CLIENT_NAME: Final = re.compile(r"[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?")
+# a private host's name starts with a letter. The landlord's containers start with `landlord-`, and
+# its project in Coolify is `sds-landlord`, so no client's name takes either.
+CLIENT_NAME: Final = re.compile(r"(?!landlord(?:-|$))[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?")
 LARGEST_PORT: Final = 65535
 # The seconds between two put-back passes, when the file doesn't say, and the most and least it may.
 PUT_BACK_EVERY: Final = 60
@@ -53,7 +54,9 @@ INSTANCE: Final = "instance"
 CHANGE_MANAGER: Final = "change_manager"
 PROBE: Final = "probe"
 PARTS: Final = (LANDLORD, RECORD, INSTANCE, CHANGE_MANAGER)
-SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet", "launch_subnet")
+# The subnets of one client's networks, and the one its server's launches share.
+CLIENTS_SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet")
+SUBNETS: Final = (*CLIENTS_SUBNETS, "launch_subnet")
 LAUNCH_LIMITS: Final = ("make_launch_cpu_millicores", "make_launch_memory_mib")
 
 REPOSITORY: Final = Path(__file__).parents[2]

@@ -27,7 +27,7 @@ def test_rule_23_no_value_is_in_a_line_an_argument_or_a_file_on_the_server(whole
     said = whole.put_back()
     assert said[0] == 0 and len(said[1]["put_back"]) > 8
     everything = seen(whole, said, given, whole.server.issued_said)
-    assert "opt/sds/put-back.last.json" in {
+    assert "opt/sds/testclient/put-back.last.json" in {
         str(path.relative_to(whole.kit.root)) for path in whole.kit.root.rglob("*")
     }
     credential = whole.server.boxes[INSTANCE].files["/run/sds/landlord-credential"][0].decode()

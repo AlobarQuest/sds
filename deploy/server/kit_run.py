@@ -6,7 +6,7 @@ nothing (rules 15, 21)."""
 
 import json
 import time
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -82,6 +82,8 @@ class Kit:
     # The landlord's and the record's containers, by the names Coolify gives them.
     landlord: str = ""
     record: str = ""
+    # The other clients' settings, each from its own file.
+    others: Sequence[KitSettings] = ()
     # What a person still has to do once the run is done, if anything.
     left: str = ""
 

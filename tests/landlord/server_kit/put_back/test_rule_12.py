@@ -75,7 +75,7 @@ def a_landlord_with_more_access(world):
         (another_clients_network, "another client's network"),
         (not_this_clients_network, "isn't on the client's network"),
         (two_change_managers, "2 containers"),
-        (a_landlord_whose_list_is_anothers, "another client"),
+        (a_landlord_whose_list_is_anothers, "doesn't hold the client"),
         (a_landlord_with_no_list, "no list"),
         (a_landlord_with_more_access, "more access"),
     ],

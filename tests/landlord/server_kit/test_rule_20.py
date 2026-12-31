@@ -22,6 +22,13 @@ def refused(path):
     [
         ('name = "testclient"', 'name = "Not A Name"', "client.name"),
         ('name = "testclient"', 'name = "3m"', "client.name"),
+        ('name = "testclient"', 'name = "landlord"', "client.name"),
+        (
+            "bitwarden_time_limit = 30",
+            "bitwarden_time_limit = 2026-01-01",
+            "instance.bitwarden_time_limit",
+        ),
+        ('name = "testclient"', 'name = "landlord-two"', "client.name"),
         ('app_hosts = ["member.example.test"]', 'app_hosts = ["Not.Lower"]', "client.app_hosts"),
         ('reserved_range = "10.240.0.0/16"', 'reserved_range = "8.8.0.0/16"', "reserved_range"),
         ('apps_subnet = "10.240.250.0/24"', 'apps_subnet = "10.241.0.0/24"', "server.apps_subnet"),

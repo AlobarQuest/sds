@@ -36,6 +36,7 @@ IN_MANGLE = ("mangle", "PREROUTING")
 # An address in each range a launch is refused.
 REFUSED_ADDRESSES = [str(each[5]) for each in NOT_PUBLIC]
 APP, LAUNCH, INSTANCE, LANDLORDS = "10.240.250.5", "10.240.3.2", "10.240.251.5", "10.240.249.5"
+OTHERS_APPS, OTHERS_APP = "10.240.240.0/24", "10.240.240.5"
 OLDER = f"-A INPUT -s {RANGE} -m addrtype --dst-type LOCAL {NEW} -j REJECT"
 SOMEBODY_ELSES = "-A PREROUTING -s 172.16.0.0/12 -j ACCEPT"
 
@@ -217,6 +218,43 @@ def test_the_exception_is_the_whole_of_the_apps_subnet_and_no_more(fakes, apps, 
     found = [each for each in fakes.rules("mangle.PREROUTING") if "iprange" in each]
     assert len(found) == len(REFUSED)
     assert all(f"-s {apps} " in each and f"! --dst-range {ends} " in each for each in found)
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "dropped"),
+    [
+        (APP, "10.240.250.7", False),
+        (APP, "10.240.240.7", True),
+        (OTHERS_APP, "10.240.240.7", False),
+        (OTHERS_APP, "10.240.250.7", True),
+        (OTHERS_APP, "10.240.241.5", True),
+        (OTHERS_APP, "192.168.1.1", True),
+        (OTHERS_APP, "169.254.169.254", True),
+        (OTHERS_APP, "8.8.8.8", False),
+        (LAUNCH, "10.240.240.7", True),
+    ],
+)
+def test_each_clients_app_reaches_its_own_subnet_and_not_the_others(fakes, source, target, dropped):
+    assert fakes.run(*GIVEN, OTHERS_APPS).code == 0
+    assert drops(fakes.rules("mangle.PREROUTING"), source, target) is dropped
+
+
+def test_a_second_client_adds_its_rules_with_no_gap_in_the_firsts(fakes):
+    fakes.run(*GIVEN)
+    before = len(fakes.history())
+    assert fakes.run(*GIVEN, OTHERS_APPS).line["changed"] is True
+    assert all(set(RULES) <= set(held) for held in fakes.history()[before:])
+    assert fakes.run(*GIVEN, OTHERS_APPS).line["changed"] is False
+    assert fakes.run("--check", *GIVEN, OTHERS_APPS).code == 0
+
+
+def test_a_reserved_range_thats_a_whole_private_range_is_refused_and_is_no_clients(fakes):
+    given = ("192.168.0.0/16", "192.168.0.0/17", "192.168.250.0/24", *GIVEN[3:])
+    assert fakes.run(*given, "192.168.240.0/24").code == 0
+    held = fakes.rules("mangle.PREROUTING")
+    assert drops(held, "192.168.250.5", "192.168.240.5")
+    assert not drops(held, "192.168.240.5", "192.168.240.7")
+    assert drops(held, "192.168.3.2", "192.168.250.5")
 
 
 def test_a_second_run_changes_nothing(fakes):
