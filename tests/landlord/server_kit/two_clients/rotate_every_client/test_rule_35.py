@@ -92,6 +92,7 @@ def test_rule_35_a_stop_set_during_a_rotation_ends_the_wait(every):
     every.clock.sleep = sleeps
     code, clients, last = every.run()
     assert (code, clients[SECOND]["answer"]) == (3, "couldn't check")
+    assert every.clock.seconds == LOOK_EVERY
     assert len(instance.record.works()) == 1
 
     every.clock.sleep, instance.idle = sleep, False

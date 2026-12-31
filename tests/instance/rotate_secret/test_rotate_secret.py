@@ -73,7 +73,8 @@ def test_a_closed_rotation_is_failed_wherever_it_was_closed(asked, show, stage):
     asked.run_to(stage)
     place = asked.stands
     asked.record.add(Closed(work=asked.work, stage=stage, round=place.round, by=WARDEN, at=NOW))
-    assert show(asked.work).shown.stands is Stands.FAILED
+    closed = show(asked.work).shown
+    assert (closed.stands, closed.why) == (Stands.FAILED, f"the Warden closed it at {stage.value}")
     asked.run()
     assert show(asked.work).shown.stands is Stands.FAILED
 
