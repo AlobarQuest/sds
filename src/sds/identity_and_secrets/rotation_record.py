@@ -261,9 +261,10 @@ def how_it_stands(work: str, entries: Sequence[Entry]) -> tuple[Stands, str]:
 class Rotating:
     """A rotation: its first entry, `opened`; whether it `has_begun`; when it first asked for a
     switch and when it last did, and when that was last answered done. `is_open` until it's
-    finished, closed, or cancelled, stopped or stuck work included. `under_way` until it has ended: one closed or
-    cancelled at Make or later goes on to Watch and report first. `may_begin` says that nothing
-    ended or stopped it. `rotated` says that it finished with its switch done (`how_it_stands`)."""
+    finished, closed, or cancelled, stopped or stuck work included. `under_way` until it has ended:
+    one closed or cancelled at Make or later goes on to Watch and report first. `may_begin` says
+    that nothing ended or stopped it. `rotated` says that it finished with its switch done
+    (`how_it_stands`)."""
 
     opened: SecretToRotate
     has_begun: bool
