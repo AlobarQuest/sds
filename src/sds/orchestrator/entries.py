@@ -206,7 +206,8 @@ class Proposed(Entry):
 
     For a request, a model writes it, or the Warden standing in for one, and it holds no kind of
     change: a model never says the kind (rule 22). For work that came in because something
-    happened, the module that reported the fact writes it, and it holds that work's kind.
+    happened, the module that reported the fact writes it, or for a rotation the secret store
+    module, and it holds that work's kind.
 
     Its name is its number, so a new version is a new entry under the next number, and none is
     changed. Its fingerprint isn't kept: it's derived from the version.

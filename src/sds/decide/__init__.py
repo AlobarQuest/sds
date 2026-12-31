@@ -4,7 +4,7 @@ Takes in: The proposal. For work the client asked for, the client's answer on a 
 approve or refuse, with a reason if they give one, by the "add an answer" path: each answer holds
 the client's signed login token, which the path checks before it adds the answer to the work's
 record. For work that came in because something happened, the version's kind of change, which the
-module that reported the fact wrote, and what's known of the version's member: its directives, the
+module that wrote the version gave, and what's known of the version's member: its directives, the
 house rules' kinds of change, and the house rules turned off for it, by a reader the caller gives.
 
 Gives out:

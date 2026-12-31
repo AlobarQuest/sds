@@ -6,22 +6,23 @@ the client. On the client's refusal nothing was needed, with a line that names t
 fingerprint; the conveyor then accounts for each later stage and finishes the work (HQ decision
 D-119). To try again, the client sends a new request, which is new work.
 
-For work that came in because something happened, the module that reported the fact wrote the
-version, and the version holds the work's kind of change. The stage reads what's known of the
-version's member through its reader, and asks what covers that kind. Covered, it's done, with a line
-that names the version, its fingerprint, and each directive's kind and house rule's number that
-covers; the approval is a house rule's when any house rule covers, since house rule 7 applies
-whether or not the client has a directive, and a directive's otherwise. A version that names no
-member is the client's instance's own work, a rotation (HQ's answer to B2, 2026-12-16): no member's
-directives are read, and the house rules that cover its kind approve it: house rules 1 and 2, or
-house rule 2 alone when the Warden asked for the rotation. That approval is a machine's too (rule
-31): the work's first entry says who asked. Not covered, because the house rule that covers its kind
-is turned off for the member, such as a restart or a backup that came in just before the switch,
-nothing was needed: the line names the rule, the client isn't asked, and nothing was changed.
-Otherwise, not covered, it asks the client, as for a request. Once the client has answered after
-that call, their answer decides, as for a request, and what covers isn't read again: a directive
-that covers by then neither overrides their refusal nor stands in for their approval. An answer with
-no call before it is an error by name; the "add an answer" path never adds one.
+For work that came in because something happened, a module wrote the version: the one that reported
+the fact, or for a rotation the secret store module. The version holds the work's kind of change.
+The stage reads what's known of the version's member through its reader, and asks what covers that
+kind. Covered, it's done, with a line that names the version, its fingerprint, and each directive's
+kind and house rule's number that covers; the approval is a house rule's when any house rule covers,
+since house rule 7 applies whether or not the client has a directive, and a directive's otherwise. A
+version that names no member is the client's instance's own work, a rotation (HQ's answer to B2,
+2026-12-16): no member's directives are read, and the house rules that cover its kind approve it:
+house rules 1 and 2, or house rule 2 alone when the Warden asked for the rotation. That approval is
+a machine's too (rule 31): the work's first entry says who asked. Not covered, because the house
+rule that covers its kind is turned off for the member, such as a restart or a backup that came in
+just before the switch, nothing was needed: the line names the rule, the client isn't asked, and
+nothing was changed. Otherwise, not covered, it asks the client, as for a request. Once the client
+has answered after that call, their answer decides, as for a request, and what covers isn't read
+again: a directive that covers by then neither overrides their refusal nor stands in for their
+approval. An answer with no call before it is an error by name; the "add an answer" path never adds
+one.
 
 It reads only the record and, for work that came in because something happened, its reader. The
 client's answer is an `Answered` entry, added by the "add an answer" path, and it's the approval:
