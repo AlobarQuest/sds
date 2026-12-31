@@ -80,8 +80,9 @@ def main(
     try:
         settings = read_the_instances_settings(given.settings)
     except SettingsRefusedError as refusal:
-        LOG.error("the command is refused: the settings", problems=list(refusal.problems))
-        return REFUSED
+        # Not the ask's refusal: a new container has no settings until they're placed.
+        LOG.error("the settings can't be used", problems=list(refusal.problems))
+        return COULDNT_CHECK
     configure_logging(settings.value_of(INSTANCE_NAME))
     client = client_of(settings)
     try:

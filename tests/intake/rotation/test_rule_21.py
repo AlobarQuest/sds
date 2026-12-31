@@ -39,6 +39,15 @@ def test_rule_21_the_same_ask_finds_its_own_work_once_its_closed(flow, ask):
     assert ask(at=LATER).work == flow.work
 
 
+def test_rule_21_the_same_ask_finds_its_own_work_before_another_that_would_answer_it(flow, ask):
+    flow.work = own = ask().work
+    flow.step()
+    closed(flow)
+    assert flow.report(WhyRotate.EXPOSED).work != own
+
+    assert ask(at=LATER).work == own
+
+
 def test_rule_21_another_ask_after_a_rotation_ended_starts_another(flow, ask):
     flow.work = ask().work
     assert flow.run().kind is StepKind.FINISHED

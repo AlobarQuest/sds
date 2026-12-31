@@ -49,6 +49,12 @@ def test_rule_30_an_answer_outside_the_contract_is_couldnt_check(every, answer):
     assert "a made-up word" not in every.said
 
 
+def test_rule_30_a_line_that_docker_gives_after_the_contracts_isnt_read(every):
+    code, said = line()
+    every[SECOND].answers = [(code, f"{said}\na made-up warning")]
+    assert every.run()[1][SECOND]["secrets"][0]["answer"] == "rotated"
+
+
 def test_rule_30_another_rotation_shown_during_the_wait_is_couldnt_check(every):
     every[SECOND].answers = [None, line()]
     code, clients, _ = every.run()

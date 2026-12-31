@@ -81,7 +81,6 @@ class Outcome(Enum):
 OUTCOME_OF: Final = {
     Stands.ROTATED: Outcome.ROTATED,
     Stands.FAILED: Outcome.FAILED,
-    Stands.STOPPED: Outcome.COULDNT_CHECK,
 }
 
 
@@ -189,16 +188,21 @@ class Run:
                     return OneSecret(secret, Outcome.COULDNT_CHECK, work, why)
             else:
                 work, why = shown.work, shown.why
-                if shown.stands is not Stands.NOT_ENDED:
+                if shown.stands in OUTCOME_OF:
                     return OneSecret(secret, OUTCOME_OF[shown.stands], work, why)
+                # An instance whose container was replaced has no switch until the put-back pass
+                # gives it the server's, so its word that it's stopped ends the wait only once the
+                # server's says so too. Until then it does nothing, and it's looked at again.
+                if shown.stands is Stands.STOPPED and not self._is_clear(client):
+                    return OneSecret(secret, Outcome.COULDNT_CHECK, work, why)
             if self.now() >= end:
                 late = f"it didn't end within {self.limit / 60:g} minutes: {why}"
                 return OneSecret(secret, Outcome.COULDNT_CHECK, work, late)
             self.sleep(LOOK_EVERY)
 
     def _is_clear(self, client: str) -> bool:
-        """What the server's switch says. The instance reads its own before it takes an ask, so a
-        stop in either holds."""
+        """What the server's switch says. The instance reads its own before it takes an ask, so it
+        starts nothing under a stop in either."""
         folder = self.root / SETTINGS_FOLDER / client
         return StopSwitch(self.server, Names(client).instance, folder).is_clear_here()
 
@@ -218,8 +222,9 @@ class Run:
         if ran.exit_code != 0:
             why = FOR_GOOD.get(ran.exit_code, f"the instance's command exited {ran.exit_code}")
             raise NothingShown(why, for_good=ran.exit_code in FOR_GOOD)
+        # Docker gives its errors in with its output, so the contract's line may not be the last.
         lines = ran.output.decode(errors="replace").splitlines()
-        shown = shown_from(lines[-1]) if lines else None
+        shown = next(filter(None, map(shown_from, reversed(lines))), None)
         if shown is None:
             why = "what the instance's command printed isn't of the contract"
             raise NothingShown(why, for_good=True)
@@ -286,7 +291,10 @@ def _whole(run: Run) -> int:
         return _ended(Answer.PASSED, **named)
     last = stopped.stands_by
     reason = f"it stopped at {stopped.client}'s {last.secret}: {last.reason}"
-    person = "mend that first, and then run this again with --ask and this ask's name to go on"
+    person = (
+        "mend that, and then run this again with --ask and this ask's name to go on; after a"
+        " rotation that was closed, or that finished without a new value, run it with no --ask"
+    )
     return _ended(Answer(last.outcome.value), reason, person=person, **named)
 
 

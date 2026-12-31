@@ -9,7 +9,7 @@ import pytest
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.identity_and_secrets.rotation_record import Stands, how_it_stands
-from sds.instance.rotate_secret import COULDNT_CHECK, NO_ROTATION, REFUSED, SHOWN
+from sds.instance.rotate_secret import COULDNT_CHECK, NO_ROTATION, SHOWN
 from sds.instance.rotation_shown import shown_from, text_of
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Closed, Replied, WhyRotate
@@ -118,10 +118,10 @@ def test_a_record_that_cant_be_read_is_couldnt_check(asked, ask, show, parts):
         assert done.code == COULDNT_CHECK and "made-up failure" not in done.said
 
 
-def test_settings_that_cant_be_read_are_refused(ask, tmp_path):
+def test_settings_that_cant_be_read_are_couldnt_check(ask, tmp_path):
     path = tmp_path / "empty.toml"
     path.write_text("")
-    assert ask(settings=path).code == REFUSED
+    assert ask(settings=path).code == COULDNT_CHECK
 
 
 def test_what_the_command_prints_is_read_back_whole(asked, show):

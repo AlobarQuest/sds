@@ -135,7 +135,9 @@ class Instance:
     def _ran(self, box, given):
         settings, stop = self.folder / f"{self.name}-settings", self.folder / f"{self.name}-stop"
         settings.write_bytes(box.files[SETTINGS_FILE][0])
-        stop.write_bytes(box.files[str(WARDENS_STOP_FILE)][0])
+        stop.unlink(missing_ok=True)
+        if held := box.files.get(str(WARDENS_STOP_FILE)):
+            stop.write_bytes(held[0])
         parts: Any = SimpleNamespace(
             record=self.record, stop=StopFile(stop), rotation_turn=nullcontext
         )

@@ -578,7 +578,8 @@ ended, and goes to the next. A rotation takes about five minutes, so allow ten f
 hour for a secret that has to try again. Run it where a lost connection doesn't end it, such as in `tmux`.
 
 **It stops at the first secret that isn't rotated,** and starts nothing after it. It asks nothing of a client whose
-[Warden's stop](#the-wardens-stop) is set, and stops there. The put-back pass goes on while it waits.
+[Warden's stop](#the-wardens-stop) is set, and stops there: that includes a client the kit has only begun to set up,
+whose stop nobody has cleared yet. The put-back pass goes on while it waits.
 
 It prints one JSON line for each client, with each secret's `answer`, the `reason`, and `work`, the rotation's name
 in the client's record. The last line is the run's, and `not_reached` names each client it didn't get to.
@@ -600,8 +601,8 @@ client.
 ```
 
 It finds what was rotated since that ask, and rotates only the rest. Without `--ask` it's a new ask, and rotates
-every secret again. A rotation that was closed or cancelled stays failed under its own ask, so after that, start a
-new one. If the command was cut off before it printed a line, the ask is in the name of the rotation it started, on
+every secret again. A rotation that was closed or cancelled, or that finished without a new value, stays failed
+under its own ask, so after that, start a new one. If the command was cut off before it printed a line, the ask is in the name of the rotation it started, on
 the Warden's list in Change Manager.
 
 **What it doesn't rotate.** The run's line names them: `only_the_warden_rotates` holds the instance's alert-hub
