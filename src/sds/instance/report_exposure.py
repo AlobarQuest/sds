@@ -58,14 +58,16 @@ NOT_IN_FORM: Final = (
 )
 
 
-class _BadArgumentsError(Exception):
+class BadArgumentsError(Exception):
     """The command line isn't in its form. It holds none of it."""
 
 
-class _Parser(argparse.ArgumentParser):
+class QuietParser(argparse.ArgumentParser):
+    """Raises on a command line that isn't in its form, and prints none of it."""
+
     def error(self, message: str) -> NoReturn:
         """`message` repeats what was given, so it goes nowhere."""
-        raise _BadArgumentsError
+        raise BadArgumentsError
 
 
 def the_instances_parts(settings: Settings) -> Outside:
@@ -87,7 +89,7 @@ def main(
     parts_of: Callable[[Settings], Outside] = the_instances_parts,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
-    parser = _Parser(
+    parser = QuietParser(
         prog=COMMAND, description="Report that a secret is exposed.", allow_abbrev=False
     )
     parser.add_argument("--settings", type=Path, required=True, help="the instance's settings")
@@ -97,7 +99,7 @@ def main(
     configure_logging()
     try:
         arguments = parser.parse_args(argv)
-    except _BadArgumentsError:
+    except BadArgumentsError:
         # Not swallowed: the report is refused, in words that repeat nothing given.
         LOG.error("the report is refused", reason=NOT_IN_FORM)
         return REFUSED

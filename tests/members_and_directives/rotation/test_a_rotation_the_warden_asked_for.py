@@ -1,7 +1,6 @@
-"""A rotation the Warden asked for, as the last release has to read it (rule 29): the record gives
-it back, it goes through every stage, and it's no exposure, so the client is told of none. Its first
-entry is by the Warden, or by a module, which the last release could read too. Nothing writes one
-yet: `tests/record/last_release/test_rule_29.py` holds that."""
+"""A rotation the Warden asked for, through the Warden's door (rules 11 and 31): the record gives it
+back, it goes through every stage under house rule 2 alone, and it's no exposure, so the client is
+told of none."""
 
 import dataclasses
 
@@ -10,8 +9,7 @@ import pytest
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.intake.answers import Taken
 from sds.intake.exposed_rotations_lane import ExposedRotationsLane
-from sds.intake.rotation import rotation_work
-from sds.members_and_directives.kinds_of_change import ROTATION
+from sds.intake.wardens_ask import ask_for_a_rotation, name_of
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome, Proposed, SecretToRotate, StageLine, WhyRotate
@@ -31,26 +29,15 @@ class ReadBack(InMemoryRecord):
         super().add(rows.entry_of(rows.row_of(entry) | {"number": 1}))
 
 
-@pytest.fixture(params=[WARDEN, STORE_MODULE], ids=["by the Warden", "by a module"])
-def asked_for(flow, request):
-    """The flow with an open rotation the Warden asked for, as a later release will write it."""
+@pytest.fixture
+def asked_for(flow):
+    """The flow with an open rotation the Warden asked for."""
     flow.record = ReadBack()
-    client, fact = flow.world.vault.client.name, "a made-up ask"
-    flow.work = rotation_work(client, fact)
-    flow.record.add(
-        SecretToRotate(
-            work=flow.work,
-            stage=Stage.INTAKE,
-            round=1,
-            by=request.param,
-            at=NOW,
-            client=client,
-            secret=SECRET,
-            why=WhyRotate.THE_WARDEN_ASKED,
-            fact=fact,
-            kind=ROTATION.name,
-        )
-    )
+    client = flow.world.vault.client
+    ask = {"ask": name_of(NOW), "by": WARDEN.name, "at": NOW}
+    answer = ask_for_a_rotation(flow.record, client, whose=client.name, secret=SECRET, **ask)
+    assert answer.taken is Taken.STORED
+    flow.work = answer.work
     return flow
 
 
@@ -59,7 +46,7 @@ def test_the_record_reads_it(asked_for):
 
     body = rows_for(first).row_of(first)["body"]
     assert isinstance(body, dict) and body["why"] == "the Warden asked for it"
-    assert first.the_warden_asked
+    assert first.the_warden_asked and first.by == WARDEN
 
 
 def test_it_finishes_with_the_new_value_and_tells_the_client_of_no_exposure(asked_for):
@@ -85,7 +72,15 @@ def test_decide_approves_it_by_house_rule_2_alone_as_a_machine(asked_for):
     assert decide.by.kind is ActorKind.INSTANCE
 
 
-def test_it_goes_on_from_the_line_the_last_release_wrote_at_decide(asked_for):
+@pytest.mark.parametrize("why", [WhyRotate.EXPOSED, WhyRotate.PAST_ITS_AGE])
+def test_decide_names_house_rules_1_and_2_for_any_other_rotation(flow, why):
+    flow.report(why)
+    flow.run_to(Stage.MAKE)
+
+    assert flow.line_at(Stage.DECIDE).line.endswith("is covered by house rule 1, house rule 2")
+
+
+def test_it_goes_on_from_a_line_at_decide_that_names_house_rules_1_and_2(asked_for):
     asked_for.run_to(Stage.MAKE)
     kept = asked_for.record.kept
     decide = asked_for.line_at(Stage.DECIDE)

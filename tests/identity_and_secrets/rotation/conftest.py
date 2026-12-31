@@ -4,7 +4,7 @@ the instance's acceptance of Change Manager's credential, and Change Manager's h
 No value here is a real credential.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from itertools import count
 
@@ -182,7 +182,7 @@ def world(client):
     return world_of(client)
 
 
-def world_of(client: Client) -> World:
+def world_of(client: Client, new_value: Callable[[], SecretValue] = lambda: NEW) -> World:
     vault = Vault(client, main={SECRET: OLD})
     change_manager = ChangeManager(placed=OLD)
     instance = Instance(ChangeManagerCredential([OLD.fingerprint]))
@@ -197,7 +197,7 @@ def world_of(client: Client) -> World:
         opens=instance.opens,
         taken=lambda: instance.opens(change_manager.placed),
         health=change_manager.health,
-        new_value=lambda: NEW,
+        new_value=new_value,
     )
     return World(vault, change_manager, instance, rotation)
 

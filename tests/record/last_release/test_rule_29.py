@@ -7,13 +7,14 @@ from datetime import UTC, datetime
 
 import pytest
 
+from sds.checks.release_list import RELEASE_LIST, releases_from
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import ROTATED
-from sds.intake.answers import Refusal
-from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.intake.answers import Taken
+from sds.intake.wardens_ask import ask_for_a_rotation, name_of
 from sds.members_and_directives.onboarding_proposal import MORE_PARTS, PARTS, ToCreate
 from sds.members_and_directives.people import Client
-from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import WhyRotate
 from sds.record.errors import UnreadableEntryError
 from sds.record.last_release import (
@@ -34,6 +35,7 @@ from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.samples import READINESS, onboarded, onboarding_proposed, take_overs_proposed
 from tests.orchestrator.conftest import InMemoryRecord
 
+FIRST_THAT_READS_THE_ASK = "cffa504edf86533eb3a00998e383ce7877af6cd4"
 LAST = LastRelease("c3" * 20, "0002_member_entries", {"Held": frozenset({"commit"})})
 
 
@@ -140,28 +142,20 @@ def filled_parts(value):
                 yield from filled_parts(each)
 
 
-def test_rule_29_a_rotation_the_warden_asked_for_is_read_and_isnt_written_yet():
-    """The list doesn't see a new value in a field the last release reads, so this holds it. The
-    door that starts every rotation refuses it, and no code names it but the two that read it."""
-    client = Client("client-made-up", "a made-up login")
-    fact = RotationFact(
-        client=client.name,
-        secret=ROTATED[0],
-        why=WhyRotate.THE_WARDEN_ASKED,
-        fact="a made-up ask",
-        by=Actor(ActorKind.MODULE, "a made-up module"),
-        at=datetime(2026, 12, 28, 9, tzinfo=UTC),
-    )
-    record = InMemoryRecord()
+def test_rule_29_the_last_release_reads_a_rotation_the_warden_asked_for():
+    """The list names fields, not a field's values, so it doesn't see that this reason, or the
+    Warden as who gives it, is newer than the field. So the last release is held here to be the
+    first that reads both, or a later one: the approved releases are in order."""
+    client, record = Client("client-made-up", "a made-up login"), InMemoryRecord()
+    at = datetime(2026, 12, 31, 9, tzinfo=UTC)
+    ask = {"secret": ROTATED[0], "ask": name_of(at), "by": "a made-up Warden", "at": at}
+    assert ask_for_a_rotation(record, client, whose=client.name, **ask).taken is Taken.STORED
+    [wrote] = record.kept
+    assert (wrote.why, wrote.by.kind) == (WhyRotate.THE_WARDEN_ASKED, ActorKind.WARDEN)
 
-    assert a_secret_to_rotate(record, client, fact).refusal is Refusal.NOT_WHOLE
-    assert record.kept == []
-    named = {
-        path.relative_to(CODE).as_posix()
-        for path in CODE.rglob("*.py")
-        if WhyRotate.THE_WARDEN_ASKED.name in path.read_text()
-    }
-    assert named == {"orchestrator/entries.py", "propose/rotation.py"}
+    root = CODE.parents[1]
+    approved = [each.commit for each in releases_from((root / RELEASE_LIST).read_bytes())]
+    assert the_last_release().commit in approved[approved.index(FIRST_THAT_READS_THE_ASK) :]
 
 
 def test_rule_29_every_part_of_every_kind_is_filled_in_a_sample():
