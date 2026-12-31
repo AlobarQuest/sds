@@ -75,6 +75,7 @@ class RotationFlow(Flow):
         """The fact, through Intake's door for a secret to rotate. Gives Intake's answer."""
         answer = a_secret_to_rotate(
             self.record,
+            self.world.vault.client,
             RotationFact(
                 client=self.world.vault.client.name,
                 secret=SECRET,

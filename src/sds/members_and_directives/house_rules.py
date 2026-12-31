@@ -18,7 +18,10 @@ HOUSE_RULES = (
         "An exposed credential that SDS can change on its own is rotated. Rotation completes as "
         "close to instant as possible.",
     ),
-    HouseRule(2, "A credential SDS makes for itself is rotated on a schedule."),
+    HouseRule(
+        2,
+        "A credential SDS makes for itself is rotated on a schedule, and whenever the Warden asks.",
+    ),
     HouseRule(3, "A release that fails its checks once it's live is rolled back, and held."),
     HouseRule(
         4,

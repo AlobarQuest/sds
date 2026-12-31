@@ -1,5 +1,5 @@
-"""The proposal version of a rotation of one of SDS's own secrets, as the module that reported
-the fact writes it (D-120; house rules 1 and 2).
+"""The proposal version of a rotation of one of SDS's own secrets, as the secret store module
+(`WRITER`) writes it, whoever reported the fact or asked (D-120; house rules 1 and 2; rule 11).
 
 No model writes it, and no size check counts it. It's built from the work's `SecretToRotate` alone,
 which names the secret, why it's rotated, and the kind: its texts are declared here and in
@@ -9,11 +9,14 @@ house rule approves this rotation and no other."""
 
 from typing import Final
 
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.rotation_words import words_of
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import SecretToRotate, WhyRotate
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 
+WRITER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
 RESTATEMENT: Final = {
     WhyRotate.EXPOSED: "SDS's own secret {secret} is exposed, so it's rotated at once.",
     WhyRotate.PAST_ITS_AGE: "SDS's own secret {secret} is past its rotation age, so it's rotated.",

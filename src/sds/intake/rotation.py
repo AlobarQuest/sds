@@ -10,7 +10,9 @@ nothing (rule 21).
 
 What arrives is checked before the record sees it (rule 30): it's a `RotationFact`, by a module, at
 a time with a zone, its secret one SDS rotates (`ROTATED`), its reason that it's exposed or past its
-age (`REPORTED`), and its client and fact's name text the record can keep.
+age (`REPORTED`), its client and fact's name text the record can keep, and its client the one whose
+instance this is. A fact about another client is refused, and an instance whose client can't be read
+is couldn't check, so nothing is kept for either.
 
 A rotation is open until it's finished, closed, or cancelled: stopped or stuck work is open, and the
 Warden is raised to it already. A secret past its age that has any rotation open finds that work and
@@ -32,7 +34,14 @@ import structlog
 
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.identity_and_secrets.rotation_record import ROTATING
-from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
+from sds.intake.answers import (
+    ANOTHER_CLIENT,
+    IntakeAnswer,
+    Refusal,
+    couldnt_check,
+    refused,
+    started,
+)
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     WORK_KEYS,
@@ -45,6 +54,7 @@ from sds.intake.keeping import (
 )
 from sds.intake.something_happened import FACTS_WORK
 from sds.members_and_directives.kinds_of_change import ROTATION
+from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, SecretToRotate, WhyRotate
 from sds.orchestrator.stages import Stage
@@ -53,6 +63,7 @@ from sds.record.work_list import Gist, UnreadWork
 # Why a module reports a secret. The record reads one more reason, the Warden's own ask, one release
 # before anything writes it (rule 29).
 REPORTED: Final = frozenset({WhyRotate.EXPOSED, WhyRotate.PAST_ITS_AGE})
+NO_CLIENT: Final = "whose instance this is couldn't be read"
 LOG = structlog.get_logger(__name__)
 
 
@@ -98,15 +109,20 @@ def rotation_work(client: str, fact: str) -> str:
     return FACTS_WORK + json.dumps([client, fact], ensure_ascii=False)
 
 
-def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
+def a_secret_to_rotate(works: RotationWorks, client: object, reported: object) -> IntakeAnswer:
     """Starts the rotation the fact calls for, or finds the open one that answers it: stored with
-    that work; or refused, or couldn't check, with why."""
+    that work; or refused, or couldn't check, with why. `client` is the `Client` whose instance this
+    is; anything else is one that couldn't be read."""
     if type(reported) is not RotationFact:
         return refused(Refusal.NOT_WHOLE, f"it's a {type(reported).__name__}")
     if wrong := _not_whole(reported):
         return refused(Refusal.NOT_WHOLE, wrong)
     if reported.by.kind is not ActorKind.MODULE:
         return refused(Refusal.NOT_BY_A_MODULE)
+    if type(client) is not Client:
+        return couldnt_check(NO_CLIENT)
+    if reported.client != client.name:
+        return refused(Refusal.NOT_A_MEMBER, ANOTHER_CLIENT)
     first = _first(reported)
     if isinstance(first, IntakeAnswer):
         return first

@@ -20,7 +20,14 @@ from datetime import datetime
 from typing import Final, Protocol, cast
 
 from sds.identity_and_secrets.inventory import CLIENTS_SECRETS, WARDENS_SECRETS
-from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
+from sds.intake.answers import (
+    ANOTHER_CLIENT,
+    IntakeAnswer,
+    Refusal,
+    couldnt_check,
+    refused,
+    started,
+)
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     WORK_KEYS,
@@ -81,7 +88,7 @@ def an_exposure(works: ExposureWorks, members: object, reported: object) -> Inta
         return couldnt_check(str(error))
     client, member = reported.client, reported.member
     if client != cast(Portfolio, members).client.name:  # `members_in` took it as a `Portfolio`.
-        return refused(Refusal.NOT_A_MEMBER, "it names another client")
+        return refused(Refusal.NOT_A_MEMBER, ANOTHER_CLIENT)
     if member is not None and (client, member) not in {(each.client, each.name) for each in theirs}:
         return refused(Refusal.NOT_A_MEMBER)
     return _started(works, reported)

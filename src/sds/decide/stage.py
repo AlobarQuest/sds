@@ -13,14 +13,15 @@ that names the version, its fingerprint, and each directive's kind and house rul
 covers; the approval is a house rule's when any house rule covers, since house rule 7 applies
 whether or not the client has a directive, and a directive's otherwise. A version that names no
 member is the client's instance's own work, a rotation (HQ's answer to B2, 2026-12-16): no member's
-directives are read, and the house rules that cover its kind approve it (house rules 1 and 2). Not
-covered, because the house rule that covers its kind is turned off for the member, such as a restart
-or a backup that came in just before the switch, nothing was needed: the line names the rule, the
-client isn't asked, and nothing was changed. Otherwise, not covered, it asks the client, as for a
-request. Once the client has answered after that call, their
-answer decides, as for a request, and what covers isn't read again: a directive that covers by then
-neither overrides their refusal nor stands in for their approval. An answer with no call before it
-is an error by name; the "add an answer" path never adds one.
+directives are read, and the house rules that cover its kind approve it: house rules 1 and 2, or
+house rule 2 alone when the Warden asked for the rotation. That approval is a machine's too (rule
+31): the work's first entry says who asked. Not covered, because the house rule that covers its kind
+is turned off for the member, such as a restart or a backup that came in just before the switch,
+nothing was needed: the line names the rule, the client isn't asked, and nothing was changed.
+Otherwise, not covered, it asks the client, as for a request. Once the client has answered after
+that call, their answer decides, as for a request, and what covers isn't read again: a directive
+that covers by then neither overrides their refusal nor stands in for their approval. An answer with
+no call before it is an error by name; the "add an answer" path never adds one.
 
 It reads only the record and, for work that came in because something happened, its reader. The
 client's answer is an `Answered` entry, added by the "add an answer" path, and it's the approval:
@@ -54,7 +55,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall
 from sds.orchestrator.entries import Answer, Answered, Expired, Outcome, Proposed
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
-from sds.orchestrator.place import proposed_here, where_it_stands
+from sds.orchestrator.place import proposed_here, rotation_of, where_it_stands
 from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
@@ -149,7 +150,9 @@ class DecideStage:
             raise UndeclaredKindError(given.work, stored)
         if stored.version.member is None:
             # The client's instance's own work, which names no member: only a house rule covers it.
-            rules = house_rules_covering(kind)
+            rotation = rotation_of(given.work, given.entries)
+            asked = rotation is not None and rotation.the_warden_asked
+            rules = house_rules_covering(kind, the_warden_asked=asked)
             return _covered(stored, rules) if rules else _call_the_client(given, stored)
         member, known = self._whats_known(given, stored, stored.version.member)
         covers = what_covers(member, kind, known)
