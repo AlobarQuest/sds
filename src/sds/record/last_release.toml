@@ -1,6 +1,6 @@
 # What the last release reads from a record. `sds.record.last_release` writes it, never a
 # person, and `docs/operations/release-of-sds.md` says when.
-commit = "a855deb1f4516e08858ac9740cfc2dc01f22c8fb"
+commit = "cffa504edf86533eb3a00998e383ce7877af6cd4"
 migration = "0002_member_entries"
 
 [reads]
