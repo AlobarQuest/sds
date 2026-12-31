@@ -175,8 +175,15 @@ def is_under_way(work: str, entries: Sequence[Entry], secret: str) -> bool:
 
 def switch_asked_at(entries: Sequence[Entry]) -> datetime | None:
     """When the last switch among `entries` was asked for, or None when none was."""
-    asks = [entry.at for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)]
+    asks = switches_asked_at(entries)
     return asks[-1] if asks else None
+
+
+def switches_asked_at(entries: Sequence[Entry]) -> tuple[datetime, ...]:
+    """When each switch among `entries` was asked for, in order."""
+    return tuple(
+        entry.at for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)
+    )
 
 
 def has_begun(entries: Sequence[Entry]) -> bool:
@@ -252,14 +259,15 @@ def how_it_stands(work: str, entries: Sequence[Entry]) -> tuple[Stands, str]:
 
 @dataclass(frozen=True, kw_only=True)
 class Rotating:
-    """A rotation: its first entry, `opened`; whether it `has_begun`; when it last asked for its
-    switch, and when that was last answered done. `is_open` until it's finished, closed, or
-    cancelled, stopped or stuck work included. `under_way` until it has ended: one closed or
+    """A rotation: its first entry, `opened`; whether it `has_begun`; when it first asked for a
+    switch and when it last did, and when that was last answered done. `is_open` until it's
+    finished, closed, or cancelled, stopped or stuck work included. `under_way` until it has ended: one closed or
     cancelled at Make or later goes on to Watch and report first. `may_begin` says that nothing
     ended or stopped it. `rotated` says that it finished with its switch done (`how_it_stands`)."""
 
     opened: SecretToRotate
     has_begun: bool
+    switch_first_asked_at: datetime | None
     switch_asked_at: datetime | None
     switched_at: datetime | None
     is_open: bool
@@ -278,10 +286,11 @@ def _rotating(work: str, entries: Sequence[Entry]) -> Rotating | None:
     opened = rotation_of(work, entries)
     if opened is None:
         return None
-    place = where_it_stands(work, entries)
+    place, asks = where_it_stands(work, entries), switches_asked_at(entries)
     return Rotating(
         opened=opened,
         has_begun=has_begun(entries),
+        switch_first_asked_at=asks[0] if asks else None,
         switch_asked_at=switch_asked_at(entries),
         switched_at=switched_at(work, entries),
         is_open=place is None or not (place.finished or place.ended is not None),

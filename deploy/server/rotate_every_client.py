@@ -195,7 +195,8 @@ class Run:
                 # server's says so too. Until then it does nothing, and it's looked at again.
                 if shown.stands is Stands.STOPPED and not self._is_clear(client):
                     return OneSecret(secret, Outcome.COULDNT_CHECK, work, why)
-            if self.now() >= end:
+            # Before the wait, so that nothing is asked past the limit.
+            if self.now() + LOOK_EVERY > end:
                 late = f"it didn't end within {self.limit / 60:g} minutes: {why}"
                 return OneSecret(secret, Outcome.COULDNT_CHECK, work, late)
             self.sleep(LOOK_EVERY)

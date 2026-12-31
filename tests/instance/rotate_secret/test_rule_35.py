@@ -1,6 +1,8 @@
 """Rule 35: the Warden's stop outranks everything, so an ask starts nothing while it isn't clear,
 and a rotation it holds is said to be stopped. One that had ended is said to stand as it does."""
 
+from contextlib import contextmanager
+
 import pytest
 
 from sds.identity_and_secrets.rotation_record import Stands
@@ -31,3 +33,15 @@ def test_rule_35_a_rotation_the_stop_holds_is_said_to_be_stopped(flow, parts, as
     flow.run()
     parts.stop.switch = switch
     assert show(flow.work).shown.stands is Stands.ROTATED
+
+
+def test_rule_35_a_stop_set_while_the_ask_waits_for_its_turn_starts_nothing(parts, ask):
+    @contextmanager
+    def turn():
+        parts.stop.switch = Switch.STOPPED
+        yield
+
+    parts.rotation_turn = turn
+
+    assert ask().shown.stands is Stands.STOPPED
+    assert parts.record.kept == []

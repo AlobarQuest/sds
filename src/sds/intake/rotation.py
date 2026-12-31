@@ -239,10 +239,12 @@ def _the_one_that_answers(
 
 
 def _is_newer_than(asked: datetime, its: Rotating) -> bool:
-    """Whether the value the rotation gives the secret, or gave it, comes after the ask."""
+    """Whether the value the rotation gives the secret, or gave it, comes after the ask. It goes by
+    the first switch asked for: a later one may only confirm the value that one put in place."""
     if not (its.is_open or its.rotated):
         return False
-    return its.switch_asked_at is None or its.switch_asked_at >= asked
+    first = its.switch_first_asked_at
+    return first is None or first >= asked
 
 
 def _answers(first: SecretToRotate, work: str, its: Rotating) -> bool:

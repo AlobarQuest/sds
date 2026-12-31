@@ -124,10 +124,11 @@ def _asked(
     outside: Outside, client: Client, given: argparse.Namespace, at: datetime
 ) -> RotationShown:
     secret = given.secret
-    stop = read_stop(outside.stop, Stage.INTAKE)
-    if stop.switch is not Switch.CLEAR and secret in ROTATED:
-        return RotationShown(client.name, secret, "", Stands.STOPPED, stop.reason, ROTATED)
     with outside.rotation_turn():
+        # Read once it has its turn, since a stop may be set while it waits for that.
+        stop = read_stop(outside.stop, Stage.INTAKE)
+        if stop.switch is not Switch.CLEAR and secret in ROTATED:
+            return RotationShown(client.name, secret, "", Stands.STOPPED, stop.reason, ROTATED)
         answer = ask_for_a_rotation(
             outside.record,
             client,

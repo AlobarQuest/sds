@@ -4,9 +4,10 @@ nothing more. It's answered only by a rotation whose new value comes after the a
 import pytest
 
 from sds.identity_and_secrets.rotation_call import Step
+from sds.identity_and_secrets.rotation_record import is_a_switch
 from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Closed, WhyRotate
+from sds.orchestrator.entries import Called, Closed, WhyRotate
 from sds.orchestrator.stages import Stage
 from tests.intake.rotation.conftest import A_MINUTE
 from tests.members_and_directives.rotation.conftest import NOW, WARDEN
@@ -18,6 +19,11 @@ def closed(flow):
     """The Warden closes the work where it stands."""
     place = flow.stands
     flow.record.add(Closed(work=flow.work, stage=place.stage, round=place.round, by=WARDEN, at=NOW))
+
+
+def switches(flow):
+    """Each ask for the work's switch."""
+    return [each for each in flow.of(Called) if is_a_switch(each.call)]
 
 
 def test_rule_21_the_same_ask_finds_its_own_work_whether_open_or_ended(flow, ask):
@@ -71,6 +77,22 @@ def test_rule_21_an_open_rotation_that_asked_for_its_switch_doesnt_answer_the_as
     own = ask(LATER)
 
     assert own.taken is Taken.STORED and flow.record.works() == (flow.work, own.work)
+
+
+@pytest.mark.parametrize("ends", [False, True], ids=["still open", "ended"])
+def test_rule_21_a_switch_first_asked_for_before_the_ask_doesnt_answer_it(flow, ask, ends):
+    """A switch asked for again may only confirm the value the first one put in place."""
+    flow.report(WhyRotate.PAST_ITS_AGE)
+    flow.step_until(lambda: flow.asked_for(Step.SWITCH))
+    flow.world.vault.fail.add("read")
+    flow.step()
+    flow.world.vault.fail.clear()
+    flow.now = LATER + A_MINUTE
+    flow.step_until(lambda: len(switches(flow)) == 2)
+    if ends:
+        assert flow.run().kind is StepKind.FINISHED
+
+    assert ask(LATER, at=flow.now).work != flow.work
 
 
 @pytest.mark.parametrize("ends", [False, True], ids=["still open", "ended"])

@@ -104,6 +104,14 @@ def test_rule_21_a_rotation_past_the_limit_is_couldnt_check_and_nothing_starts_a
     assert every.clock.seconds == 600 and works(every)[FIRST] == ()
 
 
+def test_rule_21_an_instance_back_only_past_the_limit_is_asked_for_nothing(every):
+    """The limit falls between two looks."""
+    every[SECOND].answers = [RESTARTS] * 60
+
+    assert every.run(limit=595)[0] == 3
+    assert len(every[SECOND].asked) == 60 and every[SECOND].record.works() == ()
+
+
 def test_rule_21_two_runs_never_go_at_once(every):
     root = every.clients.first.kit.root
     with held(root / "rotate-every-client.lock"):
