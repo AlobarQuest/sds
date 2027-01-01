@@ -132,7 +132,7 @@ def test_a_pass_of_the_reaper_counts_only_when_it_finished(landlord, broken):
         landlord.launches.docker.containers = fails
     stop, finished = threading.Event(), []
     stop.set()
-    reap_every(landlord.launches, stop, lambda: finished.append("finished"))
+    reap_every(landlord.launches, landlord.hosting, stop, lambda: finished.append("finished"))
     assert finished == ([] if broken else ["finished"])
 
 

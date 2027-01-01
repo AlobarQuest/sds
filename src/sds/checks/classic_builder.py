@@ -1,7 +1,7 @@
 """Whether Docker's classic builder can build a Dockerfile as it's written. The landlord builds a
-member's image with that builder, which its Engine API gives without BuildKit, so what needs BuildKit
-is found here, before a build: by onboarding's readiness checks, and by the landlord before a deploy
-changes anything.
+member's image with that builder, which is what Docker's Engine API gives without BuildKit. So what
+needs BuildKit is found here, before a build: by onboarding's readiness checks, and by the landlord
+before a deploy changes anything.
 
 What the classic builder can't do is from its source (moby v28.5.1, `builder/dockerfile`) and from
 the Dockerfile reference. Some of it the builder refuses itself, and some it passes over without a
@@ -17,8 +17,8 @@ word, which would build another image than the one written:
   and what it would add is found by the above.
 
 Each holds in an `ONBUILD` too. What an image the Dockerfile starts from has in its own `ONBUILD`
-isn't seen here: such a build fails, or is refused, on its own. The reasons name the line and what it
-uses, in this module's words, never the file's text.
+isn't seen here. The reasons name the line and what it uses, in this module's words, never the
+file's text.
 """
 
 import re

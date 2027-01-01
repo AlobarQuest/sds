@@ -151,7 +151,8 @@ class Hosting(Protocol):
         ...
 
     def deploy(self, app: str, commit: str) -> None:
-        """Starts a deploy of the application `app` at `commit`, or raises `VendorFailed`."""
+        """Starts a deploy of the application `app`, which the hosting builds, at `commit`, or
+        raises `VendorFailed`."""
         ...
 
     def set_variable(self, app: str, name: str, value: str) -> None:
@@ -162,17 +163,28 @@ class Hosting(Protocol):
     def create_app(
         self,
         new: NewResource,
-        github_app: str,
-        repository: str,
-        branch: str,
+        image: str,
         port: int,
         domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        """Creates an application built from `repository` (`owner/name`) at `branch`, reached
-        through the GitHub App Coolify knows as `github_app`, serving on `port`, at `domains`
-        over HTTPS alone, with `hosts` as its host entries, not yet deployed, and never deployed by
-        a push; its uuid, or `VendorFailed`."""
+        """Creates an application that runs the image the landlord builds and names `image`, with no
+        tag, serving on `port`, at `domains` over HTTPS alone, with `hosts` as its host entries, not
+        yet deployed, and never deployed by a push; its uuid, or `VendorFailed`."""
+        ...
+
+    def app_image(self, app: str) -> str:
+        """The image, with its tag, that the next start of the application `app` runs, for one that
+        runs an image, or `VendorFailed`."""
+        ...
+
+    def name_image(self, app: str, commit: str) -> None:
+        """Has the next start of the application `app` run its image tagged `commit`, and report
+        that commit; starts nothing. Or raises `VendorFailed`."""
+        ...
+
+    def start(self, app: str) -> None:
+        """Starts a deployment of the application `app` as it's set, or raises `VendorFailed`."""
         ...
 
     def deploys_on_a_push(self, app: str) -> bool:
@@ -289,8 +301,8 @@ class PathKind(Enum):
 @dataclass(frozen=True)
 class Container:
     """A container as Docker gives it: its name, its labels, the networks it's on, whether it
-    runs, the image it was created from, as it was named then, and Docker's id for it. Only an
-    inspect gives the image."""
+    runs, the image it was created from, as it was named then, Docker's id for it, and the id of
+    that image. Only an inspect gives the image's name."""
 
     name: str
     labels: Mapping[str, str]
@@ -298,6 +310,7 @@ class Container:
     running: bool = False
     image: str = ""
     id: str = ""
+    image_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -417,8 +430,17 @@ class Docker(RestoringDocker, Protocol):
         """Each tag of each image that has the label `label`, as the tag and the image's labels."""
         ...
 
-    def remove_image(self, image: str) -> None:
-        """Removes the image; one that isn't there is already removed."""
+    def image_id(self, image: str) -> str | None:
+        """Docker's id for the image named `image`, or None when there's none."""
+        ...
+
+    def is_image_used(self, image: str) -> bool:
+        """Whether any container, running or not, was created from `image` or what's built on it."""
+        ...
+
+    def remove_image(self, image: str, *, used: bool = True) -> None:
+        """Removes the image, one a container uses too unless `used` is false, which fails then; one
+        that isn't there is already removed."""
         ...
 
     def create_run(self, name: str, new: NewRun) -> None: ...

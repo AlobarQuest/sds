@@ -11,6 +11,7 @@ import socketserver
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -35,11 +36,13 @@ from sds.landlord.hold_moves import MoveHolder
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.network_labels import CLIENT_LABEL, LANDLORDS, PURPOSE_LABEL
+from sds.landlord.pace import Pace
 from sds.landlord.proxy_off import ProxyOff
 from sds.landlord.release_note import RELEASE_NOTE
 from sds.landlord.running_release import RunningRelease
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.settings import DEFAULT_LOGS_CAPS
+from sds.landlord.setups import Deployments
 from sds.landlord.vendors import (
     AppBranch,
     IssuedToken,
@@ -154,6 +157,14 @@ class FakeHosting:
     runs: str | None = "4.7.13"
     versions_read: int = 0
 
+    # The image the next start of each app that runs one runs, by its uuid; each time one was named
+    # or started; what a start does with the app and that image; and whether a deployment is under
+    # way.
+    named: dict[str, str] = field(default_factory=dict)
+    changes: list[tuple[str, ...]] = field(default_factory=list)
+    starts: Callable[[str, str], None] = lambda app, image: None
+    under_way: bool = False
+
     def version(self) -> str:
         self.versions_read += 1
         if self.runs is None:
@@ -170,6 +181,26 @@ class FakeHosting:
         self.deployed.append((app, commit))
         if self.failing:
             raise VendorFailed("Coolify didn't start the deploy")
+
+    def app_image(self, app: str) -> str:
+        if app not in self.named:
+            raise VendorFailed("the application doesn't run an image the landlord names")
+        return self.named[app]
+
+    def name_image(self, app: str, commit: str) -> None:
+        self.changes.append(("name", app, commit))
+        if self.failing:
+            raise VendorFailed("Coolify didn't name the image in the application")
+        self.named[app] = f"{self.named[app].partition(':')[0]}:{commit}"
+
+    def start(self, app: str) -> None:
+        self.changes.append(("start", app))
+        if self.failing:
+            raise VendorFailed("Coolify didn't start a deployment of the application")
+        self.starts(app, self.named[app])
+
+    def deployments(self, app: str) -> Deployments:
+        return Deployments(self.under_way, "finished")
 
     def set_variable(self, app: str, name: str, value: str) -> None:
         self.variables.append((app, name, value))
@@ -258,6 +289,7 @@ def running_landlord(
     migrations=None,
     state_copies=None,
     credentials=None,
+    pace=None,
 ):
     """A landlord served on 127.0.0.1 with `tokens`, `hosting`, and `launches` (a fake Docker and
     a fake member's code unless given), its list, its caps on logs, what its backups need and its
@@ -305,6 +337,7 @@ def running_landlord(
         backups=backups,
         migrations=migrations,
         state_copies=state_copies,
+        pace=pace or Pace(),
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)

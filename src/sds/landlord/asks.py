@@ -6,7 +6,11 @@ asks are in `launch_asks`.
   repository the name stands for.
 - `DEPLOY_PATH` `{resource, commit}`: `202` with the ask echoed, once the deploy has started. A
   commit not on the branch the hosting deploys the app from is refused, `commit_not_on_branch`,
-  and nothing is deployed (`on_branch`).
+  and nothing is deployed (`on_branch`). For an app the landlord builds itself (`app_sources`), the
+  commit's image is built first, and the deploy has started once the app runs that image
+  (`app_images`); a build that failed, or one that needs BuildKit, is refused, `build_failed`, and
+  nothing is changed in the hosting. With no build limits set (`MigrationSettings`), it's couldn't
+  check. An app the hosting builds is pinned to the commit and started there.
 - `SET_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value never echoed.
 - `PLACE_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value placed in the app's
   container as a read-only file (`place_secret`), and never echoed.
@@ -40,7 +44,7 @@ from sds.identity_and_secrets.landlord_deploy import (
     is_a_commit,
 )
 from sds.identity_and_secrets.landlord_place import PLACE_PATH
-from sds.identity_and_secrets.landlord_replies import RESOURCE, is_a_name
+from sds.identity_and_secrets.landlord_replies import RESOURCE, Refusal, is_a_name
 from sds.identity_and_secrets.landlord_set import (
     NAME_KEY,
     SET_PATH,
@@ -51,7 +55,16 @@ from sds.identity_and_secrets.landlord_set import (
     set_echo,
 )
 from sds.identity_and_secrets.secret_ages import ROTATION_AGE
-from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
+from sds.landlord.answers import (
+    COULDNT_CHECK,
+    MALFORMED,
+    Answer,
+    couldnt_check,
+    refused,
+    refused_as,
+)
+from sds.landlord.app_images import deploy_own
+from sds.landlord.app_sources import own_app
 from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import NOBODYS, Client, ListError
@@ -62,20 +75,24 @@ from sds.landlord.hold_moves import MoveHolder
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.on_branch import on_branch
+from sds.landlord.pace import Pace
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.proxy_off import ProxyOff
 from sds.landlord.running_release import RunningRelease
 from sds.landlord.settings import LogsCaps, MigrationSettings
 from sds.landlord.state_copy import StateCopies
-from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
+from sds.landlord.vendors import BuildFailed, Hosting, TokenIssuer, VendorFailed
+
+NO_LIMITS: Final = "the landlord builds the app's image, and has no build limits set"
 
 
 @dataclass(frozen=True)
 class Landlord:
     """What the asks are served from: the clients' list, the hashes' path, the vendors, the
     launches, the caps on a read of logs, what was found of Coolify's version, the public names
-    served on this server that SDS's own containers call, and what a backup needs, none when backups
-    aren't set. The health checks, the heartbeat, and the copies of its own state are its health's
+    served on this server that SDS's own containers call, what a backup needs, none when backups
+    aren't set, the limits on a build and on a migration's run, none when they aren't set, and how a
+    deploy waits. The health checks, the heartbeat, and the copies of its own state are its health's
     alone, with the age past which a client's credential is raised, and the hold of the moves'
     networks and the proxy's place off the landlord networks, which its schedules do too. The check
     of the running release is for its schedule. No ask reads any of them."""
@@ -95,6 +112,7 @@ class Landlord:
     proxy_off: ProxyOff
     backups: Backups | None = None
     migrations: MigrationSettings | None = None
+    pace: Pace = Pace()
     state_copies: StateCopies | None = None
     credential_age: timedelta = ROTATION_AGE
 
@@ -103,10 +121,10 @@ class Landlord:
 class _Ask:
     keys: frozenset[str]
     shaped: Callable[[dict[str, str]], bool]
-    act: Callable[[Landlord, Client, dict[str, str]], Answer]
+    act: Callable[[Landlord, str, Client, dict[str, str]], Answer]
 
 
-def _github_token(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
+def _github_token(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
     resource = ask[RESOURCE]
     repository = client.repositories.get(resource)
     if repository is None:
@@ -120,26 +138,34 @@ def _github_token(landlord: Landlord, client: Client, ask: dict[str, str]) -> An
     return Answer(TOKEN_STATUS, body, resource)
 
 
-def _deploy(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
+def _deploy(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
     resource, commit = ask[RESOURCE], ask[COMMIT_KEY]
     app = client.apps.get(resource)
     if app is None:
         return refused(resource)
-    deployed_from = landlord.hosting.app_branch(app)
-    checked = on_branch(landlord.launches.code, client, deployed_from, resource, commit)
+    launches, hosting = landlord.launches, landlord.hosting
+    own = own_app(launches.journal, name, resource)
+    if own is not None and landlord.migrations is None:
+        return couldnt_check(resource, NO_LIMITS)
+    deployed_from = hosting.app_branch(app) if own is None else own.source.deployed_from
+    checked = on_branch(launches.code, client, deployed_from, resource, commit)
     if isinstance(checked, Answer):
         return checked
-    landlord.hosting.deploy(app, commit)
+    if own is None or landlord.migrations is None:
+        hosting.deploy(app, commit)
+    else:
+        limits, pace = landlord.migrations, landlord.pace
+        deploy_own(launches, hosting, limits, client, own, checked, commit, pace)
     return Answer(STARTED_STATUS, dict(deploy_body(resource, commit)), resource)
 
 
-def _set(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
-    resource, name = ask[RESOURCE], ask[NAME_KEY]
+def _set(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
+    resource, variable = ask[RESOURCE], ask[NAME_KEY]
     app = client.apps.get(resource)
     if app is None:
         return refused(resource)
-    landlord.hosting.set_variable(app, name, ask[VALUE_KEY])
-    return Answer(SET_STATUS, dict(set_echo(resource, name)), resource)
+    landlord.hosting.set_variable(app, variable, ask[VALUE_KEY])
+    return Answer(SET_STATUS, dict(set_echo(resource, variable)), resource)
 
 
 ASKS: Final = {
@@ -155,7 +181,7 @@ ASKS: Final = {
     PLACE_PATH: _Ask(
         frozenset({RESOURCE, NAME_KEY, VALUE_KEY}),
         is_placeable,
-        lambda landlord, client, ask: place(landlord.launches, client, ask),
+        lambda landlord, name, client, ask: place(landlord.launches, client, ask),
     ),
 }
 
@@ -171,7 +197,11 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
         clients = landlord.clients.read()
-        return ask.act(landlord, clients.get(client, NOBODYS), checked)
+        return ask.act(landlord, client, clients.get(client, NOBODYS), checked)
+    except BuildFailed:
+        # Not swallowed: the refusal says it, and the log line with it. Docker's own words for why
+        # can quote the member's code, so they go nowhere.
+        return refused_as(checked[RESOURCE], Refusal.BUILD_FAILED)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,
         # goes to the log line.

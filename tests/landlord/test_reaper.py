@@ -99,6 +99,6 @@ def test_an_error_in_a_pass_is_logged_and_never_ends_the_reaper(landlord, capfd)
     landlord.launches.docker.containers = broken
     stop = threading.Event()
     stop.set()
-    reap_every(landlord.launches, stop)
+    reap_every(landlord.launches, landlord.hosting, stop)
     [line] = log_lines(capfd.readouterr())
     assert (line["event"], line["error"]) == ("a pass of the reaper failed", "KeyError")

@@ -36,6 +36,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     journal.write_restart("client-a", "made-up-ask", "a-web-app", started=True)
     asked = dict.fromkeys(("app", "resource", "command", "commit"), "made-up")
     journal.write_migration("client-a", "made-up-ask", asked, 0)
+    journal.write_app_source("client-a", "a-new-app", {"made": "up"})
     journal.write_take_over("client-a", "newappuuid1", {"made": "up"})
     place_move(copying.folder / "state", move_record())
     restored = Restored("client-a", "a-database", "0" * 64, datetime(2026, 12, 15, tzinfo=UTC))
@@ -53,6 +54,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         f"state/{LAUNCH}.json",
         "state/created/client-a.a-database.json",
         "state/created/client-b.b-database.json",
+        "state/app-sources/client-a.a-new-app.json",
         "state/restarts/client-a.made-up-ask.json",
         f"state/backups/client-a.{backup_body()['ask_id']}.json",
         "state/migrations/client-a.made-up-ask.json",

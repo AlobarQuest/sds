@@ -1,8 +1,10 @@
-"""Where an app that already runs stands, as a takeover's move and its put-back look at it: which of
-its containers run, whether one is well on the network it should be on, and which commit it runs.
+"""Where an app that already runs stands, as a takeover's move, its put-back, and a deploy of an
+image the landlord built (`app_images`) look at it: which of its containers run, whether one is well
+on the network it should be on, and which commit it runs.
 
-Coolify builds an app's image itself and names it for the full commit it was built from, so the tag
-of the image that a container runs says its commit. A tag that isn't a full commit id says nothing.
+Coolify names an image it builds for the full commit it was built from, as the landlord does, so
+the tag of the image that a container runs says its commit. A tag that isn't a full commit id says
+nothing.
 """
 
 import re
@@ -13,7 +15,7 @@ from sds.landlord.created import APP
 from sds.landlord.docker_moving import HEALTHY, MovingDocker
 from sds.landlord.hold_moves import is_a_preview, is_held_as
 from sds.landlord.moves import Move, Resource, is_a_sha256
-from sds.landlord.vendors import Container, VendorFailed
+from sds.landlord.vendors import Container, Docker, VendorFailed
 
 BUILT_FROM: Final = re.compile(r"[^@\s]+:([0-9a-f]{40})")
 
@@ -24,7 +26,7 @@ def commit_in(image: str) -> str | None:
     return None if found is None else found[1]
 
 
-def containers_of(docker: MovingDocker, app: str) -> list[Container]:
+def containers_of(docker: Docker, app: str) -> list[Container]:
     """Each of the app's containers, running or not, but a preview's. `VendorFailed` for one that
     can't be told by an id."""
     it = Resource(APP, app, "")

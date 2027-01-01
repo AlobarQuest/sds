@@ -140,6 +140,8 @@ A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
 # What stands between an image's name and its digest's hex.
 DIGEST: Final = "@sha256:"
+# The tag an app's image has before its first deploy. Coolify takes a create with none as `latest`.
+NOT_BUILT: Final = "not-built-yet"
 # What the proxy lets one address send a Change Manager: on average each minute, and at once.
 REQUESTS_A_MINUTE: Final = 120
 REQUESTS_AT_ONCE: Final = 60
@@ -185,6 +187,26 @@ class Coolify:
 
     def _pin_and_start(self, app: str, commit: str) -> None:
         self._pin(app, commit)
+        self.start(app)
+
+    def name_image(self, app: str, commit: str) -> None:
+        # The commit is pinned too: Coolify tells the app's container the one it deploys, which is
+        # how an app says what it runs, and a restart of its takes that one as the image's tag.
+        tagged = {"docker_registry_image_tag": commit, "git_commit_sha": commit}
+        named = self._send("PATCH", f"{APPLICATIONS}/{app}", tagged, 200)
+        if object_from(named) != {"uuid": app}:
+            raise VendorFailed("Coolify didn't name the image in the application")
+
+    def app_image(self, app: str) -> str:
+        given = self._application(app)
+        if given.get("build_pack") != "dockerimage":
+            raise VendorFailed("the application doesn't run an image the landlord names")
+        name, tag = (given.get(f"docker_registry_image_{each}") for each in ("name", "tag"))
+        if not isinstance(name, str) or not isinstance(tag, str):
+            raise VendorFailed("Coolify's reply doesn't give the application's image")
+        return f"{name}:{tag}"
+
+    def start(self, app: str) -> None:
         started = object_from(self._send("POST", DEPLOY, None, 200, query=(("uuid", app),))) or {}
         deployments = started.get("deployments")
         if not isinstance(deployments, list) or not any(
@@ -203,25 +225,19 @@ class Coolify:
     def create_app(
         self,
         new: NewResource,
-        github_app: str,
-        repository: str,
-        branch: str,
+        image: str,
         port: int,
         domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        built = {
-            "github_app_uuid": github_app,
-            "git_repository": repository,
-            "git_branch": branch,
-            "build_pack": "dockerfile",
-            "ports_exposes": str(port),
+        options = {
             "instant_deploy": False,
             "is_auto_deploy_enabled": False,
+            # Else Coolify runs its own check in the container, in place of the Dockerfile's.
+            "health_check_enabled": False,
         }
-        path = f"{APPLICATIONS}/private-github-app"
-        body = _placed(new) | built | _served(domains) | run_options(hosts)
-        return self._create(path, body, 201)
+        served = _served(domains) | run_options(hosts) | options
+        return self._create_to_run(new, (image, NOT_BUILT), port, served)
 
     def create_database(self, new: NewResource, image: str) -> str:
         database = {"image": image, "is_public": False, "instant_deploy": True}
@@ -241,10 +257,18 @@ class Coolify:
     def _create_from_image(
         self, new: NewResource, image: str, port: int, options: Mapping[str, object]
     ) -> str:
+        """Creates an application from `image`, pinned by its digest."""
         name, digest = image.split(DIGEST)
+        return self._create_to_run(new, (name, digest), port, options)
+
+    def _create_to_run(
+        self, new: NewResource, image: tuple[str, str], port: int, options: Mapping[str, object]
+    ) -> str:
+        """Creates an application that runs `image`, a name and what Coolify keeps as its tag."""
+        name, tag = image
         pulled = {
             "docker_registry_image_name": name,
-            "docker_registry_image_tag": digest,
+            "docker_registry_image_tag": tag,
             "ports_exposes": str(port),
         }
         path = f"{APPLICATIONS}/dockerimage"

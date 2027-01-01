@@ -10,7 +10,7 @@ from sds.landlord.left_images import reap_left_images
 from sds.landlord.migrations import run_image, run_name
 from sds.landlord.reaper import reap_every
 from sds.landlord.vendors import AppSettings, NewRun, VendorFailed
-from tests.landlord.conftest import COMMIT, OTHER_COMMIT, fake_launches
+from tests.landlord.conftest import COMMIT, OTHER_COMMIT, FakeHosting, fake_launches
 from tests.landlord.migrate.conftest import ASK_ID, MigratingDocker, migrate_body
 
 NAME = run_name("client-a", "made-up-ask")
@@ -41,7 +41,7 @@ def test_the_reaper_removes_a_left_image_at_start(tmp_path):
     built(docker)
     stop = threading.Event()
     stop.set()
-    reap_every(launches, stop)
+    reap_every(launches, FakeHosting(), stop)
     assert docker.removed == [IMAGE]
 
 

@@ -180,8 +180,23 @@ class Docker:
             if isinstance(tag, str) and tag != UNTAGGED
         ]
 
-    def remove_image(self, image: str) -> None:
-        self._call("DELETE", f"/images/{quote(image, safe='')}?force=1", None, (200, 404))
+    def image_id(self, image: str) -> str | None:
+        status, body = self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200, 404))
+        if status == 404:
+            return None
+        found = _id(object_from(body) or {})
+        if not found:
+            raise VendorFailed("Docker gives no id for the image")
+        return found
+
+    def is_image_used(self, image: str) -> bool:
+        query = urlencode({"all": "1", "filters": json.dumps({"ancestor": [image]})})
+        _, body = self._call("GET", f"/containers/json?{query}", None, (200,))
+        return bool(_list(body))
+
+    def remove_image(self, image: str, *, used: bool = True) -> None:
+        force = "?force=1" if used else ""
+        self._call("DELETE", f"/images/{quote(image, safe='')}{force}", None, (200, 404))
 
     def create_run(self, name: str, new: NewRun) -> None:
         body = {
@@ -401,7 +416,15 @@ def _container(inspected: dict) -> Container:
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
     running = (inspected.get("State") or {}).get("Running") is True
     named = image if isinstance(image, str) else ""
-    return Container(name, labels, tuple(sorted(networks)), running, named, _id(inspected))
+    return Container(
+        name,
+        labels,
+        tuple(sorted(networks)),
+        running,
+        named,
+        _id(inspected),
+        _text(inspected.get("Image")),
+    )
 
 
 def _ipv4(given: object) -> IPv4Address | None:
@@ -421,12 +444,18 @@ def _listed(each: dict) -> Container:
     running = each.get("State") == "running"
     name = str(names[0]).lstrip("/")
     labels = _labels(each.get("Labels"))
-    return Container(name, labels, tuple(sorted(networks)), running, id=_id(each))
+    image_id = _text(each.get("ImageID"))
+    return Container(
+        name, labels, tuple(sorted(networks)), running, id=_id(each), image_id=image_id
+    )
 
 
 def _id(given: dict) -> str:
-    found = given.get("Id")
-    return found if isinstance(found, str) else ""
+    return _text(given.get("Id"))
+
+
+def _text(given: object) -> str:
+    return given if isinstance(given, str) else ""
 
 
 def _kind(header: str | None) -> PathKind:

@@ -55,7 +55,7 @@ from typing import Final, Protocol, cast, runtime_checkable
 import structlog
 
 from sds.checks.json_object import object_from
-from sds.identity_and_secrets import backup_call, migrate_call
+from sds.identity_and_secrets import backup_call, deploy_call, migrate_call
 from sds.identity_and_secrets.landlord_launch import START_KEYS
 from sds.instance.alarm import SendsAlerts
 from sds.modules.alert_hub.alert import Alert
@@ -104,6 +104,9 @@ RECORD_BACKUP: Final = Lane(
 # The landlord answers a start only once the commit is copied and the image pulled, up to
 # `landlord_launch.START_TIMEOUT`, so starts never fill the lane every other call shares.
 STARTS: Final = Lane("a launch's start", most=1, waits=False)
+# The landlord answers a deploy of an app whose image it builds only once the app runs it, up to
+# `landlord_deploy.DEPLOY_TIMEOUT`, so deploys never fill the lane every other call shares either.
+DEPLOYS: Final = Lane("a deploy's ask", most=2, waits=True)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
 # One slot for each reporter the wiring runs off the loop, so one that hangs holds back no other.
 REPORTS: Final = Lane("a report", most=7, waits=True)
@@ -318,6 +321,8 @@ def lane_of(asked: Asked) -> Lane:
             return BACKUPS
         if frozenset(body) == START_KEYS:
             return STARTS
+        if frozenset(body) == deploy_call.ASK_KEYS:
+            return DEPLOYS
     return MODULE_CALLS
 
 

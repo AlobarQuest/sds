@@ -103,6 +103,7 @@ class FakeDocker:
         self.removed_networks: list[str] = []
         self.images: set[str] = set()
         self.image_labels: dict[str, dict[str, str]] = {}
+        self.image_ids: dict[str, str] = {}
         self.created_runs: list[tuple[str, NewRun]] = []
         self.started_runs: list[str] = []
         self.removed: list[str] = []
@@ -163,6 +164,17 @@ class FakeDocker:
             raise self.build_raises
         self.images.add(image)
         self.image_labels[image] = dict(limits.get("labels", {}))
+        self.image_ids[image] = f"sha256:{len(self.builds):064x}"
+
+    def image_id(self, image):
+        self._fail("image_id")
+        return self.image_ids.get(image, f"sha256:{image}") if image in self.images else None
+
+    def is_image_used(self, image):
+        self._fail("is_image_used")
+        found = self.image_id(image)
+        made = [each.new.image for each in self.containers_.values()]
+        return image in made or any(each.image_id == found for each in self.hosted.values())
 
     def labelled_images(self, label):
         return [
@@ -171,8 +183,10 @@ class FakeDocker:
             if image in self.images and label in labels
         ]
 
-    def remove_image(self, image):
+    def remove_image(self, image, *, used=True):
         self._fail("remove_image")
+        if not used and self.is_image_used(image):
+            raise VendorFailed("Docker answered 409 to DELETE /images")
         self.images.discard(image)
         self.removed.append(image)
 

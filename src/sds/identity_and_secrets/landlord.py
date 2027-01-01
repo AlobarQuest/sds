@@ -37,6 +37,7 @@ from typing import Final, NoReturn
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_deploy import (
     DEPLOY_PATH,
+    DEPLOY_TIMEOUT,
     Deploy,
     DeployAnswer,
     couldnt_deploy,
@@ -281,7 +282,8 @@ class LandlordCaller:
 
     def deploy(self, resource: str, commit: str) -> DeployAnswer:
         """Asks the landlord to deploy the client's app it names `resource` at `commit`, 40
-        lowercase hex characters. Asking again for the same name and commit is safe."""
+        lowercase hex characters. It waits for `DEPLOY_TIMEOUT`, not the caller's timeout. Asking
+        again for the same name and commit is safe."""
         if not is_a_commit(commit):
             raise ValueError("a commit is 40 lowercase hex characters")
         if not is_a_name(resource):
@@ -290,7 +292,7 @@ class LandlordCaller:
         if isinstance(credential, str):
             return couldnt_deploy(credential)
         body = deploy_body(resource, commit)
-        reply = self._send(DEPLOY_PATH, self._deploy_permit, credential, body)
+        reply = self._send(DEPLOY_PATH, self._deploy_permit, credential, body, DEPLOY_TIMEOUT)
         if isinstance(reply, str):
             answer = couldnt_deploy(reply)
         else:

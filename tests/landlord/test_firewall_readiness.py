@@ -44,6 +44,7 @@ OTHERS = {
     "moves_held": "passed",
     # These clients have no landlord network, which changes no status.
     "proxy_off": "couldn't check",
+    "apps_coolify_builds": 2,
 }
 
 
