@@ -10,8 +10,9 @@ used (rule 30): an application's domains, its storage, the places it runs, and i
   A preview's are left out. It can give a literal one's value in quotes of its own, which are taken
   off.
 
-Coolify 4.7.13's source gives these shapes; they're not yet run against a real one. A reply of
-another shape is `VendorFailed`, whose reason never quotes it.
+Coolify 4.7.13's source gives these shapes, and a takeover has read them from a real one
+(`docs/operations/proofs.md`), though not from a Compose application. A reply of another
+shape is `VendorFailed`, whose reason never quotes it.
 """
 
 import re

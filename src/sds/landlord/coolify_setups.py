@@ -13,8 +13,9 @@
 - An application's deployments: `GET /api/v1/deployments/applications/{uuid}` gives `deployments`,
   the newest first, each with its `status`. Each can hold its log, which is never taken.
 
-Coolify 4.7.13's source gives these shapes; they're not yet run against a real one. A key that's
-missing or of another shape is `VendorFailed`, which names the key and never quotes the reply.
+Coolify 4.7.13's source gives these shapes, and a takeover's move and put-back have read them from a
+real one (`docs/operations/proofs.md`). A key that's missing or of another shape is
+`VendorFailed`, which names the key and never quotes the reply.
 """
 
 import re

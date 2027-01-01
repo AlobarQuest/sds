@@ -1,4 +1,4 @@
-"""Rule 23, this area's part: a held value never shows, and never goes on a command line.
+"""Rule 23, this area's part: a held value never shows.
 
 What reaches the record or a log is the code that writes there; here the value can't be shown by
 accident, can be named by fingerprint, and can be scrubbed from text.
@@ -19,7 +19,6 @@ import jwt
 import pytest
 
 from sds.checks.secret_shapes import kinds_in
-from sds.identity_and_secrets.commands import command
 from sds.identity_and_secrets.inventory import INVENTORY
 from sds.identity_and_secrets.login_settings import login_token_checker
 from sds.identity_and_secrets.login_tokens import (
@@ -35,10 +34,11 @@ from sds.identity_and_secrets.machine_callers import (
     NotAMachineCaller,
 )
 from sds.identity_and_secrets.outbound import HeaderSecret, Outbound, Refused, Reply
-from sds.identity_and_secrets.store import Read, StoreAnswer
+from sds.identity_and_secrets.store import Read, StoreAnswer, Write, WriteAnswer, write
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.setting_names import is_a_name
 from sds.instance.settings import SettingsRefusedError
+from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN, by_hand
 
@@ -119,27 +119,16 @@ def test_rule_23_a_store_answer_shows_no_value(held):
     assert held.reveal() not in str(answer)
 
 
-def test_rule_23_a_held_value_is_refused_in_a_commands_arguments(held):
-    with pytest.raises(ValueError, match="argument"):
-        command(["tool", held], {})
+def test_rule_23_a_writes_reason_that_holds_the_value_never_reaches_the_caller(held):
+    class Echoes:
+        client = Client(name="client-a", identification="made-up")
 
+        def write_value(self, name, value):
+            return WriteAnswer(name, Write.REFUSED, f"the store refused {value.reveal()}")
 
-def test_rule_23_a_held_values_text_is_refused_in_a_commands_arguments(held):
-    with pytest.raises(ValueError, match="argument") as refused:
-        command(["tool", f"--token={held.reveal()}"], {"TOKEN": held})
-    assert held.reveal() not in str(refused.value)
-
-
-def test_rule_23_a_held_value_passes_in_the_environment(held):
-    built = command(["tool", "--read-token-from-environment"], {"TOKEN": held})
-    assert built.arguments == ("tool", "--read-token-from-environment")
-    assert built.environment() == {"TOKEN": held.reveal()}
-
-
-def test_rule_23_a_command_shows_no_value(held):
-    built = command(["tool"], {"TOKEN": held})
-    assert held.reveal() not in repr(built)
-    assert held.reveal() not in str(built)
+    answer = write(Echoes(), Echoes.client, "database_password", held)
+    assert answer.answer is Write.COULDNT_CHECK
+    assert held.reveal() not in repr(answer)
 
 
 def test_rule_23_a_refused_caller_isnt_told_the_credential(held, instance_actor):
@@ -352,6 +341,15 @@ def test_rule_23_a_second_secret_that_could_add_a_header_is_refused_without_repe
     with pytest.raises(ValueError) as refused:
         _guarded_send(sent, header_secret=HeaderSecret(SECRET_HEADER, held))
     assert "made-up" not in str(refused.value)
+    assert sent == []
+
+
+def test_rule_23_a_credential_given_as_a_headers_text_is_refused_without_repeating_it(held):
+    sent = []
+    headers = {"User-Agent": "rule-23-tests/1", "Authorization": f"Bearer {held.reveal()}"}
+    with pytest.raises(ValueError) as refused:
+        _guarded_send(sent, headers=headers)
+    assert held.reveal() not in str(refused.value)
     assert sent == []
 
 

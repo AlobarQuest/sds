@@ -245,8 +245,9 @@ copy to restore, that's every resource there is.
 ## Checking it
 
 Ask a backup of a test database twice with the same ask id: the second reply is the first, and the
-bucket holds one object. The reply's `sha256` is the SHA-256 of the stored object. These steps
-aren't yet run against R2 (R6, or the R2 gate, runs them).
+bucket holds one object. The reply's `sha256` is the SHA-256 of the stored object. That last
+check has passed against R2 ([the results](proofs.md#results-on-the-shared-server)); asking twice isn't yet
+run against it.
 
 [Where a client's onboarding stands](onboard-a-client.md#where-it-stands) says whether each of a member's
 databases has a good backup, and a restore of one.

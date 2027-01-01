@@ -1,15 +1,28 @@
-"""Rule 35, for a backup's ask sent off the runner's loop: the Warden's stop set while the ask is in
-flight lets it finish and keeps its reply, as the record of what happened, and sends nothing new;
-once the stop is lifted, the next database is asked."""
+"""Rule 35, for house rule 5's lane and for a backup's ask sent off the runner's loop. Under the
+Warden's stop the lane starts no backup, whether the stop was set before the run or partway through
+the members. A stop set while an ask is in flight lets it finish and keeps its reply, as the record
+of what happened, and sends nothing new; once the stop is lifted, the next database is asked."""
+
+import pytest
 
 from sds.identity_and_secrets import backup_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.off_the_loop import Background, StationOffTheLoop
+from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Replied
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
-from tests.members_and_directives.backup.conftest import DATABASES
+from tests.members_and_directives.backup.conftest import (
+    CLIENT,
+    DATABASES,
+    MEMBER,
+    NAME,
+    SECOND,
+    SECONDS_NAME,
+)
+
+HOLDS = pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])
 
 
 class Held:
@@ -32,6 +45,42 @@ def off_the_loop(flow):
 
 def backup_replies(flow):
     return [entry for entry in flow.of(Replied) if entry.stage is Stage.RELEASE]
+
+
+@HOLDS
+def test_rule_35_the_stop_holds_every_backup_until_its_lifted(flow, switch):
+    flow.stop.switch = switch
+    assert flow.report() == ()
+    assert (flow.works(), flow.member_record.kept) == ((), [])
+
+    flow.stop.switch = Switch.CLEAR
+    flow.later(hours=1)
+    flow.report()
+    assert len(flow.works()) == 1
+
+
+@HOLDS
+def test_rule_35_a_stop_set_partway_through_the_members_holds_the_next_members_backup(flow, switch):
+    """The stop is set as the first member's backup starts. The next member's starts once it's
+    lifted."""
+    flow.lane = flow.a_lane(members=lambda: Portfolio(CLIENT, [MEMBER, SECOND]))
+    add = flow.record.add
+
+    def set_as_a_backup_starts(entry):
+        add(entry)
+        flow.stop.switch = switch
+
+    flow.record.add = set_as_a_backup_starts
+    [started] = flow.report()
+    assert started.member == NAME
+    assert len(flow.works()) == 1
+
+    flow.record.add = add
+    flow.stop.switch = Switch.CLEAR
+    flow.later(hours=1)
+    [started] = flow.report()
+    assert started.member == SECONDS_NAME
+    assert len(flow.works()) == 2
 
 
 def test_rule_35_a_stop_during_a_backups_ask_keeps_its_reply_and_sends_nothing_new(flow):

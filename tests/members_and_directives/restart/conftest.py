@@ -47,6 +47,9 @@ CLIENT = Client(name="client-a", identification="a passkey")
 MEMBER = Member(name="member-a", client=CLIENT)
 NAME = MemberName.of(MEMBER)
 APP = "member-a-app"
+SECOND = Member(name="member-b", client=CLIENT)
+SECONDS_NAME = MemberName.of(SECOND)
+SECONDS_APP = "member-b-app"
 # A work of the member's that a test stands somewhere by hand.
 STANDING = "reported fact: a work of member-a"
 HOST = "member-a.example.test"
@@ -123,11 +126,13 @@ class HealthStation:
 
 
 class Footprints:
+    """Each member's Release part: the made-up app stands behind both members' health address."""
+
     def release_part(self, member):
-        assert member == NAME
-        return MEMBER, Deploys(
-            member=MEMBER,
-            app=APP,
+        its, app = {NAME: (MEMBER, APP), SECONDS_NAME: (SECOND, SECONDS_APP)}[member]
+        return its, Deploys(
+            member=its,
+            app=app,
             running_commit_host=HOST,
             running_commit_path="/version",
             health_host=HOST,

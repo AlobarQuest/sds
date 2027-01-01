@@ -258,7 +258,6 @@
 "tests/identity_and_secrets/rotation/test_rule_16.py": 0.0,
 "tests/identity_and_secrets/rotation/test_steps.py": 0.02,
 "tests/identity_and_secrets/test_address_characters.py": 0.17,
-"tests/identity_and_secrets/test_commands.py": 0.0,
 "tests/identity_and_secrets/test_https_sender.py": 0.55,
 "tests/identity_and_secrets/test_login_settings.py": 0.02,
 "tests/identity_and_secrets/test_login_tokens.py": 0.07,

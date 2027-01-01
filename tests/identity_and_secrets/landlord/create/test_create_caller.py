@@ -49,6 +49,11 @@ def test_a_name_not_of_the_shape_is_refused_before_anything_is_sent(creates, lan
     assert landlord.sent == []
 
 
+def test_a_name_not_of_the_shape_is_refused_before_the_credential_is_read(creates, placed):
+    creates.create_app(app_ask(resource="Not A Name"))
+    assert placed.reads == 0
+
+
 @pytest.mark.parametrize(
     "changed",
     [
