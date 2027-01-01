@@ -290,7 +290,9 @@ class _Going:
 
     def _write(self, found: BuildMove, state: State) -> None:
         launches = self.steps.landlord.launches
-        write_build_move(launches.journal, launches.now(), with_state(found, state).record)
+        # At rest the one that was to stop has, also when the run that asked didn't see it end.
+        rests = with_state(found, state, stopping=None)
+        write_build_move(launches.journal, launches.now(), rests.record)
 
 
 def _new_of(found: BuildMove) -> str:

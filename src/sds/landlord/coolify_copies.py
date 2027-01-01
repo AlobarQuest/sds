@@ -1,9 +1,10 @@
 """What a move to the landlord's build reads from Coolify's replies (`app_copies`), each checked
 before it's used (rule 30).
 
-- The settings that the new application is given are `GIVEN`, each just as the old one has it. A
-  null one is left out, since Coolify refuses null for most of them, and its own default is what the
-  old one has too. `custom_docker_run_options` may hold host entries alone.
+- The settings that the new application is given are `GIVEN`, each just as the old one has it. An
+  empty one is left out. Only five can be empty: `limits_cpuset`, `custom_docker_run_options`, and
+  the health check's command, port, and response text. Coolify has no default for those, and takes
+  null to clear one. `custom_docker_run_options` may hold host entries alone.
 - `PLAIN` and `PLAIN_SETTINGS` are the settings that a new application has only as a new one does.
   One that's set otherwise is what the move would lose. A scheduled task is another.
 - An application's variables are all but a preview's, in Coolify's own order. `value` is what was

@@ -16,7 +16,8 @@ at which neither serves, since both do for a while, at the same commit:
    the hosting take away a DNS record of its own making.
 
 The Warden's stop is read before each step that changes what runs or what serves (rule 35). A run
-that meets it, or that fails, ends where it is, with at least one of the two serving.
+that meets it, or that fails, ends where it is, with at least one of the two running. That may be
+the one that doesn't answer, when the stop is set just as `by` would be started again in step 4.
 
 The new application is made at most once: an unfinished create is finished with the one that the
 hosting has under its name, or asked for again once it has settled, as `create_asks` does.
@@ -26,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final
 
-from sds.landlord.app_copies import differing
+from sds.landlord.app_copies import AppCopy, differing
 from sds.landlord.app_images import deploy_own
 from sds.landlord.app_standing import commit_in, containers_of
 from sds.landlord.asks import NO_LIMITS
@@ -130,15 +131,18 @@ class BuildMoveSteps:
                 f" have: {', '.join(sorted(wanted.would_lose))}"
             )
 
-        def differs() -> list[str]:
-            has = hosting.app_copy(new)
-            others = set(has.would_lose) - ITS_BUILD
-            wrong = {k for k, value in wanted.settings.items() if has.settings.get(k) != value}
-            return sorted(wrong | others)
+        def differs(has: AppCopy) -> list[str]:
+            # One that either has alone differs too: it was cleared on the other.
+            keys = {*wanted.settings, *has.settings}
+            wrong = {key for key in keys if has.settings.get(key) != wanted.settings.get(key)}
+            return sorted(wrong | (set(has.would_lose) - ITS_BUILD))
 
-        if differs():
-            hosting.give_settings(new, wanted.settings)
-            if left := differs():
+        has = hosting.app_copy(new)
+        if differs(has):
+            self._stop_for_a_change(new, serves=self.move.old)
+            cleared = dict.fromkeys(set(has.settings) - set(wanted.settings))
+            hosting.give_settings(new, {**wanted.settings, **cleared})
+            if left := differs(hosting.app_copy(new)):
                 raise HeldUp(
                     f"the new application's settings aren't the old one's: {', '.join(left)}"
                 )
@@ -153,6 +157,7 @@ class BuildMoveSteps:
             raise HeldUp(f"variables whose value the hosting hides: {', '.join(hidden)}")
         missing = set(differing(given, hosting.copied_variables(to)))
         if missing:
+            self._stop_for_a_change(to, serves=by)
             log("variables are copied", app=self.move.app, to=to, names=sorted(missing))
             hosting.give_variables(to, [each for each in given if each.name in missing])
         found = hosting.copied_variables(to)
@@ -264,6 +269,15 @@ class BuildMoveSteps:
         self.steps.landlord.hosting.stop(uuid)
         self.steps.pace.until(lambda: self._still_runs(uuid), SETTLE_SECONDS)
         self.write(stopping=None)
+
+    def _stop_for_a_change(self, uuid: str, *, serves: str) -> None:
+        """Stops `uuid`, if an earlier run started it, before what it runs with is changed: a
+        container keeps what it was started with. The application `serves` has to be serving."""
+        if self._still_runs(uuid) is None:
+            return
+        if why := self._why_not_up(serves, serving=True):
+            raise CouldntCheck(f"{why}, and {uuid} has to be stopped to take over what changed")
+        self._stop(uuid)
 
     def _let_its_stop_end(self, uuid: str) -> None:
         """Waits for a stop of `uuid` that an earlier run asked for, and didn't see done."""
