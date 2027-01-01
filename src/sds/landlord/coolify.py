@@ -33,8 +33,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   host entries in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
   Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
   of their own. These endpoints are
-  Coolify's documented API, and no proof in `docs/operations/proofs.md` shows them: not yet run
-  against a real Coolify. Coolify's POST isn't safe to send
+  Coolify's documented API, not yet run against a real Coolify in a proof that
+  `docs/operations/proofs.md` holds. Coolify's POST isn't safe to send
   twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
   A create Coolify refuses outright, answering one of `NOTHING_MADE`, or one never sent, raises
   `NothingMade`: it made nothing. Any other failure may have made the resource.
@@ -42,7 +42,7 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   (`GET /api/v1/projects/{uuid}/{environment}`, answered `200` with the environment, its
   `applications` and `postgresqls` each a list of each one's `uuid` and `name`), so a create left
   unfinished can be finished with the client's own resource alone (rule 18). This is Coolify's
-  documented API, and no proof shows it either: not yet run against a real one.
+  documented API, not yet run in a proof there either.
 - A restart asks Coolify to restart the application (`POST /api/v1/applications/{uuid}/restart`,
   answered `200` with the `deployment_uuid` of the restart it queued). The guard never sends it
   twice, and the restart ask keeps one ask from restarting twice (`hosting_asks`).
@@ -78,8 +78,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   `coolify_version` judges it.
 - These are Coolify's documented API. The restart, the engine, and the branch have run against a
   real Coolify, and so have the takeover's reads and the put-back's pin
-  (`docs/operations/proofs.md`). The logs, the host, the source, and the settings are not yet run
-  against one.
+  (`docs/operations/proofs.md`). The logs, the host, the source, and the settings a
+  migration takes are not yet run in a proof there.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.

@@ -23,7 +23,7 @@ the signed `x-amz-checksum-sha256` header, so R2 refuses a body that doesn't mat
 - A delete: `DELETE /<bucket>/<key>`, answered `204`, also for a key that isn't there.
 
 These are S3's documented API as R2 states it. The put and both reads have run against R2
-(`docs/operations/proofs.md`). No proof shows the keys or the delete: not yet run against it.
+(`docs/operations/proofs.md`). The keys and the delete are not yet run in a proof there.
 Anything else raises `VendorFailed`, whose reason never holds R2's text, the credential, or the
 body.
 """
