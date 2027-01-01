@@ -258,6 +258,10 @@ class Hosting(Protocol):
         """The hosting's own name for the application `app`, or `VendorFailed`."""
         ...
 
+    def has_app(self, app: str) -> bool:
+        """Whether the hosting still has the application `app`, or `VendorFailed`."""
+        ...
+
     def app_domains(self, app: str) -> tuple[str, ...]:
         """The addresses the application `app` is served at, none when it has none, or
         `VendorFailed`."""

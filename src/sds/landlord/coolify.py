@@ -85,6 +85,8 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   only when every one of those is the application that the caller names, so that both hold them for
   a while, and never when it's another's (rule 18). They're read back, since Coolify ignores them on
   a server whose proxy is off.
+- Whether Coolify still has an application is the status of the same one read: `200`, or `404` for
+  one that was deleted.
 - A stop (`POST /api/v1/applications/{uuid}/stop`, answered `200`) removes the application's
   containers some time after the answer. With `docker_cleanup` false it prunes no image, which it
   would otherwise do.
@@ -161,6 +163,8 @@ A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
 # What Coolify answers when another resource holds a domain.
 HELD: Final = 409
+# What Coolify answers for an application that it doesn't have, as one that was deleted.
+GONE: Final = 404
 # What stands between an image's name and its digest's hex.
 DIGEST: Final = "@sha256:"
 # The tag an app's image has before its first deploy. Coolify takes a create with none as `latest`.
@@ -365,6 +369,12 @@ class Coolify:
                 raise VendorFailed("Coolify's list holds a variable with no value")
             settings[key] = value
         return AppSettings(settings)
+
+    def has_app(self, app: str) -> bool:
+        reply = self._ask("GET", f"{APPLICATIONS}/{app}", None)
+        if reply.status not in (200, GONE):
+            raise VendorFailed(f"Coolify answered {reply.status}, not 200 or {GONE}")
+        return reply.status == 200
 
     def app_name(self, app: str) -> str:
         return name_in(self._application(app))

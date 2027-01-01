@@ -24,12 +24,13 @@ The move goes by its record (`build_moves`):
    place (`build_move_steps`), and the record of where it's built from is kept (`app_sources`).
 6. It writes `moved`.
 
-The way back does the same the other way around, at the commit that runs now and with each variable
-that was set since. The app is then built by Coolify again, and the new application is stopped and
-kept: a later move uses it again.
+The way back does the same the other way around, at the commit that runs now, with each variable
+that was set since, and at the domains that the app has now. The app is then built by Coolify again,
+and the new application is stopped and kept: a later move uses it again.
 
 Either can be run again after it was stopped anywhere, and goes on from there (rule 21). A move can
-be taken back from any state. Each holds the lock that every command that moves an app holds.
+be taken back from any state, for as long as the hosting has the old application. Each holds the
+lock that every command that moves an app holds.
 
 The last log line gives the answer, as `move_app`'s does: passed, exit 0; failed, exit 1, when it's
 refused, when the Warden's stop is set, or when something has to be put right first; or couldn't
@@ -122,7 +123,9 @@ def move(steps: MoveSteps, client: str, app: str) -> str:
     """Moves the app, for a caller that holds the commands' lock; what was done."""
     found = build_move_of(steps.landlord.launches.journal, client, app)
     if found is not None and found.state is State.GOING_BACK:
-        raise MoveRefused("its way back is under way: finish that first")
+        # Once the old application is deleted the way back can't be finished, and a move ends it.
+        if steps.landlord.hosting.has_app(found.old):
+            raise MoveRefused("its way back is under way: finish that first")
     if found is None or found.is_at_rest:
         if found is not None and _serving(steps, found) == found.new:
             return f"the landlord builds the app already, as the application {found.new}"
@@ -187,34 +190,54 @@ def _say_the_move(found: BuildMove, not_in_the_build: Sequence[str]) -> None:
 
 
 def _begin_back(steps: MoveSteps, found: BuildMove) -> BuildMove:
-    """Says what the way back will do, and writes `going_back`, at the commit that runs now."""
+    """Says what the way back will do, and writes `going_back`, at the commit that runs now and the
+    domains that are served now. Without the old application there's no way back to begin."""
     launches = steps.landlord.launches
     try:
         with begun_alone(launches.journal, found.client, found.app):
-            commit = _commit_now(steps, found)
+            if not steps.landlord.hosting.has_app(found.old):
+                raise MoveRefused(
+                    f"the hosting doesn't have the old application, {found.old}, any more, so"
+                    " there's no way back to it"
+                )
+            serving = _in_service(steps, found)
+            commit, domains = _commit_now(steps, found, serving), _domains_now(steps, serving)
             log(
                 "what the way back from the landlord's build will do",
                 client=found.client,
                 app=found.app,
                 commit=commit,
-                domains=list(found.domains),
+                domains=list(domains),
                 starts=found.old,
                 records_in_place_of=found.new,
                 stops_and_keeps=found.new,
             )
             steps.check_the_stop(found.client)
-            going_back = with_state(found, State.GOING_BACK, commit=commit)
+            now = {"commit": commit, "domains": list(domains)}
+            going_back = with_state(found, State.GOING_BACK, **now)
             return write_build_move(launches.journal, launches.now(), going_back.record)
     except AskUnderWay as error:
         raise CouldntCheck(str(error)) from None
 
 
-def _commit_now(steps: MoveSteps, found: BuildMove) -> str:
-    """The commit that the application in service runs; or, when it runs nothing, the one it would
-    start at, or the move's."""
+def _in_service(steps: MoveSteps, found: BuildMove) -> str:
     serving = _serving(steps, found)
     if serving is None:
         raise CouldntCheck("the landlord's record of the app names neither application of the move")
+    return serving
+
+
+def _domains_now(steps: MoveSteps, serving: str) -> tuple[str, ...]:
+    """Each domain that the application in service has, one that was added since the move too."""
+    domains = steps.landlord.hosting.app_domains(serving)
+    if not domains:
+        raise CouldntCheck(f"the application in service, {serving}, has no domain in the hosting")
+    return domains
+
+
+def _commit_now(steps: MoveSteps, found: BuildMove, serving: str) -> str:
+    """The commit that the application in service runs; or, when it runs nothing, the one it would
+    start at, or the move's."""
     docker = steps.docker
     stood = [docker.stood(e.id) for e in containers_of(docker, serving) if e.running]
     commits = {commit_in(each.container.image) for each in stood if each is not None}
@@ -234,7 +257,8 @@ class _Going:
 
     def on(self) -> str:
         """Does what's left of the move; what was done."""
-        found, by = self.found, self.found.old
+        found = BuildMoveSteps(self.steps, self.found).with_its_stop_ended()
+        by = found.old
         if _serving(self.steps, found) == by:
             self._check_the_old(found)
             found = BuildMoveSteps(self.steps, found).made()
@@ -250,10 +274,14 @@ class _Going:
     def back(self, not_answering: bool) -> str:
         """Does what's left of the way back; what was done."""
         to = self.found.old
-        found = BuildMoveSteps(self.steps, self.found).found()
+        found = BuildMoveSteps(self.steps, self.found).with_its_stop_ended()
+        found = BuildMoveSteps(self.steps, found).found()
         doing = BuildMoveSteps(self.steps, found)
         if (by := found.new) is not None:
             if _serving(self.steps, found) == by:
+                # Read on each run: one may have been added since the way back began.
+                found = doing.write(domains=list(_domains_now(self.steps, by)))
+                doing = BuildMoveSteps(self.steps, found)
                 doing.give_variables(by, to)
             doing.hand_over(
                 to=to,
@@ -265,7 +293,13 @@ class _Going:
         return f"Coolify builds the app, as the application {to}, at {found.commit}"
 
     def _check_the_old(self, found: BuildMove) -> None:
-        """`HeldUp` when the old application was deployed in the hosting since the move began."""
+        """`HeldUp` when the old application was deployed in the hosting, or got other domains,
+        since the move began: what was checked then isn't what would move."""
+        if set(self.steps.landlord.hosting.app_domains(found.old)) != set(found.domains):
+            raise HeldUp(
+                "the app's domains aren't those of when its move began: take it back, and start"
+                " again"
+            )
         docker = self.steps.docker
         stood = [docker.stood(e.id) for e in containers_of(docker, found.old) if e.running]
         if {commit_in(e.container.image) for e in stood if e is not None} - {found.commit}:
@@ -290,9 +324,7 @@ class _Going:
 
     def _write(self, found: BuildMove, state: State) -> None:
         launches = self.steps.landlord.launches
-        # At rest the one that was to stop has, also when the run that asked didn't see it end.
-        rests = with_state(found, state, stopping=None)
-        write_build_move(launches.journal, launches.now(), rests.record)
+        write_build_move(launches.journal, launches.now(), with_state(found, state).record)
 
 
 def _new_of(found: BuildMove) -> str:

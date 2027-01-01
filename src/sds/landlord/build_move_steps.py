@@ -192,7 +192,8 @@ class BuildMoveSteps:
     def hand_over(self, *, to: str, by: str, switch: Callable[[], None], asks_first: bool) -> None:
         """Has `to` serve in place of `by`, as this module says. `switch` has the landlord's record
         name `to`. With `asks_first` false the addresses needn't answer while both serve, for a
-        `by` that runs and doesn't answer."""
+        `by` that runs and doesn't answer. A `by` that the hosting doesn't have any more needs no
+        stop, and holds no domain."""
         hosting, domains = self.steps.landlord.hosting, self.move.domains
         self.bring_up(to)
         if set(hosting.app_domains(to)) != set(domains):
@@ -205,6 +206,10 @@ class BuildMoveSteps:
             self.steps.pace.until(lambda: address.ask(self.steps.outbound), SETTLE_SECONDS)
         self.check_the_stop()
         switch()
+        if not hosting.has_app(by):
+            # Deleted by hand meanwhile: it holds no domain, and can't be started again.
+            self.steps.pace.until(lambda: self._still_runs(by), SETTLE_SECONDS)
+            return
         self._stop(by)
         try:
             self.steps.pace.until(lambda: address.ask(self.steps.outbound), ALONE_SECONDS)
@@ -222,7 +227,6 @@ class BuildMoveSteps:
         """Has the application `uuid` run at the commit, healthy and alone; and with the proxy's
         labels for each of the app's domains when it's `serving`. One that does isn't touched."""
         self.steps.wait_for_deployments_of(uuid)
-        self._let_its_stop_end(uuid)
         if self._why_not_up(uuid, serving) is None:
             return
         self.check_the_stop()
@@ -260,7 +264,6 @@ class BuildMoveSteps:
         """Stops the application `uuid`, and waits until nothing of it runs. Its images stay, and so
         does the application."""
         self.steps.wait_for_deployments_of(uuid)
-        self._let_its_stop_end(uuid)
         if self._still_runs(uuid) is None:
             return
         self.check_the_stop()
@@ -279,15 +282,18 @@ class BuildMoveSteps:
             raise CouldntCheck(f"{why}, and {uuid} has to be stopped to take over what changed")
         self._stop(uuid)
 
-    def _let_its_stop_end(self, uuid: str) -> None:
-        """Waits for a stop of `uuid` that an earlier run asked for, and didn't see done."""
-        if self.move.stopping != uuid:
-            return
+    def with_its_stop_ended(self) -> BuildMove:
+        """The move, once a stop that an earlier run asked for, and didn't see done, has ended: what
+        a run does first, so that the stop never takes away what this run starts."""
+        uuid = self.move.stopping
+        if uuid is None:
+            return self.move
         try:
             self.steps.pace.until(lambda: self._still_runs(uuid), SETTLE_SECONDS)
         except CouldntCheck as error:
             # Not swallowed: the stop never reached the hosting, or it would be done by now.
             log("an earlier stop was never done", app=self.move.app, uuid=uuid, why=str(error))
+        return self.write(stopping=None)
 
     def _still_runs(self, uuid: str) -> str | None:
         runs = any(each.running for each in containers_of(self.steps.docker, uuid))

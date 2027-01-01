@@ -23,6 +23,11 @@ first, and go through [what a first run has to check](#what-a-first-run-has-to-c
   deploy overlaps too. One that would send a message twice, or that holds the only connection to something, isn't: turn
   that work off for the move, by a variable of the app's own, set before it and set back after it.
 - **Look for what names the app's container** from outside it. The new one has another uuid, so another container name.
+- **Look for variables that the build uses**, such as an address that's written into the app's pages. Coolify adds an
+  `ARG` of its own for each variable that's marked for the build, so a build step can read one that the Dockerfile doesn't
+  name. The landlord's build gives none, and the move doesn't refuse for it: the app would be healthy, with the value
+  missing. Step 2 below names them, and then goes straight on, so look in Coolify first. Write such a value into the
+  Dockerfile, or have the app read it as it runs, and deploy that.
 - **Choose a quiet time.** The build takes up to the landlord's limits, beside two copies of the app.
 - **Tell whoever works on the app.** Until it's done, don't deploy, restart, or change either application in Coolify, and
   don't delete one.
@@ -101,7 +106,9 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build show
 | `another resource holds a domain of the application's` | Something else in Coolify has one of the app's domains. Find out what it is |
 | `Coolify didn't keep the application's domains` | Coolify ignores domains when the server's proxy is off |
 | `variables that didn't come over as they are`, `the new application has variables that the old one doesn't` | Someone changed a variable meanwhile. Set it alike on both in Coolify, and run it again |
-| `the app runs another commit than when its move began` | Someone deployed it in Coolify. Take the app back, and start again |
+| `the app runs another commit than when its move began`, `the app's domains aren't those of when its move began` | Someone deployed it, or changed its domains, in Coolify. Take the app back, and start again |
+| `the hosting doesn't have the old application, …, any more` | There's no way back. The app goes on as it was, and a mended commit goes forward |
+| `the application in service, …, has no domain in the hosting` | Give it its domains back in Coolify, and run it again |
 | `an ask of the app is under way` | A deploy or another ask of the app goes on. Run it again once it ends |
 | `another … is running` | Another command that moves an app runs on this server. Run this one after it |
 | `the record of a move to the landlord's build, …` | The record is damaged. Don't edit it, and change nothing in Coolify. Tell the Warden. Until it's mended no new client list can be put in place either |
@@ -148,9 +155,11 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build put-
   --client <client> --app <the landlord's name for the app>
 ```
 
-It works from any state, for as long as the old application is there. It says what it will do, in the line
+It works from any state, for as long as the old application is there. Once that one is deleted it refuses, and nothing is
+changed. It says what it will do, in the line
 `what the way back from the landlord's build will do`. It gives the old one each variable that was set since, starts it at
-the commit that runs now, and hands the domains back in the same way, with no gap. Then it stops the new one and keeps it.
+the commit that runs now, and hands over the domains that the app has now, one that was added since too, in the same way,
+with no gap. Then it stops the new one and keeps it.
 Coolify builds the app again, and the next deploy reaches the old one. A variable that was taken off the new one since is
 still on the old one, and a setting that was changed in Coolify since, such as a limit or the health check's path, is as it
 was before the move: set it on the old one too, before the way back.
@@ -175,7 +184,9 @@ has run well for long enough, by hand:
 3. Delete it there. Leave the options that also delete volumes and networks off: it has none of its own.
 4. Check that the app answers, and run `show` again: it says the same as before.
 
-Never delete either application while `state` is `moving` or `going_back`. Leave the record in `<state>/build-moves/` as it
+Never delete either application while `state` is `moving` or `going_back`. If the old one was deleted while it's
+`going_back`, run `move`: it ends the way back, and the new one goes on. If the new one was deleted before the landlord's
+record named it, run `put-back`. Leave the record in `<state>/build-moves/` as it
 is: it keeps both uuids the client's own, so that no list can give one to another client.
 
 ## How the domains move with no gap
@@ -210,5 +221,6 @@ second domain:
 - How long a stop takes, and that it leaves the images and the client's network.
 - The app's running-commit address gives the same commit before, during, and after.
 - Then a deploy, a migration, a variable, and a restart from the instance, and a rerun of `sds-onboard`.
+- The app's pages, for a value that Coolify's build was given and the landlord's wasn't.
 - Ctrl-C while it waits, and the same command again.
 - The next night's copy of the landlord's state has the record (`state/build-moves/`).
