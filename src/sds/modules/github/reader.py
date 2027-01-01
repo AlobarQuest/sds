@@ -93,7 +93,7 @@ from sds.modules.github.repository import (
     permit_for,
     permit_for_the_repository,
 )
-from sds.modules.github.whole_file import FILE, file_text
+from sds.modules.github.whole_file import file_text
 
 PAGE_SIZE: Final = 100
 BRANCH_ASKED: Final = "the default branch's name"
@@ -506,25 +506,23 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
-    def file_at(self, commit: str, path: str) -> GitHubAnswer[str]:
-        """Whether the file `path` names, at the repository's root, is there at `commit`; the
-        answer is its path. Its content isn't read.
+    def text_at(self, commit: str, path: str) -> GitHubAnswer[str]:
+        """The text of the file `path` names, at the repository's root at `commit`, read whole.
 
         Not there: GitHub answers 404 for it, at a commit it shows exists. A reply for anything but
-        that one file, a symbolic link among them, is couldn't check.
+        that one file, a symbolic link among them, is couldn't check. The text is the answer's value
+        only; its question and any reason never hold it.
         """
         a_commit(commit)
         a_root_file(path)
         asked = f"{path} at {commit}"
 
         def read() -> GitHubAnswer[str]:
-            body = self._root_file(commit, path)
-            if body is None:
+            contents = self._root_file(commit, path)
+            if contents is None:
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            replies.one_of(body, "type", FILE)
-            if replies.text(body, "path") != path:
-                raise CouldntCheck("GitHub answered for another file")
-            return GitHubAnswer(asked, Read.THE_ANSWER, path)
+            text = file_text(contents, path, "the file", self._blob)
+            return GitHubAnswer(asked, Read.THE_ANSWER, text)
 
         return self._answer(asked, read)
 

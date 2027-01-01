@@ -330,7 +330,7 @@ def test_rule_30_a_file_read_whose_reply_isnt_that_file_is_couldnt_check(
 ):
     found = {"type": "file", "path": "Dockerfile", "sha": "d" * 40} | changed
     github.on(f"{made.REPO}/contents/Dockerfile", found, ref=made.COMMIT)
-    assert reader.file_at(made.COMMIT, "Dockerfile").answer is Read.COULDNT_CHECK
+    assert reader.text_at(made.COMMIT, "Dockerfile").answer is Read.COULDNT_CHECK
 
 
 def test_rule_30_a_protection_whose_checks_disagree_is_couldnt_check(reader, github, made):

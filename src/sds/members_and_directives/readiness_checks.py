@@ -3,7 +3,9 @@ caller gives; this module reads nothing on its own and asks nothing of the landl
 
 - Update: what `update_readiness` says, from the member's files, its default branch's rule, the
   Warden's answer about its checks' secrets, and the checks that ran on a branch SDS pushed.
-- Deploy, only for an app that deploys: a Dockerfile at the default branch's head; the app reports
+- Deploy, only for an app that deploys: a Dockerfile at the default branch's head, one the landlord
+  can build, since it builds each member's image with Docker's classic builder (`classic_builder`),
+  a taken-over app's too; the app reports
   its running commit, as a valid commit (D-142), and answers its health check with 200 (D-154);
   each public host it's read at, its running commit's and its health's, each once, redirects plain
   HTTP to itself over HTTPS (the Warden, 2026-12-18); and, where the default branch requires a pull
@@ -48,6 +50,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Protocol
 
+from sds.checks.classic_builder import classic_build
 from sds.checks.result import Answer, Result
 from sds.members_and_directives.readiness import (
     ADDRESSES_ITEM,
@@ -78,6 +81,8 @@ from sds.record.member_parts import AppAt, Onboarded
 DOCKERFILE: Final = "Dockerfile"
 DOCKERFILE_ITEM: Final = f"a {DOCKERFILE} at the default branch"
 HEALTH_ITEM: Final = "a health address that answers 200"
+# What's missing when the Dockerfile is there and the landlord can't build it, before why.
+BUILDABLE_ITEM: Final = f"a {DOCKERFILE} that Docker's classic builder can build"
 BEHIND_ITEM: Final = "the default branch's rule refusing a pull request that's behind it"
 MIGRATIONS_ITEM: Final = "a migration command the npm toolchain module declares, in the footprint"
 DEFAULT_BRANCH: Final = "the default branch"
@@ -97,7 +102,7 @@ class ReadsTheRepository(ReadsNpmsFiles, Protocol):
 
     def default_branch(self) -> GitHubAnswer[str]: ...
     def default_branch_head(self) -> GitHubAnswer[str]: ...
-    def file_at(self, commit: str, path: str) -> GitHubAnswer[str]: ...
+    def text_at(self, commit: str, path: str) -> GitHubAnswer[str]: ...
     def protection(self, branch: str) -> GitHubAnswer[Protection]: ...
 
 
@@ -167,7 +172,7 @@ def _deploy(
     head: GitHubAnswer[str],
     behind: Found,
 ) -> list[Found]:
-    dockerfile = _file(readers.repository, head, DOCKERFILE, DOCKERFILE_ITEM)
+    dockerfile = _dockerfile(readers.repository, head)
     if at.app in creates:
         app = Found(Missing(APP_ITEM, AddedBy.ONBOARDING), Unread(RUNNING_COMMIT, NOT_YET))
         return [dockerfile, app, *_not_deployed(NOT_YET, dockerfile, behind), behind]
@@ -250,15 +255,20 @@ def _protection(repository: ReadsTheRepository, branch: GitHubAnswer[str]) -> Pr
     return found.value
 
 
-def _file(repository: ReadsTheRepository, head: GitHubAnswer[str], path: str, item: str) -> Found:
+def _dockerfile(repository: ReadsTheRepository, head: GitHubAnswer[str]) -> Found:
     if head.answer is not Read.THE_ANSWER or head.value is None:
         return couldnt_read(HEAD, head)
-    found = repository.file_at(head.value, path)
-    if found.answer is Read.THE_ANSWER:
-        return PASSED
+    found = repository.text_at(head.value, DOCKERFILE)
     if found.answer is Read.NOT_THERE:
-        return lacks(item)
-    return couldnt_read(item, found)
+        return lacks(DOCKERFILE_ITEM)
+    if found.answer is not Read.THE_ANSWER or found.value is None:
+        return couldnt_read(DOCKERFILE_ITEM, found)
+    judged = classic_build(found.value)
+    if judged.answer is Answer.PASSED:
+        return PASSED
+    if judged.answer is Answer.FAILED:
+        return lacks(f"{BUILDABLE_ITEM}: {judged.reason}")
+    return Found(unread=Unread(DOCKERFILE_ITEM, judged.reason))
 
 
 def _running_commit(read: RunningCommitAnswer) -> Found:

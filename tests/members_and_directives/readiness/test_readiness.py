@@ -17,6 +17,7 @@ from sds.members_and_directives.readiness import (
 from sds.members_and_directives.readiness_checks import (
     APP_ITEM,
     BEHIND_ITEM,
+    BUILDABLE_ITEM,
     DOCKERFILE_ITEM,
     DOWN,
     HEALTH_ITEM,
@@ -38,6 +39,7 @@ from tests.members_and_directives.readiness.conftest import (
     CHECKED,
     DATABASE,
     DEPLOYS,
+    DOCKERFILE_TEXT,
     HEAD,
     MIGRATIONS,
     NO_DEPLOY,
@@ -87,7 +89,7 @@ def test_the_reads_are_at_the_default_branchs_head(readers, repository, app):
     readiness_of(EVERYTHING, frozenset(), False, readers)
     assert ("manifest_text", HEAD) in repository.asked
     assert ("locked_versions", HEAD, "is-odd", "left-pad") in repository.asked
-    assert ("file_at", HEAD, "Dockerfile") in repository.asked
+    assert ("text_at", HEAD, "Dockerfile") in repository.asked
     assert ("protection", "main") in repository.asked
     assert app.asked == [
         ("running_commit", "app.example.test", "/commit"),
@@ -102,7 +104,7 @@ def test_a_head_that_cant_be_read_is_couldnt_check_for_every_file(readers, repos
     for which in (ReadyFor.UPDATE, ReadyFor.DEPLOY):
         assert feature(readiness, which).answer is Answer.COULDNT_CHECK
         assert Unread(HEAD_ITEM, "GitHub answered 502", 502) in feature(readiness, which).unread
-    reads = {"file_at", "manifest_text", "locked_versions"}
+    reads = {"text_at", "manifest_text", "locked_versions"}
     assert not any(asked[0] in reads for asked in repository.asked)
 
 
@@ -114,6 +116,25 @@ def test_no_dockerfile_fails_deploy(readers, repository):
     deploy = feature(readiness_of(EVERYTHING, frozenset(), False, readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.FAILED
     assert Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS) in deploy.missing
+
+
+@pytest.mark.parametrize("taken_over", [frozenset(), frozenset({APP})])
+def test_a_dockerfile_that_needs_buildkit_fails_deploy_with_why(readers, repository, taken_over):
+    needs = f"{DOCKERFILE_TEXT}RUN --mount=type=cache,target=/made-up npm ci\n"
+    repository.files["Dockerfile"] = answer("Dockerfile", needs)
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, taken_over=taken_over)
+    deploy = feature(readiness, ReadyFor.DEPLOY)
+    assert deploy.answer is Answer.FAILED
+    why = f"{BUILDABLE_ITEM}: it needs BuildKit: line 2 uses --mount on RUN"
+    assert Missing(why, AddedBy.OUTSIDE_SDS) in deploy.missing
+
+
+def test_a_dockerfile_that_cant_be_judged_is_couldnt_check(readers, repository):
+    repository.files["Dockerfile"] = answer("Dockerfile", "RUN made-up\n")
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, created=frozenset({APP}))
+    deploy = feature(readiness, ReadyFor.DEPLOY)
+    assert deploy.answer is Answer.COULDNT_CHECK
+    assert deploy.unread == (Unread(DOCKERFILE_ITEM, "the Dockerfile has no FROM line"),)
 
 
 def test_a_health_address_that_fails_fails_deploy(readers, app):

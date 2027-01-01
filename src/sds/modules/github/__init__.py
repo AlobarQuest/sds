@@ -5,8 +5,8 @@
 toolchain module's spec form read and for the npm members' direct dependencies. Its
 `locked_versions` reads those dependencies' versions from one read of the lock file, for
 onboarding's readiness checks, and its `installed` everything the lock file installs (`installed`),
-for Intake's npm reporter. `dependency_name` holds the check of an npm name. Its `file_at` reads
-whether a file is at the repository's root at a commit, and its `protection` a branch's rule, its
+for Intake's npm reporter. `dependency_name` holds the check of an npm name. Its `text_at` reads
+a file at the repository's root at a commit, whole, and its `protection` a branch's rule, its
 required checks, and whether it requires a review, with what its rulesets add (`branch_ruleset`),
 for onboarding's readiness checks. Its `runs_on_branch` reads the check runs a commit has for one
 branch.
