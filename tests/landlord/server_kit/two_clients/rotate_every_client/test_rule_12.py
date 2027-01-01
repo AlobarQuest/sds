@@ -3,6 +3,7 @@ time, each in its own store and record. It stops at the first secret that isn't 
 which clients it didn't reach."""
 
 import pytest
+from kit_record import SETTINGS_FILE
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import CLIENTS_SECRETS, ROTATED, WARDENS_SECRETS
@@ -72,6 +73,21 @@ def test_rule_12_a_failed_rotation_leaves_the_next_client_as_it_was_and_not_reac
     assert clients[FIRST]["secrets"] == [{"secret": secret} | NOT_REACHED for secret in ROTATED]
     assert (every[FIRST].everything(), every[FIRST].asked) == (before, [])
     assert SECOND in last["reason"] and "--ask" in last["person"]
+
+
+def test_rule_12_a_container_with_another_clients_settings_rotates_nothing_of_either(every):
+    boxes = every.clients.server.boxes
+    boxes[f"{SECOND}-instance"].files[SETTINGS_FILE] = boxes[f"{FIRST}-instance"].files[
+        SETTINGS_FILE
+    ]
+    before = [every[name].everything() for name in (SECOND, FIRST)]
+
+    code, clients, last = every.run()
+
+    assert before == [every[name].everything() for name in (SECOND, FIRST)]
+    assert (code, clients[SECOND]["answer"], last["not_reached"]) == (3, "couldn't check", [FIRST])
+    assert "another client" in clients[SECOND]["reason"]
+    assert every.clock.seconds == 0
 
 
 @pytest.mark.parametrize("fails", [False, True])

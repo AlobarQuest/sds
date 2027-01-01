@@ -53,12 +53,16 @@ def command(settings_file, parts, capsys):
 
 @pytest.fixture
 def ask(command):
-    def run(secret=SECRET, ask=ASK, by=WARDEN, **given):
-        return command("ask", "--secret", secret, "--ask", ask, "--by", by, **given)
+    def run(secret=SECRET, ask=ASK, by=WARDEN, client=CLIENT.name, **given):
+        whose = ("--client", client)
+        return command("ask", *whose, "--secret", secret, "--ask", ask, "--by", by, **given)
 
     return run
 
 
 @pytest.fixture
 def show(command):
-    return lambda work, **given: command("show", "--work", work, **given)
+    def run(work, client=CLIENT.name, **given):
+        return command("show", "--client", client, "--work", work, **given)
+
+    return run

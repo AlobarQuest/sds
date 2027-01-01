@@ -13,7 +13,9 @@ SHAPED = SECRET_SAMPLES[1][1]
 VALUE = "a-made-up-value-of-no-shape"
 
 
-@pytest.mark.parametrize("given", [{"secret": VALUE}, {"ask": VALUE}, {"by": SHAPED}])
+@pytest.mark.parametrize(
+    "given", [{"client": VALUE}, {"secret": VALUE}, {"ask": VALUE}, {"by": SHAPED}]
+)
 def test_rule_23_a_value_in_a_names_place_is_refused_and_not_repeated(parts, ask, given):
     done = ask(**given)
 
@@ -27,7 +29,7 @@ def test_rule_23_a_value_in_a_names_place_is_refused_and_not_repeated(parts, ask
         (VALUE, []),
         ("ask", [VALUE]),
         ("ask", ["--secret", VALUE]),
-        ("ask", ["--secret", VALUE, "--ask", ASK, "--by", VALUE, f"--{VALUE}"]),
+        ("ask", ["--client", VALUE, "--secret", VALUE, "--ask", ASK, "--by", VALUE, f"--{VALUE}"]),
         ("show", [f"--{VALUE}"]),
         ("show", ["--works", VALUE]),
     ],

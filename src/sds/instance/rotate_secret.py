@@ -1,11 +1,15 @@
 """`main`, the console script `sds-rotate-secret`: the Warden asks for one secret's rotation, or
-sees how one stands (house rule 2; rules 11, 21, 23, 30, and 35). The server's own command runs
+sees how one stands (house rule 2; rules 11, 12, 21, 23, 30, and 35). The server's own command runs
 both, for each secret of each client (`deploy/server/rotate_every_client.py`), in the instance's
 container, as the instance's user:
 
-    sds-rotate-secret ask --settings /etc/sds/settings.toml --secret <name> --ask <the ask's name>
-        --by "<the Warden's name>"
-    sds-rotate-secret show --settings /etc/sds/settings.toml --work <the rotation's name>
+    sds-rotate-secret ask --settings /etc/sds/settings.toml --client <the client's name>
+        --secret <name> --ask <the ask's name> --by "<the Warden's name>"
+    sds-rotate-secret show --settings /etc/sds/settings.toml --client <the client's name>
+        --work <the rotation's name>
+
+Each names the client whose instance it's meant for. One whose settings name another client refuses
+it before it reads its record or its stop (rule 12).
 
 `ask` starts the rotation, or finds the one that answers the ask (`sds.intake.wardens_ask`), and
 says how it stands. It asks for nothing while the Warden's stop isn't clear. `show` changes nothing.
@@ -35,7 +39,7 @@ from sds.instance.run_settings import INSTANCE_NAME
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside
-from sds.intake.answers import Taken
+from sds.intake.answers import ANOTHER_CLIENT, Taken
 from sds.intake.wardens_ask import ask_for_a_rotation
 from sds.members_and_directives.people import Client
 from sds.orchestrator.beside_a_rotation import why_a_rotation_waits
@@ -50,8 +54,9 @@ REFUSED: Final = 2
 COULDNT_CHECK: Final = 3
 ASK, SHOW = "ask", "show"
 NOT_IN_FORM: Final = (
-    "the command line isn't in its form: ask, with --settings, --secret, --ask, and --by, or show,"
-    " with --settings and --work; nothing given is repeated here, since it may hold a value"
+    "the command line isn't in its form: ask, with --settings, --client, --secret, --ask, and"
+    " --by, or show, with --settings, --client, and --work; nothing given is"
+    " repeated here, since it may hold a value"
 )
 NO_ROTATION: Final = "the record holds no rotation by the name given"
 
@@ -86,6 +91,8 @@ def main(
     configure_logging(settings.value_of(INSTANCE_NAME))
     client = client_of(settings)
     try:
+        if given.client != client.name:
+            raise _NotShownError(REFUSED, ANOTHER_CLIENT)
         outside = parts_of(settings)
         if given.what == ASK:
             shown = _asked(outside, client, given, now())
@@ -113,6 +120,7 @@ def _parser() -> argparse.ArgumentParser:
     show = uses.add_parser(SHOW, help="say how a rotation stands", allow_abbrev=False)
     for each in (ask, show):
         each.add_argument("--settings", type=Path, required=True, help="the instance's settings")
+        each.add_argument("--client", required=True, help="the client whose instance this is")
     ask.add_argument("--secret", required=True, help="the secret's name, never its value")
     ask.add_argument("--ask", required=True, help="the ask's name: when it was first made")
     ask.add_argument("--by", required=True, help="the name of the Warden who asks")
@@ -132,7 +140,7 @@ def _asked(
         answer = ask_for_a_rotation(
             outside.record,
             client,
-            whose=client.name,
+            whose=given.client,
             secret=secret,
             ask=given.ask,
             by=given.by,
