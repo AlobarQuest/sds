@@ -4,7 +4,7 @@ The repository must be on the asking client's list, and a new start's image on t
 of launch images (rule 33), or the start is the one refusal (rule 18), with the reason logged for an
 image. A start that stands answers that launch again; one that has ended, by a remove or its time
 limit, is gone (410), and never started again (rule 21). A new start must fit the client's share
-(D-155): the new one's limits, with what the client already uses (`created`), within the share the
+(D-155): the new one's limits, with what the client already uses (`share`), within the share the
 list gives. One that would pass it, or a client with no share listed, is couldn't check, with the
 reason logged.
 
@@ -35,7 +35,6 @@ from sds.identity_and_secrets.landlord_launch import (
 from sds.identity_and_secrets.landlord_replies import EXPIRES_AT
 from sds.landlord.answers import Answer, couldnt_check, refused
 from sds.landlord.clients import Client, Repository
-from sds.landlord.created import is_over_share
 from sds.landlord.journal import ENDED, STEPS
 from sds.landlord.launch_network import open_network
 from sds.landlord.launches import (
@@ -62,6 +61,7 @@ from sds.landlord.launches import (
 )
 from sds.landlord.logs import log
 from sds.landlord.members_code import commit_tar
+from sds.landlord.share import is_over_share
 from sds.landlord.vendors import NewContainer, VendorFailed
 
 NOT_AN_IMAGE_WE_TAKE: Final = "the image isn't on the landlord's list of launch images"

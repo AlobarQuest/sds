@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from sds.checks.classic_builder import MOST_CHARACTERS, classic_build
+from sds.checks.classic_builder import MOST_CHARACTERS, arguments_of, classic_build
 from sds.checks.result import Answer
 
 FROM = "FROM registry.example.test/made-up/node@sha256:" + "ab" * 32 + "\n"
@@ -122,3 +122,9 @@ def test_a_dockerfile_past_the_most_judged_couldnt_be_checked():
 )
 def test_a_default_holds_for_the_stages_after_it_only_from_before_them(text, answer):
     assert classic_build(text).answer is answer
+
+
+def test_each_argument_that_a_dockerfile_takes_is_named():
+    assert arguments_of(PLAIN) == {"TARGETARCH"}
+    more = "arg ONE=a TWO \\\n  # a comment between\n  THREE=c\nRUN echo ARG FOUR\n"
+    assert arguments_of(FROM + more) == {"ONE", "TWO", "THREE"}

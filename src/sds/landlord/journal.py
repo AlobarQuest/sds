@@ -52,6 +52,11 @@ A takeover's move's record is in `moves/`, named by the client and the app's uui
 `<client>.<uuid>`, as `moves` states it. The landlord holds the networks it names (`hold_moves`).
 The command that moves the app writes it (`move_records`), and it's never removed.
 
+A move of an app to the landlord's own build has its record in `build-moves/`, named by the client
+and the landlord's name for the app, `<client>.<name>`, as `build_moves` states it, and beside it
+the lock that the app's asks and the move's command share. Both are kept. No release before the one
+that added them reads either.
+
 A database's last good restore is in `restores/`, named by the client and the landlord's name for
 the database, `<client>.<name>`, as `kept_restores` states it. The next good one takes its place. No
 ask reads it, and no release before the one that added it does.
@@ -64,7 +69,7 @@ that returned outlives a crash of the server. One that can't be read or written 
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import IO, Any, Final
 
 from sds.checks.json_object import object_from
 from sds.landlord.replace_file import flush_folder, replace_file
@@ -83,12 +88,16 @@ BACKUPS: Final = "backups"
 MIGRATIONS: Final = "migrations"
 TAKE_OVERS: Final = "take-overs"
 MOVES: Final = "moves"
+BUILD_MOVES: Final = "build-moves"
+# What the lock of one app's move to the landlord's build ends with.
+LOCK_SUFFIX: Final = ".lock"
 RESTORES: Final = "restores"
 EXIT_CODE: Final = "exit_code"
 # What a migration's record holds beside its exit code: what the run was asked for.
 MIGRATION_KEYS: Final = frozenset({"app", "resource", "command", "commit"})
 RESOURCE: Final = "resource"
 STARTED: Final = "started"
+BUILD_MOVE: Final = "the record of an app's move to the landlord's build"
 
 
 class JournalError(Exception):
@@ -97,9 +106,9 @@ class JournalError(Exception):
 
 @dataclass(frozen=True)
 class RecordFile:
-    """One file in `created/`, `moves/`, or `restores/`: the resource's name, or the app's uuid, and
-    its client, None when the file's name doesn't give one; and what it holds, or, when that can't
-    be read, None and the problem."""
+    """One file in `created/`, `moves/`, `build-moves/`, or `restores/`: the resource's name, or the
+    app's uuid, and its client, None when the file's name doesn't give one; and what it holds, or,
+    when that can't be read, None and the problem."""
 
     name: str
     client: str | None
@@ -294,6 +303,26 @@ class Journal:
         listed."""
         return self._files_in(MOVES, "the moves' records")
 
+    def write_build_move(self, client: str, app: str, record: dict[str, Any]) -> None:
+        """Replaces the record of the move of `client`'s app named `app` to the landlord's build
+        whole. `build_moves` alone writes one, once it has judged it."""
+        self._write_in(BUILD_MOVES, f"{client}.{app}", record, BUILD_MOVE)
+
+    def build_move_files(self) -> list[RecordFile]:
+        """Each file in `build-moves/`, a damaged one among them. `JournalError` when they can't be
+        listed."""
+        return self._files_in(BUILD_MOVES, "the records of moves to the landlord's build")
+
+    def build_move_lock(self, client: str, app: str) -> IO[str]:
+        """The open file whose lock the app's asks and its move's command share."""
+        try:
+            self._folder_for(BUILD_MOVES)
+            return (self._folder / BUILD_MOVES / f"{client}.{app}{LOCK_SUFFIX}").open("a")
+        except OSError as error:
+            raise JournalError(
+                f"the lock of an app's move can't be opened: {type(error).__name__}"
+            ) from None
+
     def write_restore(self, client: str, database: str, record: dict[str, Any]) -> None:
         """Replaces the record of the last good restore of `client`'s `database` whole."""
         self._write_in(RESTORES, f"{client}.{database}", record, "a restore's record")
@@ -315,14 +344,16 @@ class Journal:
         return [_record_file(path) for path in paths if path.suffix == ".json"]
 
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
-        folder = self._folder / folder_name
         try:
-            folder.mkdir(mode=0o700, exist_ok=True)
-            # Each time, since the write that made the folder may have stopped before its flush.
-            flush_folder(self._folder)
+            self._folder_for(folder_name)
         except OSError as error:
             raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
-        _replace(folder / f"{name}.json", record, what)
+        _replace(self._folder / folder_name / f"{name}.json", record, what)
+
+    def _folder_for(self, folder_name: str) -> None:
+        (self._folder / folder_name).mkdir(mode=0o700, exist_ok=True)
+        # Each time, since the write that made the folder may have stopped before its flush.
+        flush_folder(self._folder)
 
 
 def _record_file(path: Path) -> RecordFile:

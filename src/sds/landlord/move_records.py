@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
+from sds.landlord.build_moves import held_apps
 from sds.landlord.client_list import ClientList
 from sds.landlord.coolify_setups import is_a_pin
 from sds.landlord.created import read_records
@@ -77,7 +78,7 @@ class MoveRecords:
             created = read_records(self.journal).whole
             try:
                 file = RecordFile(name=app, client=client, record=given)
-                move = judged(file, self.clients.read(), created)
+                move = judged(file, self.clients.read(), created, held_apps(self.journal))
             except DamagedRecord as error:
                 raise JournalError(f"the move can't be recorded: {error}") from None
             self.journal.write_move(client, app, given)

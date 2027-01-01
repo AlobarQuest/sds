@@ -283,6 +283,12 @@ On the server, as root:
    `copied_at`, and the next container Coolify makes of it stays on the shared network. If they agree and a record's state
    is `prepared`, `moving`, or `putting_back`, or it's `put_back` with a database still on the client's network, start the landlord, and then finish that move or that put-back by
    [running it again](take-over.md#moving-the-app).
+
+   **And each move to the landlord's build.** For each file in `launches/build-moves`, before step 6, look at which of the
+   two applications it names runs, `old` or `new`, and at the uuid in `launches/created` for the same app. In `moved` that's
+   the new one, and in `back` the old one. If it's the other way around, the app was moved or taken back after `copied_at`:
+   don't start the landlord, and ask the Warden. In `moving` or `going_back`, start it, and then
+   [run that command again](move-to-the-landlords-build.md).
 8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
    back on the client's network, and makes a new credential for an instance whose own is newer than the
    copy.

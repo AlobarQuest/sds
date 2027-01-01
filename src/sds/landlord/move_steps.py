@@ -1,5 +1,6 @@
-"""The steps that a takeover's move (`move_app`) and its put-back (`put_back_app`) share. Each one
-can be done again (rule 21): it looks at what's there first, and does only what isn't done.
+"""The steps that a takeover's move (`move_app`) and its put-back (`put_back_app`) share, some of
+which a move to the landlord's build takes too (`move_build`). Each one can be done again (rule 21):
+it looks at what's there first, and does only what isn't done.
 
 The Warden's stop is read before each deployment here, and by the move before it starts and before
 it says the app has moved (rule 35). A run that meets it ends where it is (`HeldUp`). Each such
@@ -62,8 +63,14 @@ class MoveSteps:
         self.landlord.hosting.deploy(move.app, commit)
 
     def wait_for_the_deployment(self, move: Move) -> None:
+        self.wait_for_deployments_of(move.app)
+
+    def wait_for_deployments_of(self, app: str) -> None:
+        """Until no deployment of the application `app` is waiting or running."""
+
         def look() -> str | None:
-            return "a deployment of the app is under way" if self.is_deploying(move) else None
+            under_way = self.landlord.hosting.deployments(app).under_way
+            return "a deployment of the app is under way" if under_way else None
 
         self.pace.until(look, DEPLOY_SECONDS)
 

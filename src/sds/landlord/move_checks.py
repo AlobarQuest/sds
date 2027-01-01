@@ -20,10 +20,11 @@ from sds.identity_and_secrets.outbound import Outbound
 from sds.landlord.app_standing import commit_in, containers_of
 from sds.landlord.approval_file import Approval
 from sds.landlord.asks import Landlord
+from sds.landlord.build_moves import held_apps
 from sds.landlord.clients import Client, ListError
 from sds.landlord.coolify_replies import NETWORK
 from sds.landlord.create_asks import is_taken
-from sds.landlord.created import APP, DATABASE, UUID, is_over_share, read_records
+from sds.landlord.created import APP, DATABASE, UUID, read_records
 from sds.landlord.docker_moving import MovingDocker, Stood
 from sds.landlord.held_twice import holders_of
 from sds.landlord.hold_moves import is_held_as
@@ -41,6 +42,7 @@ from sds.landlord.move_records import Before
 from sds.landlord.moves import Move, Moves, Resource, State, is_a_sha256
 from sds.landlord.own_address import OwnAddress, own_address
 from sds.landlord.setups import Limits
+from sds.landlord.share import is_over_share
 from sds.landlord.take_over_list import fingerprint_of_list, take_over_list
 from sds.landlord.take_over_refusals import Standing, TakeOverRefused, standing_here
 from sds.landlord.vendors import Hosting, VendorFailed
@@ -73,17 +75,22 @@ class Ready:
 
 
 @dataclass
-class _Reasons:
+class Reasons:
+    """The reasons found so far, in order, and whether any is of a check that could tell."""
+
     found: list[str] = field(default_factory=list)
+    refuses: bool = False
 
     def about(self, what: str, check: Callable[[], Iterable[str]]) -> None:
         """Adds each reason `check` gives, or that it couldn't tell."""
         try:
             for each in check():
                 self.found.append(each)
+                self.refuses = True
         except TakeOverRefused as error:
             # Not swallowed: it's a reason of its own.
             self.found.append(str(error))
+            self.refuses = True
         except (VendorFailed, ListError, JournalError) as error:
             # Not swallowed: a check that can't tell refuses.
             self.found.append(f"{what} couldn't be checked: {error}")
@@ -102,7 +109,7 @@ class MoveChecks:
 
     def ready(self, approval: Approval, moves: Moves) -> Ready:
         """What the move goes by, or `MoveRefused`. Nothing here changes anything."""
-        reasons, prepared = _Reasons(), prepared_before(moves, approval)
+        reasons, prepared = Reasons(), prepared_before(moves, approval)
         recorded: dict[str, Limits] = {}
         reasons.about("the kept list", lambda: self._kept(approval))
         reasons.about("the moves", lambda: _other_moves(approval, moves))
@@ -138,7 +145,7 @@ class MoveChecks:
     def still_ready(self, approval: Approval, moving: Move) -> None:
         """`MoveRefused` unless all is as it was approved, right before a deployment: the move may
         have rested for days, with each database on the client's network too."""
-        reasons = _Reasons()
+        reasons = Reasons()
         client, standing = self._found(approval)
         ours = moving.apps_network
         reasons.about("the list", lambda: self._fresh(approval, standing, besides=ours))
@@ -170,7 +177,7 @@ class MoveChecks:
 
     def _how_it_runs(
         self,
-        reasons: _Reasons,
+        reasons: Reasons,
         approval: Approval,
         client: Client,
         stood: Mapping[str, Stood],
@@ -249,10 +256,11 @@ class MoveChecks:
             yield "the landlord's list doesn't name the client"
             return
         created = read_records(self.landlord.launches.journal).for_everyone()
+        also = held_apps(self.landlord.launches.journal)
         for each in approval.each:
             record = created.get(each.name, {})
             ours = (record.get(CLIENT), record.get(UUID)) == (approval.client, each.uuid)
-            holders = holders_of(each.uuid, listed, created)
+            holders = holders_of(each.uuid, listed, created, also)
             if ours and prepared is not None:
                 recorded[each.name] = Limits(record[CPU_KEY], record[MEMORY_KEY])
             elif holders - {approval.client}:

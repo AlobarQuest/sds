@@ -59,7 +59,7 @@ from sds.landlord.move_checks import MoveChecks, MoveRefused, Ready, move_of
 from sds.landlord.move_shown import show
 from sds.landlord.move_steps import SETTLE_SECONDS, HeldUp, MoveSteps, shared_network_of
 from sds.landlord.moves import Move, State
-from sds.landlord.put_back_app import NOT_ONBOARDED, put_back
+from sds.landlord.put_back_app import NOT_ONBOARDED, check_coolify_builds, put_back
 from sds.landlord.settings import SettingError, settings_from
 from sds.landlord.take_over_run import CouldntCheck, Parser, alone, ended, ended_by_signals
 from sds.landlord.vendors import VendorFailed
@@ -73,28 +73,51 @@ CHECKS: Final = {
     SHOW: "the record of the app's move",
 }
 
+# What a command does on the server; what was done.
+type Act = Callable[[MoveSteps], str]
+
 
 def main(
     arguments: Sequence[str], environment: Mapping[str, str], given: Callable[[], bytes]
 ) -> int:
-    what = MOVE
+    return commanded(
+        "takeover move ended",
+        CHECKS,
+        lambda: _parser().parse_args(arguments),
+        lambda asked: _act(asked, given),
+        environment,
+    )
+
+
+def commanded(
+    event: str,
+    checks: Mapping[str, str],
+    parse: Callable[[], Any],
+    act_of: Callable[[Any], Act],
+    environment: Mapping[str, str],
+) -> int:
+    """Runs what a command's arguments ask for, by `act_of`, on this server's landlord; its exit
+    code. The arguments name one of `checks` as `what`, and the first is taken until they're
+    read."""
+    what = next(iter(checks))
     try:
         with ended_by_signals():
-            asked = _parser().parse_args(arguments)
+            asked = parse()
             what = asked.what
-            act = _act(asked, given)
+            act = act_of(asked)
             settings = settings_from(environment)
             docker, sender = DockerForMoves(str(settings.docker_socket)), https_sender()
             landlord = landlord_from(settings, sender, docker)
             outbound = Outbound(sender, sleep=time.sleep)
-            result = run(MoveSteps(landlord, docker, outbound, settings.state), what, act)
+            steps = MoveSteps(landlord, docker, outbound, settings.state)
+            result = answered(steps, checks[what], act, only_reads=what == SHOW)
     except (CouldntCheck, SettingError, ApprovalError) as error:
         # Not swallowed: said as couldn't check. None of the three gives a value.
-        result = Result(CHECKS[what], Answer.COULDNT_CHECK, str(error))
+        result = Result(checks[what], Answer.COULDNT_CHECK, str(error))
     except KeyboardInterrupt:
         # Not swallowed: the record says how far it went, and the answer that it was stopped.
-        result = Result(CHECKS[what], Answer.COULDNT_CHECK, "it was interrupted; run it again")
-    return ended("takeover move ended", result)
+        result = Result(checks[what], Answer.COULDNT_CHECK, "it was interrupted; run it again")
+    return ended(event, result)
 
 
 def _parser() -> Parser:
@@ -116,7 +139,7 @@ def _parser() -> Parser:
     return parser
 
 
-def _act(asked: Any, given: Callable[[], bytes]) -> Callable[[MoveSteps], str]:
+def _act(asked: Any, given: Callable[[], bytes]) -> Act:
     if asked.what == MOVE:
         return partial(move, approval=approval_from(given()))
     if not is_a_name(asked.client) or not is_a_name(asked.app):
@@ -126,12 +149,11 @@ def _act(asked: Any, given: Callable[[], bytes]) -> Callable[[MoveSteps], str]:
     return partial(put_back, client=asked.client, app=asked.app, not_onboarded=asked.not_onboarded)
 
 
-def run(steps: MoveSteps, what: str, act: Callable[[MoveSteps], str]) -> Result:
-    """The answer of `act`, the one of `what`, done while no other command of a takeover runs,
-    unless it only reads the record."""
-    check = CHECKS[what]
+def answered(steps: MoveSteps, check: str, act: Act, *, only_reads: bool) -> Result:
+    """The answer of `act`, done while no other command that moves an app runs, unless it only
+    reads the record."""
     try:
-        if what == SHOW:
+        if only_reads:
             return Result(check, Answer.PASSED, examined=act(steps))
         with alone(steps.state):
             version = steps.landlord.coolifys_version.look()
@@ -156,6 +178,7 @@ def show_the_move(steps: MoveSteps, client: str, app: str) -> str:
 
 def move(steps: MoveSteps, approval: Approval) -> str:
     """Moves the app, for a caller that holds the takeover's lock; what was done."""
+    check_coolify_builds(steps, approval.client, approval.app.uuid)
     moves = steps.records.read()
     found = move_of(moves, approval.client, approval.app.uuid)
     if found is not None and found.state is State.PUTTING_BACK:
