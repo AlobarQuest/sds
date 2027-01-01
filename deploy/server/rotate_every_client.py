@@ -8,12 +8,20 @@ It takes the clients the kit has put on this server, in order of name, and for e
 rotates itself (`ROTATED`), which the client's instance has to say are its own list too. It asks the
 instance for one secret's rotation (`sds-rotate-secret`), looks again until that has ended, and then
 goes to the next secret, and then to the next client. The instance does the rotation, under house
-rule 2. Each look is a command of its own, so an instance that restarts is looked at again, until
-the secret's time limit.
+rule 2. Each command names the client, and an instance whose settings are another's refuses it.
+Each look is a command of its own, so an instance that restarts is looked at again, until the
+secret's time limit.
 
 It stops at the first secret that isn't rotated, whether that failed, couldn't be checked, or ran
-past the limit, and starts nothing after it. It asks nothing of a client whose Warden's stop is set,
-and stops there (rule 35).
+past the limit, and starts nothing after it. No look starts past the limit, and a command is given
+no more than the time that's left. Docker holds each wait for output to that, and not the whole
+command, so a reply can still come late. One that says the rotation ended counts: it's the record's.
+
+It asks nothing of a client whose Warden's stop is set, and stops there (rule 35). It reads the
+server's switch before each ask, after each look that didn't show the end, and once more before it
+goes on to the next client. So a stop set during a client's last secret holds back the next client
+too, even when that secret was rotated, and is said to be. A rotation under way is the instance's
+to stop: the run only ends its wait, and names the rotation.
 
 The second form goes on with a run that stopped: its lines give the ask's name. What was rotated
 since that ask is found, and not rotated again (rule 21). With no name, it's a new ask.
@@ -65,7 +73,7 @@ COMMAND_LIMIT: Final = 300.0
 SAID_CAP: Final = 64 * 1024
 # The exit codes that no later look would change: a refusal, and a command that can't be run.
 FOR_GOOD: Final = {
-    2: "the instance refused the ask",
+    2: "the instance refused the command, as it does when its settings are another client's",
     126: "the instance can't run the command",
     127: "the instance doesn't have the command, so its release is older than this",
 }
@@ -132,13 +140,14 @@ class Run:
 
     def every_client(self, clients: Sequence[str]) -> list[OneClient]:
         """Each client's outcome, said as soon as it's known. Those after the first that isn't
-        rotated aren't reached."""
+        rotated, or whose stop is set by the time it is, aren't reached."""
         done: list[OneClient] = []
+        is_reached = True
         for client in clients:
-            is_reached = all(each.outcome is Outcome.ROTATED for each in done)
             found = OneClient(client, self._secrets(client, is_reached))
             self._say(found)
             done.append(found)
+            is_reached = found.outcome is Outcome.ROTATED and self._is_clear(client)
         return done
 
     def _say(self, found: OneClient) -> None:
@@ -175,12 +184,12 @@ class Run:
 
     def _rotated(self, client: str, secret: str) -> OneSecret:
         """Asks for the secret's rotation, and looks until it ends or the limit has passed."""
-        end, work = self.now() + self.limit, ""
-        while True:
+        end, work, why = self.now() + self.limit, "", ""
+        while (left := end - self.now()) > 0:
             if not work and not self._is_clear(client):
                 return OneSecret(secret, Outcome.COULDNT_CHECK, reason=Stands.STOPPED.value)
             try:
-                shown = self._look(client, secret, work)
+                shown = self._look(client, secret, work, min(COMMAND_LIMIT, left))
             except NothingShown as error:
                 # Not swallowed: said here, or once the limit has passed.
                 why = str(error)
@@ -190,16 +199,14 @@ class Run:
                 work, why = shown.work, shown.why
                 if shown.stands in OUTCOME_OF:
                     return OneSecret(secret, OUTCOME_OF[shown.stands], work, why)
-                # An instance whose container was replaced has no switch until the put-back pass
-                # gives it the server's, so its word that it's stopped ends the wait only once the
-                # server's says so too. Until then it does nothing, and it's looked at again.
-                if shown.stands is Stands.STOPPED and not self._is_clear(client):
-                    return OneSecret(secret, Outcome.COULDNT_CHECK, work, why)
-            # Before the wait, so that nothing is asked past the limit.
-            if self.now() + LOOK_EVERY > end:
-                late = f"it didn't end within {self.limit / 60:g} minutes: {why}"
-                return OneSecret(secret, Outcome.COULDNT_CHECK, work, late)
-            self.sleep(LOOK_EVERY)
+            # Only the server's switch ends the wait. An instance whose container was replaced has
+            # none until the put-back pass gives it the server's, so one that says it's stopped is
+            # looked at again. One that doesn't have the server's stop yet may say that it goes on.
+            if not self._is_clear(client):
+                return OneSecret(secret, Outcome.COULDNT_CHECK, work, Stands.STOPPED.value)
+            self.sleep(max(0.0, min(LOOK_EVERY, end - self.now())))
+        late = f"it didn't end within {self.limit / 60:g} minutes: {why}"
+        return OneSecret(secret, Outcome.COULDNT_CHECK, work, late)
 
     def _is_clear(self, client: str) -> bool:
         """What the server's switch says. The instance reads its own before it takes an ask, so it
@@ -207,17 +214,17 @@ class Run:
         folder = self.root / SETTINGS_FOLDER / client
         return StopSwitch(self.server, Names(client).instance, folder).is_clear_here()
 
-    def _look(self, client: str, secret: str, work: str) -> RotationShown:
+    def _look(self, client: str, secret: str, work: str, seconds: float) -> RotationShown:
         """What the instance shows of the rotation `work`, or, when it isn't known yet, of the one
-        the ask starts or finds. Raises `NothingShown`."""
+        the ask starts or finds. `seconds` is the command's time limit. Raises `NothingShown`."""
+        whose = ("--settings", SETTINGS_FILE, "--client", client)
         if work:
-            asked = ("show", "--settings", SETTINGS_FILE, "--work", work)
+            asked = ("show", *whose, "--work", work)
         else:
-            given = ("--secret", secret, "--ask", self.ask, "--by", self.by)
-            asked = ("ask", "--settings", SETTINGS_FILE, *given)
+            asked = ("ask", *whose, "--secret", secret, "--ask", self.ask, "--by", self.by)
         container = Names(client).instance
         try:
-            ran = self.server.execute(container, (COMMAND, *asked), "/", COMMAND_LIMIT, SAID_CAP)
+            ran = self.server.execute(container, (COMMAND, *asked), "/", seconds, SAID_CAP)
         except VendorFailed as error:
             raise NothingShown(f"the instance couldn't be asked: {error}") from None
         if ran.exit_code != 0:
@@ -287,16 +294,22 @@ def _whole(run: Run) -> int:
         "only_the_warden_rotates": list(WARDENS_SECRETS),
         "only_the_client_rotates": list(CLIENTS_SECRETS),
     }
-    stopped = next((each for each in done if each.outcome is not Outcome.ROTATED), None)
-    if stopped is None:
+    at = next((i for i, each in enumerate(done) if each.outcome is not Outcome.ROTATED), None)
+    if at is None:
         return _ended(Answer.PASSED, **named)
-    last = stopped.stands_by
-    reason = f"it stopped at {stopped.client}'s {last.secret}: {last.reason}"
+    last = done[at].stands_by
+    if last.outcome is Outcome.NOT_REACHED:
+        # Every client before it is rotated, so only the stop of the one before holds it back.
+        answer = Answer.COULDNT_CHECK
+        reason = f"it stopped after {done[at - 1].client}: {Stands.STOPPED.value}"
+    else:
+        answer = Answer(last.outcome.value)
+        reason = f"it stopped at {done[at].client}'s {last.secret}: {last.reason}"
     person = (
         "mend that, and then run this again with --ask and this ask's name to go on; after a"
         " rotation that was closed, or that finished without a new value, run it with no --ask"
     )
-    return _ended(Answer(last.outcome.value), reason, person=person, **named)
+    return _ended(answer, reason, person=person, **named)
 
 
 def _ended(answer: Answer, reason: str = "", **fields: object) -> int:

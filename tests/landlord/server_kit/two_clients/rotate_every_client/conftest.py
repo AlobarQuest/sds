@@ -27,6 +27,7 @@ from sds.identity_and_secrets.record_rotation import RecordRotation
 from sds.identity_and_secrets.rotations import Rotations
 from sds.identity_and_secrets.scram import verifier_for
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.instance_secrets import client_of
 from sds.instance.places import WARDENS_STOP_FILE
 from sds.instance.rotate_secret import main as rotate_secret
 from sds.instance.wardens_stop import StopFile
@@ -39,6 +40,8 @@ from tests.landlord.server_kit.two_clients.conftest import FIRST, SECOND, TwoCli
 from tests.members_and_directives.rotation.conftest import RotationFlow
 
 WARDEN = "a made-up Warden"
+# The look at which a rotation that nothing holds up is shown to have ended.
+LAST_LOOK = 5
 BEGAN = datetime(2026, 12, 31, 9, tzinfo=UTC)
 CHANGED = RolePasswordAnswer(RolePassword.CHANGED)
 
@@ -105,17 +108,21 @@ class Clock:
 class Instance:
     """One client's instance. `answers` are what its command gives in place of running, one for each
     look, in order: an exit code and what it printed, an error it raises, or None to run. While
-    `idle`, it goes on with no rotation."""
+    `idle`, it goes on with no rotation. `given` is the seconds each command was given. `records` is
+    each client's record, and the command uses that of the client its container's settings name."""
 
     name: str
     folder: Path
     clock: Clock
+    records: dict
     answers: list = field(default_factory=list)
     idle: bool = False
     asked: list = field(default_factory=list)
+    given: list = field(default_factory=list)
 
     def __post_init__(self):
         self.flow = RotationFlow(BothSecrets(Client(self.name, "a made-up login")))
+        self.records[self.name] = self.record
 
     @property
     def record(self):
@@ -138,13 +145,15 @@ class Instance:
         stop.unlink(missing_ok=True)
         if held := box.files.get(str(WARDENS_STOP_FILE)):
             stop.write_bytes(held[0])
-        parts: Any = SimpleNamespace(
-            record=self.record, stop=StopFile(stop), rotation_turn=nullcontext
-        )
+
+        def parts_of(held) -> Any:
+            record = self.records[client_of(held).name]
+            return SimpleNamespace(record=record, stop=StopFile(stop), rotation_turn=nullcontext)
+
         argv = [str(settings) if each == SETTINGS_FILE else each for each in given]
         said = io.StringIO()
         with redirect_stdout(said):
-            code = rotate_secret(argv, parts_of=lambda _: parts, now=self.clock.at)
+            code = rotate_secret(argv, parts_of=parts_of, now=self.clock.at)
         structlog.reset_defaults()
         return code, said.getvalue()
 
@@ -221,15 +230,16 @@ class TheCommand:
 @pytest.fixture
 def every(clients, tmp_path, capsys, monkeypatch):
     """Both clients, ready for the command. The second comes first, by its name."""
-    clock = Clock()
-    instances = {name: Instance(name, tmp_path, clock) for name in (SECOND, FIRST)}
+    clock, records = Clock(), {}
+    instances = {name: Instance(name, tmp_path, clock, records) for name in (SECOND, FIRST)}
     containers = {f"{name}-instance": instance for name, instance in instances.items()}
     server, execute = clients.server, clients.server.execute
 
-    def executes(name, command, *rest):
+    def executes(name, command, folder, seconds, cap):
         if command[0] == COMMAND:
+            containers[name].given.append(seconds)
             return containers[name].run(server.boxes[name], list(command[1:]))
-        return execute(name, command, *rest)
+        return execute(name, command, folder, seconds, cap)
 
     monkeypatch.setattr(server, "execute", executes)
     for world in clients:

@@ -578,11 +578,21 @@ on the server, as root, from the repository's root, at the commit the instances 
 
 It takes the clients in order of name. For each, it asks the instance to rotate one secret, waits until that has
 ended, and goes to the next. A rotation takes about five minutes, so allow ten for each client, and up to half an
-hour for a secret that has to try again. Run it where a lost connection doesn't end it, such as in `tmux`.
+hour for a secret that has to try again. No look starts past that half hour, but the reply to the last one can come
+after it, and a secret it says is rotated counts as rotated. Run it where a lost connection doesn't end it, such as
+in `tmux`.
 
 **It stops at the first secret that isn't rotated,** and starts nothing after it. It asks nothing of a client whose
 [Warden's stop](#the-wardens-stop) is set, and stops there: that includes a client the kit has only begun to set up,
 whose stop nobody has cleared yet. The put-back pass goes on while it waits.
+
+**A stop set while it runs** ends the wait for that client's rotation, which the instance itself holds back once it has
+the stop. A stop set during a client's last secret also holds back the next client, even when that secret was rotated:
+the client's line then says `rotated`, and the run's line says `couldn't check` and where it stopped. Each client has a
+switch of its own, so a stop set on another client is found when its turn comes.
+
+Each command names the client it's for. An instance whose settings name another client refuses it and starts nothing,
+and the run stops there.
 
 It prints one JSON line for each client, with each secret's `answer`, the `reason`, and `work`, the rotation's name
 in the client's record. The last line is the run's, and `not_reached` names each client it didn't get to.

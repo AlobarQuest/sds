@@ -4,6 +4,7 @@ limit, past which it's couldn't check."""
 
 import pytest
 from kit_lock import held
+from rotate_every_client import COMMAND_LIMIT, LOOK_EVERY
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import ROTATED
@@ -12,7 +13,7 @@ from sds.landlord.vendors import VendorFailed
 from sds.orchestrator.entries import Retried, WhyRotate
 from tests.identity_and_secrets.rotation.conftest import OLD
 from tests.landlord.server_kit.two_clients.conftest import FIRST, SECOND
-from tests.landlord.server_kit.two_clients.rotate_every_client.conftest import BEGAN
+from tests.landlord.server_kit.two_clients.rotate_every_client.conftest import BEGAN, LAST_LOOK
 from tests.members_and_directives.rotation.conftest import WARDEN as THE_WARDEN
 
 RESTARTS = VendorFailed("Docker answered 409 to POST /containers/exec")
@@ -110,6 +111,35 @@ def test_rule_21_an_instance_back_only_past_the_limit_is_asked_for_nothing(every
 
     assert every.run(limit=595)[0] == 3
     assert len(every[SECOND].asked) == 60 and every[SECOND].record.works() == ()
+
+
+def takes(every, client, at_look, seconds):
+    """The client's command takes that long at that look."""
+    run, looks = every[client].run, []
+
+    def runs(box, given):
+        looks.append(given)
+        every.clock.seconds += seconds if len(looks) == at_look else 0
+        return run(box, given)
+
+    every[client].run = runs
+
+
+def test_rule_21_a_command_is_given_no_more_than_whats_left_of_the_limit(every):
+    every[SECOND].idle = True
+    takes(every, SECOND, 2, COMMAND_LIMIT)
+
+    assert every.run(limit=COMMAND_LIMIT + 2 * LOOK_EVERY + 5)[0] == 3
+
+    assert every[SECOND].given == [COMMAND_LIMIT, COMMAND_LIMIT, 5]
+    assert every.clock.seconds == COMMAND_LIMIT + 2 * LOOK_EVERY + 5
+
+
+def test_rule_21_a_secret_shown_rotated_past_the_limit_is_rotated(every):
+    """Docker's time limit is on each read, so a reply can come late. It's still the record's."""
+    takes(every, SECOND, LAST_LOOK, 700)
+    code, clients, _ = every.run(limit=600)
+    assert (code, clients[SECOND]["answer"], clients[FIRST]["answer"]) == (0, "rotated", "rotated")
 
 
 def test_rule_21_two_runs_never_go_at_once(every):

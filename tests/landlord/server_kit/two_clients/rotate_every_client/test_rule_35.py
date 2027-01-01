@@ -2,11 +2,13 @@
 server or in its instance, isn't asked, and the run stops there and says so."""
 
 import pytest
+from kit_derived import SETTINGS_FOLDER
 from rotate_every_client import LOOK_EVERY
 
 from sds.identity_and_secrets.inventory import ROTATED
 from sds.instance.places import WARDENS_STOP_FILE
 from tests.landlord.server_kit.two_clients.conftest import FIRST, SECOND
+from tests.landlord.server_kit.two_clients.rotate_every_client.conftest import LAST_LOOK
 
 STOP = str(WARDENS_STOP_FILE)
 
@@ -99,3 +101,48 @@ def test_rule_35_a_stop_set_during_a_rotation_ends_the_wait(every):
     every.person_says(SECOND, "clear")
     assert every.run("--ask", last["ask"])[0] == 0
     assert len(instance.record.works()) == len(ROTATED)
+
+
+def stop_at_look(every, client, at_look):
+    """Sets the client's stop on the server alone, as its instance is asked for that look."""
+    run, looks = every[client].run, []
+
+    def runs(box, given):
+        looks.append(given)
+        if len(looks) == at_look:
+            kept = every.clients.first.kit.root / SETTINGS_FOLDER / client / WARDENS_STOP_FILE.name
+            kept.write_text("stop\n")
+        return run(box, given)
+
+    every[client].run = runs
+
+
+def test_rule_35_a_stop_the_instance_doesnt_have_yet_ends_the_wait_and_names_the_rotation(every):
+    every[SECOND].idle = True
+    stop_at_look(every, SECOND, 2)
+
+    code, clients, last = every.run()
+
+    waited, *_ = clients[SECOND]["secrets"]
+    assert (code, waited["answer"], last["not_reached"]) == (3, "couldn't check", [FIRST])
+    assert "the Warden" in waited["reason"] and [waited["work"]] == [*every[SECOND].record.works()]
+    assert every.clock.seconds == LOOK_EVERY
+
+
+def test_rule_35_a_stop_set_during_a_clients_last_secret_holds_back_the_next_client(every):
+    """Its last secret is rotated, and said to be: the stop came as its last look was made."""
+    stop_at_look(every, SECOND, LAST_LOOK * len(ROTATED))
+
+    code, clients, last = every.run()
+
+    assert [each["answer"] for each in clients[SECOND]["secrets"]] == ["rotated"] * len(ROTATED)
+    assert (code, last["answer"], last["not_reached"]) == (3, "couldn't check", [FIRST])
+    assert SECOND in last["reason"] and "the Warden" in last["reason"]
+    assert (clients[SECOND]["answer"], clients[FIRST]["answer"]) == ("rotated", "not reached")
+    assert every[FIRST].asked == every[FIRST].record.kept == []
+
+
+def test_rule_35_a_stop_set_once_every_client_is_rotated_changes_no_answer(every):
+    stop_at_look(every, FIRST, LAST_LOOK * len(ROTATED))
+    code, _, last = every.run()
+    assert (code, last["answer"], last["not_reached"]) == (0, "passed", [])
