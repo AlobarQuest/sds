@@ -15,6 +15,9 @@ at which neither serves, since both do for a while, at the same commit:
 5. Only then does the hosting take the domains from `by`. Until `to` held them, that could have had
    the hosting take away a DNS record of its own making.
 
+When the hosting doesn't have `by` any more (`build_move_left`), `to` takes over in the same way.
+Steps 4 and 5 then come down to this: nothing of `by` runs, and each address answers.
+
 The Warden's stop is read before each step that changes what runs or what serves (rule 35). A run
 that meets it, or that fails, ends where it is, with at least one of the two running. That may be
 the one that doesn't answer, when the stop is set just as `by` would be started again in step 4.
@@ -104,6 +107,13 @@ class BuildMoveSteps:
         may still be making is waited for."""
         if self.move.new is not None or self.move.asked_at is None:
             return self.move
+        return self.write(new=self.new_one(), asked_at=None)
+
+    def new_one(self) -> str | None:
+        """The uuid of the new application, from the record, or from the hosting when its answer to
+        the create was never read; None when there's none. It writes nothing."""
+        if self.move.new is not None or self.move.asked_at is None:
+            return self.move.new
         settled = self.move.asked_at + SETTLE
         _, hosting = self._place
         uuids: list[str | None] = []
@@ -119,7 +129,7 @@ class BuildMoveSteps:
             return None
 
         self.steps.pace.until(look, SETTLE.total_seconds() + SETTLE_SECONDS)
-        return self.write(new=uuids[-1], asked_at=None)
+        return uuids[-1]
 
     def give_settings(self, new: str) -> None:
         """Gives the new application the old one's settings, and reads them back."""
@@ -189,11 +199,19 @@ class BuildMoveSteps:
         except BuildFailed as error:
             raise HeldUp(f"the landlord's build of the app failed: {error}") from None
 
-    def hand_over(self, *, to: str, by: str, switch: Callable[[], None], asks_first: bool) -> None:
+    def hand_over(
+        self,
+        *,
+        to: str,
+        by: str,
+        switch: Callable[[], None],
+        asks_first: bool = True,
+        by_is_gone: bool = False,
+    ) -> None:
         """Has `to` serve in place of `by`, as this module says. `switch` has the landlord's record
         name `to`. With `asks_first` false the addresses needn't answer while both serve, for a
         `by` that runs and doesn't answer. A `by` that the hosting doesn't have any more needs no
-        stop, and holds no domain."""
+        stop, holds no domain, and can't be started again."""
         hosting, domains = self.steps.landlord.hosting, self.move.domains
         self.bring_up(to)
         if set(hosting.app_domains(to)) != set(domains):
@@ -206,9 +224,9 @@ class BuildMoveSteps:
             self.steps.pace.until(lambda: address.ask(self.steps.outbound), SETTLE_SECONDS)
         self.check_the_stop()
         switch()
-        if not hosting.has_app(by):
-            # Deleted by hand meanwhile: it holds no domain, and can't be started again.
-            self.steps.pace.until(lambda: self._still_runs(by), SETTLE_SECONDS)
+        if by_is_gone:
+            self.steps.pace.until(lambda: self._outlives_its_application(by), SETTLE_SECONDS)
+            self.steps.pace.until(lambda: address.ask(self.steps.outbound), ALONE_SECONDS)
             return
         self._stop(by)
         try:
@@ -298,3 +316,11 @@ class BuildMoveSteps:
     def _still_runs(self, uuid: str) -> str | None:
         runs = any(each.running for each in containers_of(self.steps.docker, uuid))
         return f"the application {uuid} still runs" if runs else None
+
+    def _outlives_its_application(self, uuid: str) -> str | None:
+        if self._still_runs(uuid) is None:
+            return None
+        return (
+            f"the hosting doesn't have the application {uuid} any more, and it still runs: remove"
+            " its container on the server"
+        )

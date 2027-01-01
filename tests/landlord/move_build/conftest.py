@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.outbound import Reply
 from sds.instance.places import WARDENS_STOP_FILE
 from sds.landlord.build_move_checks import new_name
@@ -30,6 +31,7 @@ from sds.landlord.vendors import Container, NewContainer
 from tests.fakes.docker.conftest import FakeContainer
 from tests.landlord.conftest import (
     COMMIT,
+    OTHER_COMMIT,
     FakeCode,
     FakeTokens,
     Placed,
@@ -165,8 +167,10 @@ class FakeCoolify:
         # What fails: a method and the last part of a path; and whether the reply alone is lost.
         self.failing: set[tuple[str, str]] = set()
         self.losing_the_create = False
+        # What a read of an application gives in place of it: a reply, or an error with none.
+        self.reads_as: dict[str, Reply | Exception] = {}
         self.hides: set[str] = set()
-        self.containers = 0
+        self.containers = self.made = 0
         self.ignores_domains = False
 
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
@@ -189,8 +193,13 @@ class FakeCoolify:
         if (method, parts) == ("POST", ["applications", "dockerimage"]):
             return self._creates(given)
         uuid, *rest = parts[1:]
+        instead = self.reads_as.get(uuid) if (method, rest) == ("GET", []) else None
+        if isinstance(instead, Exception):
+            raise instead
+        if instead is not None:
+            return instead
         if uuid not in self.apps:
-            return json_reply(404, {"message": VALUE_MARK})
+            return json_reply(404, {"message": "Application not found.", "more": VALUE_MARK})
         if method == "GET":
             return self._reads(uuid, rest)
         if (method, rest) == ("PATCH", ["envs", "bulk"]):
@@ -238,7 +247,8 @@ class FakeCoolify:
         assert given["is_auto_deploy_enabled"] is False
         assert given["autogenerate_domain"] is False
         assert "domains" not in given
-        uuid = f"newapp{sum(e['build_pack'] == 'dockerimage' for e in self.apps.values()) + 1}"
+        self.made += 1
+        uuid = f"newapp{self.made}"
         kept = ("docker_registry_image_name", "docker_registry_image_tag", "ports_exposes")
         self.apps[uuid] = application(
             uuid,
@@ -316,6 +326,13 @@ class FakeCoolify:
                 self._take_away(uuid, lambda each, new=new: (each != new) is is_healthy)
                 self.docker.standing.pop(new, None)
                 self.docker.health_of.pop(new, None)
+
+    def deleted(self, *uuids):
+        """Each is deleted in Coolify, with its containers and its deployments."""
+        for uuid in uuids:
+            del self.apps[uuid]
+            self.statuses.pop(uuid, None)
+            self._take_away(uuid, lambda container: True)
 
     def newest(self, uuid):
         return [i for i, e in self.docker.hosted.items() if e.labels.get(APP_LABEL) == uuid][-1]
@@ -443,6 +460,11 @@ class Moving:
         assert result.answer is Answer.PASSED, result.reason
         self.hand.did.clear()
         return self
+
+    def deploys(self):
+        """The status of a deploy that the instance asks for."""
+        asked = {"resource": NAME, "commit": OTHER_COMMIT}
+        return self.running.ask(DEPLOY_PATH, asked)[0]
 
     def refused(self, answer=Answer.FAILED, **named):
         """The reason of a move that was refused, with nothing changed anywhere."""

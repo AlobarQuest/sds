@@ -76,7 +76,8 @@ The last line, `move to the landlord's build ended`, gives the answer.
 over doesn't answer alone, and the Warden's stop is set in that same minute. The stop then holds the other one's start
 too, so clear it and run the same command again at once. After `failed` or `couldn't check`, put right what `reason`
 says, and run the same command again: it goes on from where it was, and never makes a second new application. Or
-[take the app back](#the-way-back), which works from anywhere. Don't leave it half done: nothing raises an alert for that
+[take the app back](#the-way-back), which works from anywhere. That holds while Coolify has both applications;
+[when one was deleted](#when-an-application-was-deleted), one of the two commands still works. Don't leave it half done: nothing raises an alert for that
 by itself, and the app's deploys wait for it.
 
 To see where it stands, without changing anything:
@@ -90,7 +91,7 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build show
 |---|---|
 | `moving` | The move isn't done. Run `move` again, or `put-back` |
 | `moved` | The landlord builds the app. The old application is stopped |
-| `going_back` | The way back isn't done. Run `put-back` again |
+| `going_back` | The way back isn't done. Run `put-back` again, or `move` if the old application was deleted |
 | `back` | Coolify builds the app. The new application is stopped, if there is one |
 
 `old` and `new` are their uuids in Coolify. `stopping` names one whose stop was asked for and isn't known to be done.
@@ -107,7 +108,9 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build show
 | `Coolify didn't keep the application's domains` | Coolify ignores domains when the server's proxy is off |
 | `variables that didn't come over as they are`, `the new application has variables that the old one doesn't` | Someone changed a variable meanwhile. Set it alike on both in Coolify, and run it again |
 | `the app runs another commit than when its move began`, `the app's domains aren't those of when its move began` | Someone deployed it, or changed its domains, in Coolify. Take the app back, and start again |
-| `the hosting doesn't have the old application, …, any more` | There's no way back. The app goes on as it was, and a mended commit goes forward |
+| `the hosting doesn't have the old application, …`, `… the new application, …`, `the hosting has neither application …` | See [when an application was deleted](#when-an-application-was-deleted) |
+| `… and it still runs: remove its container on the server` | The application was deleted in Coolify, and its container wasn't. Give it some minutes. If it's still there, find it with `docker ps --filter label=coolify.applicationUuid=<the uuid in reason>`, remove that container alone, and run it again |
+| `Coolify answered …, and doesn't say whether it has the application` | Coolify is down, refuses the landlord's token, or gave another reply than its own. Nothing is changed. Put that right, and run it again |
 | `the application in service, …, has no domain in the hosting` | Give it its domains back in Coolify, and run it again |
 | `an ask of the app is under way` | A deploy or another ask of the app goes on. Run it again once it ends |
 | `another … is running` | Another command that moves an app runs on this server. Run this one after it |
@@ -155,7 +158,8 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build put-
   --client <client> --app <the landlord's name for the app>
 ```
 
-It works from any state, for as long as the old application is there. Once that one is deleted it refuses, and nothing is
+It works from any state, for as long as the old application is there, also
+[when the new one was deleted](#when-an-application-was-deleted). Once the old one is deleted it refuses, and nothing is
 changed. It says what it will do, in the line
 `what the way back from the landlord's build will do`. It gives the old one each variable that was set since, starts it at
 the commit that runs now, and hands over the domains that the app has now, one that was added since too, in the same way,
@@ -168,10 +172,50 @@ was before the move: set it on the old one too, before the way back.
 run it with `--not-answering`. It goes on without that one check, and still waits until the old one is healthy, and until
 each address answers once the new one is stopped.
 
+The landlord's images of an app that went back stay on the server until it's moved again: the landlord removes old images
+only of the apps that it builds now.
+
 An app that went back can be moved again. The same new application is used, or another is made if that one was deleted.
 
 An app that was taken over can't be put back to the shared network with `move_app put-back` while the landlord builds it:
 it refuses, and this way back comes first.
+
+## When an application was deleted
+
+Each run looks first at which of the two applications Coolify still has. One counts as deleted only when Coolify itself
+says that it doesn't have it. When Coolify doesn't answer, or answers anything else, the run is `couldn't check`, and
+nothing is changed.
+
+| Deleted | `state` | What to run | What it does |
+|---|---|---|---|
+| The new one | `moving`, `moved`, `going_back` | `put-back` | The old one serves the app again, and `state` is `back`. `move` refuses |
+| The new one | `back` | Nothing | The old one serves. A later `move` makes another new one |
+| The old one | `moving`, `going_back`, `back` | `move` | The new one serves the app, and `state` is `moved`. `put-back` refuses |
+| The old one | `moved` | Nothing | The new one serves, and there's no way back |
+| Both | Any | Neither works | See below |
+
+If the one that was deleted served the app, the app is down until the command ends. Until then its asks are `couldn't check`
+or fail. After it they go through again.
+
+**Then look at the app by hand.** What was last set on the deleted application can't be read. So the command goes by what the
+move's record holds, the commit and the domains, and by what the one that's left was given before. `examined`, in the last
+line, says so. Compare these with what the app should have, and no command does it for you:
+
+- **The commit.** If nothing of the deleted one still ran, it's the one of when the move, or the way back, was last begun. A
+  deploy since isn't in it: have the instance deploy that commit again.
+- **The variables and the settings**, in Coolify, on the application that's left. Set what's missing. A new application that was
+  deleted from under its move, or one whose old one went before the variables were copied, may have none of them, though the
+  app is healthy.
+- **The domains.** Add one that was added since.
+
+**When both were deleted,** each command refuses, and changes nothing: there's nothing left to start. The app is down, and its
+asks fail. Its database isn't touched. Don't edit or delete a record, and don't ask for a create of the app's name: the
+landlord still holds that name, so it would answer that the app is there, and make nothing. Tell the Warden, who then either:
+
+- has Coolify's own database restored from a backup of before the deletion, which brings the applications back with their uuids.
+  Then run `show`, and the command for the `state` that it gives; or
+- has the instance create the app anew, under another name, at the same domains and with the app's database. The old name's
+  limits stay in the client's share, twice while `state` is `moving` or `going_back`, so look at the share first.
 
 ## Removing the old application
 
@@ -184,9 +228,8 @@ has run well for long enough, by hand:
 3. Delete it there. Leave the options that also delete volumes and networks off: it has none of its own.
 4. Check that the app answers, and run `show` again: it says the same as before.
 
-Never delete either application while `state` is `moving` or `going_back`. If the old one was deleted while it's
-`going_back`, run `move`: it ends the way back, and the new one goes on. If the new one was deleted before the landlord's
-record named it, run `put-back`. Leave the record in `<state>/build-moves/` as it
+Never delete either application while `state` is `moving` or `going_back`. If one was deleted all the same, go by
+[the table above](#when-an-application-was-deleted). Leave the record in `<state>/build-moves/` as it
 is: it keeps both uuids the client's own, so that no list can give one to another client.
 
 ## How the domains move with no gap
@@ -223,4 +266,6 @@ second domain:
 - Then a deploy, a migration, a variable, and a restart from the instance, and a rerun of `sds-onboard`.
 - The app's pages, for a value that Coolify's build was given and the landlord's wasn't.
 - Ctrl-C while it waits, and the same command again.
+- What Coolify answers for an application that was deleted: `404`, with the message `Application not found.` Delete the new one
+  of a test app that has moved, and run `put-back`. Look at how long its container outlives it.
 - The next night's copy of the landlord's state has the record (`state/build-moves/`).

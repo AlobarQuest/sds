@@ -4,22 +4,9 @@ to the landlord's build: no deploy waits for good, and no domain is dropped."""
 import pytest
 
 from sds.checks.result import Answer
-from tests.landlord.conftest import OTHER_COMMIT
-from tests.landlord.move_build.conftest import NAME, OLD, SITES, Killed
+from tests.landlord.move_build.conftest import OLD, SITES, Killed
 
 ADDED = "more.web-a.example.test"
-
-
-def _deleted(moving, uuid):
-    del moving.coolify.apps[uuid]
-    for container, each in list(moving.docker.hosted.items()):
-        if uuid in each.labels.values():
-            del moving.docker.hosted[container]
-
-
-def _deploys(moving):
-    asked = {"resource": NAME, "commit": OTHER_COMMIT}
-    return moving.running.ask("/v1/deploy", asked)[0]
 
 
 def _gets_a_domain(moving, uuid):
@@ -31,14 +18,14 @@ def _gets_a_domain(moving, uuid):
 
 def test_a_way_back_to_an_application_that_was_deleted_is_refused_and_changes_nothing(moving):
     moving.moved()
-    _deleted(moving, OLD)
+    moving.coolify.deleted(OLD)
     before = moving.everything()
     result = moving.put_back()
     assert result.answer is Answer.FAILED
     assert result.reason.startswith("refused, and nothing is changed")
     assert OLD in result.reason
     assert (moving.everything(), moving.hand.did) == (before, [])
-    assert _deploys(moving) == 202
+    assert moving.deploys() == 202
 
 
 def test_a_way_back_whose_old_application_cant_be_read_is_couldnt_check(moving):
@@ -54,11 +41,11 @@ def test_a_way_back_whose_old_application_went_meanwhile_is_ended_by_a_move(movi
     moving.coolify.failing.add(("POST", "deploy"))
     assert moving.put_back().answer is Answer.COULDNT_CHECK
     moving.coolify.failing.clear()
-    _deleted(moving, OLD)
+    moving.coolify.deleted(OLD)
     assert moving.move().answer is Answer.PASSED
     assert moving.record()["state"] == "moved"
     assert moving.serving() == [moving.new]
-    assert _deploys(moving) == 202
+    assert moving.deploys() == 202
 
 
 def test_a_move_whose_new_application_went_meanwhile_is_taken_back(moving):
@@ -66,10 +53,10 @@ def test_a_move_whose_new_application_went_meanwhile_is_taken_back(moving):
     moving.broken.add("newapp1")
     assert moving.move().answer is Answer.COULDNT_CHECK
     moving.coolify.failing.clear()
-    _deleted(moving, "newapp1")
+    moving.coolify.deleted("newapp1")
     assert moving.put_back().answer is Answer.PASSED
     assert moving.serving() == [OLD]
-    assert _deploys(moving) == 202
+    assert moving.deploys() == 202
 
 
 def test_a_domain_added_since_the_move_is_served_after_the_way_back(moving):

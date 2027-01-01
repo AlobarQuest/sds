@@ -85,8 +85,9 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   only when every one of those is the application that the caller names, so that both hold them for
   a while, and never when it's another's (rule 18). They're read back, since Coolify ignores them on
   a server whose proxy is off.
-- Whether Coolify still has an application is the status of the same one read: `200`, or `404` for
-  one that was deleted.
+- Whether Coolify still has an application is the same one read: `200` with its uuid, or `404` with
+  the message that Coolify gives for an application it doesn't have, as one that was deleted. Any
+  other reply says neither, a `404` of the proxy's among them, as when Coolify doesn't run.
 - A stop (`POST /api/v1/applications/{uuid}/stop`, answered `200`) removes the application's
   containers some time after the answer. With `docker_cleanup` false it prunes no image, which it
   would otherwise do.
@@ -165,6 +166,7 @@ NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
 HELD: Final = 409
 # What Coolify answers for an application that it doesn't have, as one that was deleted.
 GONE: Final = 404
+GONE_MESSAGE: Final = "Application not found."
 # What stands between an image's name and its digest's hex.
 DIGEST: Final = "@sha256:"
 # The tag an app's image has before its first deploy. Coolify takes a create with none as `latest`.
@@ -372,9 +374,14 @@ class Coolify:
 
     def has_app(self, app: str) -> bool:
         reply = self._ask("GET", f"{APPLICATIONS}/{app}", None)
-        if reply.status not in (200, GONE):
-            raise VendorFailed(f"Coolify answered {reply.status}, not 200 or {GONE}")
-        return reply.status == 200
+        given = object_from(reply.body) or {}
+        if reply.status == 200 and given.get("uuid") == app:
+            return True
+        if reply.status == GONE and given.get("message") == GONE_MESSAGE:
+            return False
+        raise VendorFailed(
+            f"Coolify answered {reply.status}, and doesn't say whether it has the application"
+        )
 
     def app_name(self, app: str) -> str:
         return name_in(self._application(app))
