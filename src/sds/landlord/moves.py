@@ -21,11 +21,12 @@ Each is one JSON object in `moves/<client>.<app uuid>.json` (`journal`), with ex
 
 A record is checked whole at each read (rule 30). One that isn't so is damaged: nothing is held for
 it, and `Moves.damaged` says why. So is one that names an app or a database that another client
-holds, by the landlord's list, its records of what it created (`held_twice`), or a move of its own;
-or one that names a client's own record (rule 18). One client's damaged record never stops
-another's hold. But what a damaged one names can't be told, and it may be an app that still needs a
-database on the hosting's network. So until it's mended no database of its client's leaves that
-network, and none of anyone's does when it names no client on the list (`Moves.leaves`).
+holds, by the landlord's list, its records of what it created or moved to its own build
+(`held_twice`), or a move of its own; or one that names a client's own record (rule 18). One
+client's damaged record never stops another's hold. But what a damaged one names can't be told, and
+it may be an app that still needs a database on the hosting's network. So until it's mended no
+database of its client's leaves that network, and none of anyone's does when it names no client on
+the list (`Moves.leaves`).
 """
 
 import fcntl
@@ -40,6 +41,7 @@ from typing import Any, Final
 from sds.identity_and_secrets.landlord_deploy import is_a_commit
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
+from sds.landlord.build_moves import held_apps
 from sds.landlord.client_list import ClientList, Clients
 from sds.landlord.clients import ListError
 from sds.landlord.coolify_replies import NETWORK
@@ -168,13 +170,14 @@ def read_moves(journal: Journal, clients: ClientList) -> Moves:
     if not files:
         return Moves()
     listed, created = clients.read(), read_records(journal).whole
+    also = held_apps(journal)
     whole: list[tuple[str, Move]] = []
     damaged: list[str] = []
     damaged_for: set[str | None] = set()
     for file in files:
         named = f"the move's record {file.stem}"
         try:
-            whole.append((named, judged(file, listed, created)))
+            whole.append((named, judged(file, listed, created, also)))
         except (DamagedRecord, ListError) as error:
             # Not swallowed: nothing is held for it, and the holder says why.
             damaged.append(f"{named}: {error}")
@@ -205,7 +208,7 @@ def _another_clients_names(move: Move, moves: list[Move]) -> bool:
     )
 
 
-def judged(file: RecordFile, clients: Clients, created: Created) -> Move:
+def judged(file: RecordFile, clients: Clients, created: Created, also: Mapping[str, str]) -> Move:
     """The move the record gives, or `DamagedRecord`: what a reader makes of it, and so what it's
     checked by before it's written too."""
     if file.record is None:
@@ -230,11 +233,11 @@ def judged(file: RecordFile, clients: Clients, created: Created) -> Move:
         old_containers=frozenset(record["old_containers"]),
         record=record,
     )
-    _check_whose(move, clients, created)
+    _check_whose(move, clients, created, also)
     return move
 
 
-def _check_whose(move: Move, clients: Clients, created: Created) -> None:
+def _check_whose(move: Move, clients: Clients, created: Created, also: Mapping[str, str]) -> None:
     """Raises unless the networks and the resources are ones that the move's client may have so."""
     if move.client not in clients:
         raise DamagedRecord("the landlord's list doesn't name its client")
@@ -247,7 +250,7 @@ def _check_whose(move: Move, clients: Clients, created: Created) -> None:
     for resource in move.resources:
         if resource.leaves in networks:
             raise DamagedRecord("leaves: it's a client's network")
-        if holders_of(resource.uuid, clients, created) - {move.client}:
+        if holders_of(resource.uuid, clients, created, also) - {move.client}:
             raise DamagedRecord("another client holds its app or a database of it")
         if resource.uuid in records:
             raise DamagedRecord("it names a client's own record")

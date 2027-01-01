@@ -39,10 +39,12 @@ def said(capsys):
 )
 def test_each_answer_has_its_exit_code_and_its_words(monkeypatch, capsys, arguments, result, code):
     asked = []
-    monkeypatch.setattr(command, "run", lambda steps, what, act: asked.append(what) or result)
+    monkeypatch.setattr(
+        command, "answered", lambda steps, check, *all, **more: asked.append(check) or result
+    )
     assert command.main(arguments, GOOD, given()) == code
     assert said(capsys) == (result.answer.value, result.reason)
-    assert asked == [arguments[0]]
+    assert asked == [command.CHECKS[arguments[0]]]
 
 
 @pytest.mark.parametrize(
@@ -62,14 +64,14 @@ def test_each_answer_has_its_exit_code_and_its_words(monkeypatch, capsys, argume
 def test_what_isnt_of_its_shape_is_couldnt_check_and_nothing_is_reached(
     monkeypatch, capsys, arguments, approval
 ):
-    monkeypatch.setattr(command, "run", lambda *all: pytest.fail("it was reached"))
+    monkeypatch.setattr(command, "answered", lambda *all, **more: pytest.fail("it was reached"))
     assert command.main(arguments, GOOD, given(approval)) == 3
     assert said(capsys)[0] == "couldn't check"
 
 
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_a_request_to_end_is_an_interruption_and_its_said(monkeypatch, capsys, number):
-    monkeypatch.setattr(command, "run", lambda *all: os.kill(os.getpid(), number))
+    monkeypatch.setattr(command, "answered", lambda *all, **more: os.kill(os.getpid(), number))
     assert command.main(["move"], GOOD, given()) == 3
     assert said(capsys) == ("couldn't check", "it was interrupted; run it again")
 
@@ -79,7 +81,9 @@ def test_a_put_back_is_given_its_option_only_when_the_caller_gives_it(monkeypatc
     given_it = []
     monkeypatch.setattr(command, "put_back", lambda steps, **given: given_it.append(given))
     monkeypatch.setattr(
-        command, "run", lambda steps, what, act: act(steps) or Result("made up", Answer.PASSED)
+        command,
+        "answered",
+        lambda steps, check, act, **more: act(steps) or Result("made up", Answer.PASSED),
     )
     assert command.main([*BACK, *option], GOOD, given()) == 0
     [asked] = given_it

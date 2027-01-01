@@ -12,6 +12,7 @@ import pytest
 from sds.identity_and_secrets.landlord_launch import START_PATH
 from sds.landlord.backup_settings import Backups, BackupSettings
 from sds.landlord.created import DATABASE, created_record
+from sds.landlord.journal import LOCK_SUFFIX
 from sds.landlord.vendors import AppSettings, AppSource, NewContainer
 from tests.landlord.backups.conftest import (
     MOST_BYTES,
@@ -80,7 +81,9 @@ class Both:
     def done(self):
         """All that any ask has changed or read: at each vendor, and in the landlord's own state."""
         hosting, docker = self.running.hosting, self.running.launches.docker
-        kept = sorted(path for path in self.folder.rglob("*") if path.is_file())
+        # An empty lock holds nothing.
+        files = (path for path in self.folder.rglob("*") if path.is_file())
+        kept = sorted(path for path in files if path.suffix != LOCK_SUFFIX or path.stat().st_size)
         return copy.deepcopy(
             {
                 "tokens": self.running.tokens.asked,

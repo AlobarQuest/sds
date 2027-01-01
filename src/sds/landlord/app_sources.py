@@ -1,16 +1,17 @@
 """The apps whose images the landlord builds itself, and where each is built from: the repository
 and branch, the folder, and the Dockerfile, which the hosting doesn't know for an app that only runs
-an image. Every app the create ask makes is one (`create_asks`). One made before that, or listed by
-hand, is built by Coolify, which says itself what it's built from.
+an image. Every app the create ask makes is one (`create_asks`), and so is one that the landlord
+moved to its own build (`move_build`). Any other, made before that or listed by hand, is built by
+Coolify, which says itself what it's built from.
 
 The journal keeps each app's source in a record of its own, `{"repository", "branch", "folder",
 "dockerfile", "image"}`, beside the created resource's record, whose keys the last release takes as
 an exact set. An app is the landlord's to build when it has both, so a source left alone says
 nothing. A record that's damaged is `JournalError`, couldn't check, never an app Coolify builds.
 
-`image` is the name of the app's images, made up at its create. Every client's images are on the one
-Docker, where a member's Dockerfile can start from any image it can name, so this name is random and
-can't be worked out from the client's name and the app's (rule 18).
+`image` is the name of the app's images, made up at its create, or as its move begins. Every
+client's images are on the one Docker, where a member's Dockerfile can start from any image it can
+name, so this name is random and can't be worked out from the client's name and the app's (rule 18).
 """
 
 import hashlib
@@ -23,8 +24,7 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_create_app import is_a_branch
 from sds.identity_and_secrets.landlord_launch_read import is_a_writers_path
-from sds.landlord.client_list import ClientList
-from sds.landlord.clients import REPOSITORY_NAME
+from sds.landlord.clients import REPOSITORY_NAME, Client
 from sds.landlord.created import APP, KIND, UUID, read_records
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.logs import log
@@ -60,19 +60,27 @@ class OwnApp:
         return f"{self.image_name}:{commit}"
 
 
-def keep_source(journal: Journal, client: str, resource: str, deployed_from: AppBranch) -> str:
-    """Keeps where a new app is built from, before the hosting is asked for it; the name made up for
-    its images."""
-    image = f"{IMAGES_HOST}/app-{secrets.token_hex(16)}"
-    record = {
-        "repository": deployed_from.repository,
-        "branch": deployed_from.branch,
-        "folder": ROOT,
-        "dockerfile": DOCKERFILE,
+def new_image_name() -> str:
+    """A name made up for one app's images."""
+    return f"{IMAGES_HOST}/app-{secrets.token_hex(16)}"
+
+
+def source_record(source: AppSource, image: str) -> dict[str, Any]:
+    """The record of an app built from `source`, its images named `image`."""
+    return {
+        "repository": source.deployed_from.repository,
+        "branch": source.deployed_from.branch,
+        "folder": source.folder,
+        "dockerfile": source.dockerfile,
         "image": image,
     }
-    journal.write_app_source(client, resource, record)
-    return image
+
+
+def own_from(client: str, resource: str, uuid: str, given: Mapping[str, Any]) -> OwnApp:
+    """The app that the source record `given`, one that `is_a_source`, is of."""
+    deployed_from = AppBranch(given["repository"], given["branch"])
+    source = AppSource(deployed_from, given["folder"], given["dockerfile"])
+    return OwnApp(client, resource, uuid, source, given["image"])
 
 
 def own_app(journal: Journal, client: str, resource: str) -> OwnApp | None:
@@ -98,10 +106,9 @@ def own_apps(journal: Journal) -> list[OwnApp]:
     return found
 
 
-def built_by_coolify(clients: ClientList, journal: Journal) -> int:
-    """How many of the clients' apps Coolify still builds: each created one with no source here, and
-    each listed by hand, a Change Manager too, since the list doesn't say which is one."""
-    listed = clients.read()
+def built_by_coolify(listed: Mapping[str, Client], journal: Journal) -> int:
+    """How many of the `listed` clients' apps Coolify still builds: each created one with no source
+    here, and each listed by hand, a Change Manager too, since the list doesn't say which is one."""
     records = read_records(journal).for_everyone()
     by_hand = [name for each in listed.values() for name in each.apps if name not in records]
     created = [
@@ -118,11 +125,7 @@ def _own(journal: Journal, resource: str, record: Mapping[str, Any]) -> OwnApp |
     if record[KIND] != APP or record[UUID] is None:
         return None
     given = _kept(journal, record[CLIENT], resource)
-    if given is None:
-        return None
-    deployed_from = AppBranch(given["repository"], given["branch"])
-    source = AppSource(deployed_from, given["folder"], given["dockerfile"])
-    return OwnApp(record[CLIENT], resource, record[UUID], source, given["image"])
+    return None if given is None else own_from(record[CLIENT], resource, record[UUID], given)
 
 
 def _kept(journal: Journal, client: str, resource: str) -> Mapping[str, Any] | None:
@@ -131,12 +134,13 @@ def _kept(journal: Journal, client: str, resource: str) -> Mapping[str, Any] | N
     if file is None:
         return None
     given = file.record
-    if given is None or not _is_a_source(given):
+    if given is None or not is_a_source(given):
         raise JournalError(f"the record of where {resource} is built from is damaged")
     return given
 
 
-def _is_a_source(given: Mapping[str, Any]) -> bool:
+def is_a_source(given: Mapping[str, Any]) -> bool:
+    """Whether `given` is a whole record of where an app is built from."""
     if given.keys() != SOURCE_KEYS or not all(type(each) is str for each in given.values()):
         return False
     return (

@@ -7,10 +7,10 @@ or run.
 
 ## Which apps the landlord builds
 
-Every app `POST /v1/create-app` makes. Coolify runs the image and isn't told the repository: the
+Every app `POST /v1/create-app` makes, and each one that [the Warden moved to it](move-to-the-landlords-build.md). Coolify runs the image and isn't told the repository: the
 landlord keeps the app's repository, branch, folder, and Dockerfile in
 `<state>/app-sources/<client>.<app>.json`. An app made before that, listed by hand, or taken over is
-built by Coolify, and is deployed and migrated as before. `/health/ready` gives `apps_coolify_builds`,
+built by Coolify until it's moved, and is deployed and migrated as before. `/health/ready` gives `apps_coolify_builds`,
 how many of those are left, a Change Manager listed by hand among them. It changes no status, and says
 `couldn't count` when it couldn't be made.
 
@@ -24,8 +24,8 @@ how many of those are left, a Change Manager listed by hand among them. It chang
 3. Uses the commit's image if it's there, from a migration, an earlier ask, or an earlier deploy.
    Otherwise it builds it as a migration's is built (step 4 below), within the same limits and the
    client's share, on a proven network of the build's own, named `app-build-<fingerprint>`. The image
-   is `images.invalid/app-<random>:<commit>`, a name no registry answers for, made up at the create and
-   kept with the app's source, so no other client's Dockerfile can name it.
+   is `images.invalid/app-<random>:<commit>`, a name no registry answers for, made up at the create, or as its
+   move begins, and kept with the app's source, so no other client's Dockerfile can name it.
 4. Names the image in the Coolify app (`PATCH /api/v1/applications/{uuid}`, its
    `docker_registry_image_tag` and `git_commit_sha`), then starts it
    (`POST /api/v1/deploy?uuid=...`). Coolify tries to pull the image, fails, and runs the one on the
@@ -46,6 +46,8 @@ A build that failed, or a Dockerfile that needs BuildKit, is refused, `{"refused
 and nothing in Coolify is changed. For BuildKit the landlord's log says which line uses what
 (`the app's Dockerfile can't be built here`). One that's late, doesn't fit the share, or has no proven
 network is couldn't check, and nothing in Coolify is changed either.
+
+While an app is moved to the landlord's build, or back, its deploys and migrations are couldn't check until that's done.
 
 Asks for one app take turns. An instance that stopped waiting asks again, and finds the build going or
 the image there. If another commit was asked for meanwhile, the older ask changes nothing, and is

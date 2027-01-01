@@ -30,7 +30,9 @@ from sds.landlord.credential_times import times_beside
 from sds.landlord.journal import (
     APP_SOURCES,
     BACKUPS,
+    BUILD_MOVES,
     CREATED,
+    LOCK_SUFFIX,
     MIGRATIONS,
     MOVES,
     RESTARTS,
@@ -46,7 +48,16 @@ COPIED: Final = "state-copied.json"
 RECORD: Final = ".json"
 # The journals whose records are each named by a client and an ask id, an app's uuid, or an app's or
 # a database's name.
-BY_CLIENT: Final = (APP_SOURCES, RESTARTS, BACKUPS, MIGRATIONS, TAKE_OVERS, MOVES, RESTORES)
+BY_CLIENT: Final = (
+    APP_SOURCES,
+    RESTARTS,
+    BACKUPS,
+    MIGRATIONS,
+    TAKE_OVERS,
+    MOVES,
+    BUILD_MOVES,
+    RESTORES,
+)
 # What `take_over` holds while it runs.
 TAKE_OVER_LOCK: Final = "take-over.lock"
 # What `hold_moves` holds across each read of the moves' records and what it does for them.
@@ -107,7 +118,8 @@ class StateFiles:
         known = {self.dumps, self.state / COPIED, *locks}
 
         def leave_out(path: Path, mark: str = "") -> None:
-            if path not in known:
+            of_an_app = path.parent == self.state / BUILD_MOVES and path.suffix == LOCK_SUFFIX
+            if path not in known and not of_an_app:
                 left_out.append(f"{path.relative_to(folder)}{mark}")
 
         try:

@@ -87,6 +87,19 @@ def classic_build(text: str) -> Result:
     return Result(CHECK, Answer.PASSED)
 
 
+def arguments_of(text: str) -> frozenset[str]:
+    """The name of each argument that an `ARG` of the Dockerfile `text` takes, for a text that
+    `classic_build` passes."""
+    text = text.removeprefix("\ufeff")
+    escape = dict(_directives(text)).get("escape", "\\")
+    return frozenset(
+        each.partition("=")[0]
+        for _, instruction in _instructions(text, escape)
+        if instruction.partition(" ")[0].upper() == "ARG"
+        for each in _words(instruction.partition(" ")[2], escape)
+    )
+
+
 def _directives(text: str) -> Iterator[tuple[str, str]]:
     """The parser's directives: the comments of their shape before anything else."""
     for line in text.splitlines():

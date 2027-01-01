@@ -17,12 +17,17 @@ asks are in `launch_asks`.
 
 A body not of its ask's contract is `400`. A name not on the asking client's own list, of the kind
 the ask needs, with what the landlord created for it (`created`), is the one refusal, `403` (rule
-18). A list or a record that can't be read, or a vendor that fails (`VendorFailed`), is `503`, never
+18). An ask that would change an app while it's moved to the landlord's build, or back
+(`build_moves`), is couldn't check: which application it should reach isn't settled until then, and
+asked again after, it reaches the right one. So is a place, whose file would be left behind in a
+container that's stopped, and so are a restart (`hosting_asks`) and a migration (`migrations`). A
+list or a record that can't be read, or a vendor that fails (`VendorFailed`), is `503`, never
 started, set, or a token. Asking again is safe (rule 21): each ask asks its vendor again for the
 same thing.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -66,6 +71,7 @@ from sds.landlord.answers import (
 from sds.landlord.app_images import deploy_own
 from sds.landlord.app_sources import own_app
 from sds.landlord.backup_settings import Backups
+from sds.landlord.build_moves import at_rest
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.coolify_version import CoolifysVersion
@@ -138,6 +144,20 @@ def _github_token(landlord: Landlord, name: str, client: Client, ask: dict[str, 
     return Answer(TOKEN_STATUS, body, resource)
 
 
+@contextmanager
+def apps_turn(landlord: Landlord, name: str, app: str) -> Iterator[Client]:
+    """The client `name`, as listed once its app named `app` is known to be at rest, and kept so
+    while the ask goes on (`build_moves`). A name that isn't an app of its is for the ask to
+    refuse."""
+    client = landlord.clients.read().get(name, NOBODYS)
+    if app not in client.apps:
+        yield client
+        return
+    with at_rest(landlord.launches.journal, name, app):
+        # Read again: the app's move may have ended since.
+        yield landlord.clients.read().get(name, NOBODYS)
+
+
 def _deploy(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
     resource, commit = ask[RESOURCE], ask[COMMIT_KEY]
     app = client.apps.get(resource)
@@ -196,8 +216,8 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
     if len(checked) != len(given) or not ask.shaped(checked):
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
-        clients = landlord.clients.read()
-        return ask.act(landlord, client, clients.get(client, NOBODYS), checked)
+        with apps_turn(landlord, client, checked[RESOURCE]) as listed:
+            return ask.act(landlord, client, listed, checked)
     except BuildFailed:
         # Not swallowed: the refusal says it, and the log line with it. Docker's own words for why
         # can quote the member's code, so they go nowhere.

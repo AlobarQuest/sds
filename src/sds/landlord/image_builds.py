@@ -27,11 +27,11 @@ from datetime import timedelta
 from typing import Final
 
 from sds.landlord.clients import Client
-from sds.landlord.created import is_over_share
 from sds.landlord.launch_network import open_network, remove_left_probes
 from sds.landlord.launches import EXPIRES_LABEL, LABEL, Launches, is_the_landlords
 from sds.landlord.logs import log
 from sds.landlord.settings import MigrationSettings
+from sds.landlord.share import is_over_share
 from sds.landlord.vendors import Docker, VendorFailed
 
 NO_SHARE: Final = "the client's list gives it no share of the server"

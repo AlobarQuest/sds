@@ -1,5 +1,6 @@
-"""How each of a takeover's commands runs, `take_over`'s and `move_app`'s: one at a time, ended by a
-request to end as by Ctrl-C, and with one of three answers, each its own exit code."""
+"""How each command that takes over or moves an app runs, `take_over`'s, `move_app`'s, and
+`move_build`'s: one at a time, ended by a request to end as by Ctrl-C, and with one of three
+answers, each its own exit code."""
 
 import argparse
 import fcntl
@@ -42,8 +43,9 @@ def ended_by_signals() -> Iterator[None]:
 
 @contextmanager
 def alone(state: Path) -> Iterator[None]:
-    """Holds the takeover's lock, which another run of either command would hold. It's the first of
-    the locks a move takes: then the moves' records' (`moves.moves_held`), then the list's."""
+    """Holds the takeover's lock, which another run of any of these commands would hold. It's the
+    first of the locks a move takes: then the moves' records' (`moves.moves_held`), then the
+    list's."""
     try:
         lock = (state / TAKE_OVER_LOCK).open("a")
     except OSError as error:
