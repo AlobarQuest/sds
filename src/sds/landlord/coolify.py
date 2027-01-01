@@ -1,43 +1,47 @@
 """The Coolify adapter: deploy one application at one commit, set one variable on one application,
 create one application or database, restart one application, read one application's or database's
-logs, and read one database's engine and its host, through Coolify's API with its token, read where
-it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one resource named
-(rule 25), and each reply is checked before use (rule 30).
+logs, name the image one application runs, and read one database's engine and its host, through
+Coolify's API with its token, read where it's placed at each ask (D-168's shape, `placed_file`).
+Each ask reaches the one resource named (rule 25), and each reply is checked before use (rule 30).
 
-- A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
-  `git_commit_sha`, answered `200` with the same uuid), then starts it
-  (`POST /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid; Coolify 4.7.13
-  answers a `GET` there `405`). A pin that
-  fails starts nothing. Two deploys of one application take turns, so neither starts the other's
-  commit. Asking again pins the same commit and starts it again (rule 21).
+- A deploy of an application Coolify builds pins it to the commit (`PATCH
+  /api/v1/applications/{uuid}` with `git_commit_sha`, answered `200` with the same uuid), then
+  starts it (`POST /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid; Coolify
+  4.7.13 answers a `GET` there `405`). A pin that fails starts nothing. Two deploys of one
+  application take turns, so neither starts the other's commit. Asking again pins the same commit
+  and starts it again (rule 21).
+- An application that runs the landlord's image has the image named first, with the same `PATCH`:
+  its `docker_registry_image_tag` and its `git_commit_sha`, both the commit, since Coolify gives
+  the second to the container as `SOURCE_COMMIT`. Its start is the deploy's own `POST`, alone. The
+  image it names is its `docker_registry_image_name` and `docker_registry_image_tag`, from
+  `GET /api/v1/applications/{uuid}`, for one whose `build_pack` is `dockerimage`.
 - A set creates the variable or updates it (`PATCH /api/v1/applications/{uuid}/envs/bulk` with the
   one variable, answered `201` with a list that holds it), so asking again is safe and the last
   set stands (rule 21).
 - A create posts one new resource in the client's project, environment, server, and destination,
   under the landlord's name for it, with its CPU and memory limits, and gives back the uuid Coolify
-  answers with: an application built from a repository through Coolify's GitHub App
-  (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
-  deploy pins its commit, and with `is_auto_deploy_enabled` false, so a push to its branch never
-  deploys it; a Postgres database (`POST /api/v1/databases/postgresql`, answered
-  `201`), started; and an application from an image, its digest's hex given as the image's tag,
-  which Coolify reads as a digest: it refuses a tag that holds a colon
-  (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application is served at
-  its domains, each as `https://<host>` in `domains`, with `is_force_https_enabled`, so Coolify's
+  answers with: a member's application, which runs the image the landlord builds (`POST
+  /api/v1/applications/dockerimage`, answered `201`), its tag `NOT_BUILT` until its first deploy,
+  not started, with `is_auto_deploy_enabled` false, so no push deploys it, and with
+  `health_check_enabled` true, so Coolify stops the container before only once the new one passes
+  its check, a request for `/` from inside the container in place of any the image has (rule 9); a
+  Postgres database (`POST /api/v1/databases/postgresql`, answered `201`), started; and a Change
+  Manager, an application from an image too, its digest's hex given as the image's tag, which
+  Coolify reads as a digest: it refuses a tag that holds a colon, started. An application is served
+  at its domains, each as `https://<host>` in `domains`, with `is_force_https_enabled`, so Coolify's
   proxy serves it over HTTPS and redirects plain HTTP there; Coolify neither makes up a domain
-  (`autogenerate_domain`) nor takes one another resource holds (`force_domain_override`). An
-  application from an image, which is a client's Change Manager, gives its proxy labels itself
-  (`_limited`), since Coolify's own have no rate limit: each address may send `REQUESTS_A_MINUTE`,
-  with a burst of `REQUESTS_AT_ONCE`, and past that Coolify's Traefik proxy answers 429. They stand
-  in place of Coolify's, so they serve the domains over HTTPS and redirect plain HTTP too, and a
-  change of its domains needs them written again. An application built from a repository gets its
-  host entries in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
-  Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
-  of their own. These endpoints are
-  Coolify's documented API, not yet run against a real Coolify in a proof that
-  `docs/operations/proofs.md` holds. Coolify's POST isn't safe to send
-  twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
-  A create Coolify refuses outright, answering one of `NOTHING_MADE`, or one never sent, raises
-  `NothingMade`: it made nothing. Any other failure may have made the resource.
+  (`autogenerate_domain`) nor takes one another resource holds (`force_domain_override`). A client's
+  Change Manager is given its proxy labels here (`_limited`), since Coolify's own have no rate
+  limit: each address may send `REQUESTS_A_MINUTE`, with a burst of `REQUESTS_AT_ONCE`, and past
+  that Coolify's Traefik proxy answers 429. They stand in place of Coolify's, so they serve the
+  domains over HTTPS and redirect plain HTTP too, and a change of its domains needs them written
+  again. An application gets its host entries in its `custom_docker_run_options`, one `--add-host
+  <name>:<address>` each, which Coolify gives its container as Compose's `extra_hosts`; no create
+  endpoint takes them as a field of their own. These endpoints are Coolify's documented API, not yet
+  run against a real Coolify in a proof that `docs/operations/proofs.md` holds. Coolify's POST isn't
+  safe to send twice, so the guard never does, and the asks keep a create from being asked twice
+  (`create_asks`). A create Coolify refuses outright, answering one of `NOTHING_MADE`, or one never
+  sent, raises `NothingMade`: it made nothing. Any other failure may have made the resource.
 - A resource is found by its name in one project's environment, the client's own
   (`GET /api/v1/projects/{uuid}/{environment}`, answered `200` with the environment, its
   `applications` and `postgresqls` each a list of each one's `uuid` and `name`), so a create left
@@ -140,6 +144,8 @@ A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
 # What stands between an image's name and its digest's hex.
 DIGEST: Final = "@sha256:"
+# The tag an app's image has before its first deploy. Coolify takes a create with none as `latest`.
+NOT_BUILT: Final = "not-built-yet"
 # What the proxy lets one address send a Change Manager: on average each minute, and at once.
 REQUESTS_A_MINUTE: Final = 120
 REQUESTS_AT_ONCE: Final = 60
@@ -185,6 +191,26 @@ class Coolify:
 
     def _pin_and_start(self, app: str, commit: str) -> None:
         self._pin(app, commit)
+        self.start(app)
+
+    def name_image(self, app: str, commit: str) -> None:
+        # The commit is pinned too: Coolify tells the app's container the one it deploys, which is
+        # how an app says what it runs, and a restart of its takes that one as the image's tag.
+        tagged = {"docker_registry_image_tag": commit, "git_commit_sha": commit}
+        named = self._send("PATCH", f"{APPLICATIONS}/{app}", tagged, 200)
+        if object_from(named) != {"uuid": app}:
+            raise VendorFailed("Coolify didn't name the image in the application")
+
+    def app_image(self, app: str) -> str:
+        given = self._application(app)
+        if given.get("build_pack") != "dockerimage":
+            raise VendorFailed("the application doesn't run an image the landlord names")
+        name, tag = (given.get(f"docker_registry_image_{each}") for each in ("name", "tag"))
+        if not isinstance(name, str) or not isinstance(tag, str):
+            raise VendorFailed("Coolify's reply doesn't give the application's image")
+        return f"{name}:{tag}"
+
+    def start(self, app: str) -> None:
         started = object_from(self._send("POST", DEPLOY, None, 200, query=(("uuid", app),))) or {}
         deployments = started.get("deployments")
         if not isinstance(deployments, list) or not any(
@@ -203,25 +229,20 @@ class Coolify:
     def create_app(
         self,
         new: NewResource,
-        github_app: str,
-        repository: str,
-        branch: str,
+        image: str,
         port: int,
         domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        built = {
-            "github_app_uuid": github_app,
-            "git_repository": repository,
-            "git_branch": branch,
-            "build_pack": "dockerfile",
-            "ports_exposes": str(port),
+        options = {
             "instant_deploy": False,
             "is_auto_deploy_enabled": False,
+            # Coolify stops the container before only once the new one passes this check. It never
+            # waits for the image's own HEALTHCHECK, so with this off it waits for nothing.
+            "health_check_enabled": True,
         }
-        path = f"{APPLICATIONS}/private-github-app"
-        body = _placed(new) | built | _served(domains) | run_options(hosts)
-        return self._create(path, body, 201)
+        served = _served(domains) | run_options(hosts) | options
+        return self._create_to_run(new, (image, NOT_BUILT), port, served)
 
     def create_database(self, new: NewResource, image: str) -> str:
         database = {"image": image, "is_public": False, "instant_deploy": True}
@@ -241,10 +262,18 @@ class Coolify:
     def _create_from_image(
         self, new: NewResource, image: str, port: int, options: Mapping[str, object]
     ) -> str:
+        """Creates an application from `image`, pinned by its digest."""
         name, digest = image.split(DIGEST)
+        return self._create_to_run(new, (name, digest), port, options)
+
+    def _create_to_run(
+        self, new: NewResource, image: tuple[str, str], port: int, options: Mapping[str, object]
+    ) -> str:
+        """Creates an application that runs `image`, a name and what Coolify keeps as its tag."""
+        name, tag = image
         pulled = {
             "docker_registry_image_name": name,
-            "docker_registry_image_tag": digest,
+            "docker_registry_image_tag": tag,
             "ports_exposes": str(port),
         }
         path = f"{APPLICATIONS}/dockerimage"

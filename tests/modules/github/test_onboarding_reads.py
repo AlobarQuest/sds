@@ -1,6 +1,7 @@
 """The reads onboarding's readiness checks take: a file at the repository's root at a commit, and a
 branch's protection whole; and GitHub's status, held in a read's couldn't check."""
 
+import base64
 import json
 
 import pytest
@@ -12,13 +13,20 @@ from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.reader import CONTENTS
 
 DOCKERFILE = "Dockerfile"
+TEXT = "FROM made-up\n"
+SENT = {
+    "size": len(TEXT),
+    "encoding": "base64",
+    "content": base64.b64encode(TEXT.encode()).decode(),
+}
 NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
 BRANCH = "/branches/main"
 NO_REVIEW = {"required_approving_review_count": 0}
 
 
 def a_file(path=DOCKERFILE, **changed):
-    return {"type": "file", "name": path, "path": path, "sha": "d" * 40, "size": 12} | changed
+    named = {"type": "file", "name": path, "path": path, "sha": "d" * 40}
+    return named | SENT | changed
 
 
 def on_protection(github, made, protection, *rules):
@@ -33,10 +41,10 @@ def on_file(github, made, *replies, path=DOCKERFILE):
     github.on(f"{made.REPO}/{CONTENTS}/{path}", *replies, ref=made.COMMIT)
 
 
-def test_a_file_at_the_commit_gives_its_path(reader, github, made):
+def test_a_file_at_the_commit_gives_its_text(reader, github, made):
     on_file(github, made, a_file())
-    answer = reader.file_at(made.COMMIT, DOCKERFILE)
-    assert (answer.answer, answer.value) == (Read.THE_ANSWER, DOCKERFILE)
+    answer = reader.text_at(made.COMMIT, DOCKERFILE)
+    assert (answer.answer, answer.value) == (Read.THE_ANSWER, TEXT)
     [sent] = github.sent
     assert (sent.path, sent.query) == (f"{made.REPO}/{CONTENTS}/{DOCKERFILE}", {"ref": made.COMMIT})
 
@@ -44,19 +52,19 @@ def test_a_file_at_the_commit_gives_its_path(reader, github, made):
 def test_a_404_at_a_commit_github_shows_is_not_there(reader, github, made):
     on_file(github, made, NOT_FOUND)
     made.on_commit(github, made.COMMIT)
-    assert reader.file_at(made.COMMIT, DOCKERFILE).answer is Read.NOT_THERE
+    assert reader.text_at(made.COMMIT, DOCKERFILE).answer is Read.NOT_THERE
 
 
 def test_a_404_where_github_doesnt_show_the_commit_is_couldnt_check_with_404(reader, github, made):
     on_file(github, made, NOT_FOUND)
-    answer = reader.file_at(made.COMMIT, DOCKERFILE)
+    answer = reader.text_at(made.COMMIT, DOCKERFILE)
     assert (answer.answer, answer.status) == (Read.COULDNT_CHECK, 404)
 
 
 @pytest.mark.parametrize("changed", [{"type": "symlink"}, {"type": "dir"}, {"path": "other"}])
 def test_a_reply_that_isnt_that_file_is_couldnt_check(reader, github, made, changed):
     on_file(github, made, a_file(**changed))
-    answer = reader.file_at(made.COMMIT, DOCKERFILE)
+    answer = reader.text_at(made.COMMIT, DOCKERFILE)
     assert answer.answer is Read.COULDNT_CHECK
     assert answer.status is None
 
@@ -64,7 +72,7 @@ def test_a_reply_that_isnt_that_file_is_couldnt_check(reader, github, made, chan
 @pytest.mark.parametrize("path", ["", ".", "..", ".env", "a/b", "../x", "a b", None])
 def test_a_path_that_isnt_a_root_files_name_sends_nothing(reader, github, made, path):
     with pytest.raises(ValueError):
-        reader.file_at(made.COMMIT, path)
+        reader.text_at(made.COMMIT, path)
     assert github.sent == []
 
 

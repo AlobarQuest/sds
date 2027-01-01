@@ -24,6 +24,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 NOW = datetime(2026, 12, 18, 9, tzinfo=UTC)
 BY = Actor(ActorKind.WARDEN, "Made-up Warden")
 HEAD = "a" * 40
+DOCKERFILE_TEXT = "FROM registry.example.test/made-up/node@sha256:" + "ab" * 32 + "\n"
 APP = "app-resource-1"
 DATABASE = "database-resource-1"
 STRICT = BranchRule(pull_request=True, behind_refused=True)
@@ -59,7 +60,7 @@ def footprint(text):
     return onboarding_from(text, "client-a", BY, NOW)
 
 
-def answer(asked, value):
+def answer[T](asked: str, value: T) -> GitHubAnswer[T]:
     return GitHubAnswer(asked, Read.THE_ANSWER, value)
 
 
@@ -89,9 +90,9 @@ class FakeRepository:
         self.asked.append(("default_branch_head",))
         return self.head
 
-    def file_at(self, commit, path):
-        self.asked.append(("file_at", commit, path))
-        return self.files.get(path, answer(path, path))
+    def text_at(self, commit, path):
+        self.asked.append(("text_at", commit, path))
+        return self.files.get(path, answer(path, DOCKERFILE_TEXT))
 
     def manifest_text(self, commit):
         self.asked.append(("manifest_text", commit))

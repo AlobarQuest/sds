@@ -411,7 +411,9 @@ def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
     docker.programs["npm"] = npm
     landlord = landlord_from(settings, router, docker)
     reaping = threading.Event()
-    threading.Thread(target=reap_every, args=(landlord.launches, reaping), daemon=True).start()
+    threading.Thread(
+        target=reap_every, args=(landlord.launches, landlord.hosting, reaping), daemon=True
+    ).start()
     stack.callback(reaping.set)
     server = landlord_server(("127.0.0.1", 0), landlord, built_from=settings.commit)
     threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()

@@ -40,6 +40,11 @@ one that belongs to an instance or the landlord, is the one refusal (rule 18). E
 HTTPS alone, plain HTTP redirected (`coolify`). A name the client already holds answers that
 resource and changes none of its domains.
 
+An app runs an image the landlord builds (`app_images`), so Coolify is never told its repository.
+Where it's built from is kept first (`app_sources`), once its name is held and before Coolify is
+asked, so an app that Coolify may have made always has it, one finished later too. It's removed
+before its record when the create made nothing.
+
 An app is created so that a push to its branch doesn't deploy it: only a deploy ask does, which pins
 the commit Release names. Coolify is asked for that setting back before the create is finished, and
 one that says otherwise, or doesn't say, leaves the create unfinished, couldn't check.
@@ -76,6 +81,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
+from sds.landlord.app_sources import keep_source
 from sds.landlord.asks import Landlord
 from sds.landlord.client_names import host_entries
 from sds.landlord.clients import Client, Hosting, ListError
@@ -93,7 +99,7 @@ from sds.landlord.created import (
     read_records,
 )
 from sds.landlord.journal import JournalError
-from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
+from sds.landlord.vendors import AppBranch, HostEntry, NewResource, NothingMade, VendorFailed
 
 CREATES_LOCK: Final = "creates"
 # How long after Coolify was asked an unfinished create that Coolify doesn't list is taken as one
@@ -108,7 +114,7 @@ class _Create:
     keys: frozenset[str]
     parse: Callable[..., CreateAsk]
     kind: str
-    make: Callable[[Landlord, Client, Hosting, NewResource, Any, _Hosts], str]
+    make: Callable[[Landlord, str, Client, Hosting, NewResource, Any, _Hosts], str]
 
 
 def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -137,7 +143,7 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
 
 
 def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
-    journal, resource = landlord.launches.journal, ask.resource
+    resource = ask.resource
     created = Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
     clients = landlord.clients.read()
     if name not in clients:
@@ -177,9 +183,9 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     if not _claim(landlord, resource, pending):
         return refused(resource)
     try:
-        uuid = create.make(landlord, client, hosting, new, ask, hosts)
+        uuid = create.make(landlord, name, client, hosting, new, ask, hosts)
     except NothingMade:
-        journal.remove_created(name, resource)
+        _forget(landlord, name, resource)
         raise
     landlord.clients.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
@@ -238,13 +244,20 @@ def _record(
         asked = asked_at(record)
         if asked is not None and landlord.launches.now() < asked + SETTLE:
             return record
-        journal.remove_created(name, resource)
+        _forget(landlord, name, resource)
         return None
     if record[KIND] == APP:
         _check_no_push_deploys(landlord, uuid)
     finished = {key: value for key, value in record.items() if key != ASKED_AT} | {UUID: uuid}
     landlord.clients.write_created(resource, finished)
     return finished
+
+
+def _forget(landlord: Landlord, name: str, resource: str) -> None:
+    """Removes what's kept of a create that made nothing, its record last, since that holds the
+    name."""
+    landlord.launches.journal.remove_app_source(name, resource)
+    landlord.launches.journal.remove_created(name, resource)
 
 
 def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
@@ -269,6 +282,7 @@ def _names_its_own(client: Client, kind: str, ask: Any) -> bool:
 
 def _app(
     landlord: Landlord,
+    name: str,
     client: Client,
     hosting: Hosting,
     new: NewResource,
@@ -276,9 +290,9 @@ def _app(
     hosts: _Hosts,
 ) -> str:
     repository = client.repositories[ask.repository].full_name
-    uuid = landlord.hosting.create_app(
-        new, hosting.github_app, repository, ask.branch, ask.port, ask.domains, hosts
-    )
+    deployed_from = AppBranch(repository, ask.branch)
+    image = keep_source(landlord.launches.journal, name, new.name, deployed_from)
+    uuid = landlord.hosting.create_app(new, image, ask.port, ask.domains, hosts)
     _check_no_push_deploys(landlord, uuid)
     return uuid
 
@@ -292,6 +306,7 @@ def _check_no_push_deploys(landlord: Landlord, uuid: str) -> None:
 
 def _database(
     landlord: Landlord,
+    name: str,
     client: Client,
     hosting: Hosting,
     new: NewResource,
@@ -303,6 +318,7 @@ def _database(
 
 def _change_manager(
     landlord: Landlord,
+    name: str,
     client: Client,
     hosting: Hosting,
     new: NewResource,

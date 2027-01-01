@@ -48,26 +48,25 @@ RUN_OPTIONS = {
 }
 
 
-def test_an_app_is_created_from_the_repository_through_the_github_app():
+def test_an_app_is_created_to_run_the_landlords_image_and_isnt_started():
     sender = FakeSender(json_reply(201, {"uuid": "madeapp1", "domains": "made-up"}))
-    assert coolify(sender).create_app(
-        NEW, "githubappone", "owner/a-web", "main", 3000, DOMAINS, HOSTS
-    ) == ("madeapp1")
+    assert coolify(sender).create_app(NEW, "images.invalid/app-made-up", 3000, DOMAINS, HOSTS) == (
+        "madeapp1"
+    )
     [sent] = sender.sent
     assert (sent.method, sent.url) == (
         "POST",
-        f"https://{HOST}/api/v1/applications/private-github-app",
+        f"https://{HOST}/api/v1/applications/dockerimage",
     )
     assert sent.headers["Authorization"] == f"Bearer {TOKEN}"
     assert (
         json.loads(sent.body)
         == PLACED
         | {
-            "github_app_uuid": "githubappone",
-            "git_repository": "owner/a-web",
-            "git_branch": "main",
-            "build_pack": "dockerfile",
+            "docker_registry_image_name": "images.invalid/app-made-up",
+            "docker_registry_image_tag": "not-built-yet",
             "ports_exposes": "3000",
+            "health_check_enabled": True,
             "instant_deploy": False,
             "is_auto_deploy_enabled": False,
         }
@@ -184,5 +183,5 @@ def test_a_create_coolify_refuses_outright_made_nothing(status):
 def test_a_create_coolify_answers_otherwise_may_have_made_it(status):
     sender = FakeSender(json_reply(status, {"message": "made-up"}))
     with pytest.raises(VendorFailed) as failed:
-        coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, DOMAINS, HOSTS)
+        coolify(sender).create_app(NEW, "images.invalid/app-made-up", 3000, DOMAINS, HOSTS)
     assert not isinstance(failed.value, NothingMade)

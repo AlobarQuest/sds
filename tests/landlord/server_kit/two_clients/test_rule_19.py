@@ -24,8 +24,12 @@ from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.coolify import Coolify
+from sds.landlord.coolify_labels import APP_LABEL
+from sds.landlord.settings import MigrationSettings
+from sds.landlord.vendors import Container
 from tests.landlord.conftest import (
     COMMIT,
+    FakeCode,
     FakeDocker,
     FakeTokens,
     fake_launches,
@@ -33,16 +37,14 @@ from tests.landlord.conftest import (
     running_landlord,
     write_hashes,
 )
+from tests.landlord.migrate.conftest import DOCKERFILE
 from tests.landlord.server_kit.conftest import CLIENTS_FILE, PROXY, SECRETS
 
 LIMITS = {"cpu_millicores": 50, "memory_mib": 64}
 APP, DATABASE = "made-up-app", "made-up-database"
-# The image Coolify builds of a member's app.
-BUILT = {
-    "docker_registry_image_name": "registry.example.test/made-up/app",
-    "docker_registry_image_tag": "5" * 64,
-}
-NO_PUSH_DEPLOYS = {"is_auto_deploy_enabled": False}
+# What a build of the app takes of the client's share, and its time limit.
+BUILDS = MigrationSettings(cpu_millicores=50, memory_mib=64, seconds=60)
+RUNS_AN_IMAGE = {"build_pack": "dockerimage", "settings": {"is_auto_deploy_enabled": False}}
 # What Coolify takes to publish a resource's port on the server, or to put it on more networks.
 PUBLISHES = ("ports_mappings", "public_port", "is_public", "connect_to_docker_network")
 DOCKERS_OPTIONS = re.compile(r"(?:^|\s)(?:-[pP]|--(?:publish|publish-all|net|network)\b)")
@@ -50,8 +52,8 @@ COMPOSES_KEYS = re.compile(r"^\s*(?:ports|networks|network_mode):", re.M)
 
 
 class ForTheLandlord:
-    """A world's made-up Coolify, as the landlord asks it: it also builds an app from a repository,
-    and says its own version and where an app is deployed from."""
+    """A world's made-up Coolify, as the landlord asks it: it also says its own version, how an app
+    is set, and that no deployment of it is under way."""
 
     def __init__(self, coolify):
         self.coolify = coolify
@@ -61,17 +63,34 @@ class ForTheLandlord:
         uuid = path.rpartition("/")[2]
         if path == "/version":
             return Reply(200, b"4.7.13")
-        if path == "/applications/private-github-app":
-            given = json.loads(body)
-            self.coolify.sent.append((method, path, given))
-            made = self.coolify._make("applications", given | BUILT)
-            return Reply(201, json.dumps({"uuid": made}).encode())
+        if path.startswith("/deployments/"):
+            return Reply(200, b'{"deployments": []}')
         if method == "GET":
-            app = self.coolify.resources[uuid] | {"settings": NO_PUSH_DEPLOYS}
+            app = self.coolify.resources[uuid] | RUNS_AN_IMAGE
             return Reply(200, json.dumps(app).encode())
         reply = self.coolify(method, url, headers, body, timeout, largest_body)
         # A pin is answered with the uuid alone.
         return Reply(200, json.dumps({"uuid": uuid}).encode()) if method == "PATCH" else reply
+
+
+class ServersDocker(FakeDocker):
+    """The fake Docker, which also lists the containers that the world's Coolify runs."""
+
+    def __init__(self, root, world):
+        super().__init__(root)
+        self.world = world
+
+    def containers(self, label):
+        key, _, uuid = label.partition("=")
+        if key == APP_LABEL:
+            tag = self.world.coolify.resources[uuid]["docker_registry_image_tag"]
+            [built] = [found for image, found in self.image_ids.items() if image.endswith(tag)]
+            self.hosted = {
+                name: Container(name, {key: uuid}, running=True, id="c" * 64, image_id=built)
+                for name in self.world.server.boxes
+                if name.startswith(f"{uuid}-")
+            }
+        return super().containers(label)
 
 
 def landlord_creates(world, folder):
@@ -90,11 +109,12 @@ def landlord_creates(world, folder):
     write_hashes(folder / "hashes.json", credentials)
     token = HeldToken(SecretValue(SECRETS["coolify_token"]))
     asks = Outbound(ForTheLandlord(world.coolify), sleep=lambda _: None)
-    docker = FakeDocker(folder / "docker")
+    docker = ServersDocker(folder / "docker", world)
     docker.networks_ |= {
         each: (network.subnets[0], {}) for each, network in world.server.networks_.items()
     }
-    launches = fake_launches(folder, docker=docker)
+    code = FakeCode(files={"Dockerfile": ("100644", DOCKERFILE)})
+    launches = fake_launches(folder, docker=docker, code=code)
     app = {
         "resource": APP,
         "repository": f"{name}-member",
@@ -115,6 +135,7 @@ def landlord_creates(world, folder):
         FakeTokens(),
         Coolify(world.kit.settings.coolify["host"], token, asks),
         launches=launches,
+        migrations=BUILDS,
         credentials=credentials,
     ) as running:
         for path, body, status in (

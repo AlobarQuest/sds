@@ -8,11 +8,18 @@ What every ask shares, the name and the one refusal, is in `landlord_replies`.
 - `202`: started. Exactly `{"resource", "commit"}`, each equal to what was asked: a start for
   another app or another commit isn't the start asked for.
 - `403`: exactly one of `DEPLOY_REFUSALS`: the landlord's one refusal, `not_on_the_list`, as for
-  every ask, or `commit_not_on_branch`: the commit isn't on the branch the hosting deploys the app
-  from, by GitHub's compare. Either way nothing was deployed.
+  every ask; `commit_not_on_branch`: the commit isn't on the branch the app is deployed from, by
+  GitHub's compare; or `build_failed`: the landlord builds the app's image itself, and the commit's
+  build failed or needs what its builder can't do. In each, nothing was deployed.
 - Anything else couldn't check, and the landlord's text never reaches a reason. Asking again for
-  the same name and commit is safe and answers started again, since it deploys the same commit
-  (rule 21); there's no "already running" answer.
+  the same name and commit is safe and answers started again, since it deploys the same commit, or
+  finds its image built or running (rule 21); there's no "already running" answer.
+
+For an app whose image it builds, the landlord answers started only once the app runs that image,
+which can take as long as its own time limit on a build. So the caller waits `DEPLOY_TIMEOUT`,
+longer than the landlord's code allows one deploy. An ask that waits its turn behind another for the
+same app can take longer: asked again, it finds the image built. The landlord's area can't be
+imported here, so its tests hold the timeout above its limits.
 """
 
 from dataclasses import dataclass
@@ -33,7 +40,13 @@ from sds.identity_and_secrets.outbound import Permit
 DEPLOY_PATH: Final = "/v1/deploy"
 COMMIT_KEY: Final = "commit"
 STARTED_STATUS: Final = 202
-DEPLOY_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH})
+DEPLOY_REFUSALS: Final = frozenset(
+    {Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH, Refusal.BUILD_FAILED}
+)
+# Seconds: the landlord's most for one build (1800), and an hour, for the commit's copy with every
+# request tried three times (1440), the probe of the build's network (120), its look for the image
+# to run (300), and its reads of GitHub and the hosting.
+DEPLOY_TIMEOUT: Final = 5400.0
 
 
 class Deploy(Enum):

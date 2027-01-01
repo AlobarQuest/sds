@@ -130,12 +130,8 @@ class Clone:
     def protection(self, branch: str) -> GitHubAnswer[Protection]:
         return GitHubAnswer("the branch's protection", Read.COULDNT_CHECK, reason=ONLY_GITHUB_KNOWS)
 
-    def file_at(self, commit: str, path: str) -> GitHubAnswer[str]:
-        def read() -> str:
-            _bytes_at(self.root, path, "the file")
-            return path
-
-        return _answer("the file", read)
+    def text_at(self, commit: str, path: str) -> GitHubAnswer[str]:
+        return self.text(path, "the file")
 
     def manifest_text(self, commit: str) -> GitHubAnswer[str]:
         return self.text(MANIFEST, "the manifest")

@@ -10,10 +10,11 @@ request on each connection; nothing is ever redirected.
   its own state (`state_copy`), or `no backup`, which changes no status; `age_s`, the probe's age in
   seconds, null before the first; `heartbeat`, whether its address is placed (`heartbeat`);
   `credential_ages`, whether every client's credential is within its age (`credential_times`);
-  `moves_held`, whether the networks each takeover's move names are held (`hold_moves`); and
-  `proxy_off`, whether the shared proxy is off every client's landlord network (`proxy_off`). None
-  of the last four changes the status. It asks no vendor. While the list in place is bad,
-  asks are still answered from the last good one. A reason is in the log line alone.
+  `moves_held`, whether the networks each takeover's move names are held (`hold_moves`);
+  `proxy_off`, whether the shared proxy is off every client's landlord network (`proxy_off`); and
+  `apps_coolify_builds`, how many apps Coolify still builds, a number, or `couldn't count`
+  (`app_sources`). None of the last five changes the status. It asks no vendor. While the list in
+  place is bad, asks are still answered from the last good one. A reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
@@ -57,7 +58,13 @@ from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
 from sds.landlord.proxy_off import PROXY_OFF
-from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP, ages_of, readiness_of
+from sds.landlord.readiness import (
+    NO_BACKUP,
+    STATE_BACKUP,
+    ages_of,
+    apps_coolify_builds,
+    readiness_of,
+)
 from sds.landlord.role_password import answer_role_password_ask
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
@@ -203,6 +210,7 @@ def _ready(landlord: Landlord) -> Answer:
     found = readiness_of(landlord)
     whole, ages = found.whole, ages_of(landlord)
     moves, proxy = landlord.moves.look(), landlord.proxy_off.look()
+    count, uncounted = apps_coolify_builds(landlord)
     ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
@@ -214,8 +222,10 @@ def _ready(landlord: Landlord) -> Answer:
         CREDENTIAL_AGES: ages.answer.value,
         MOVES_HELD: moves.answer.value,
         PROXY_OFF: proxy.answer.value,
+        "apps_coolify_builds": count,
     }
-    reason = "; ".join(each.reason for each in (whole, ages, moves, proxy) if each.reason)
+    reasons = (*(each.reason for each in (whole, ages, moves, proxy)), uncounted)
+    reason = "; ".join(each for each in reasons if each)
     return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
 
 

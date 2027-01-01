@@ -104,7 +104,7 @@ def schedules(
     )
     return (
         *copying,
-        partial(reap_every, launches, stop, checks.reaper.finished),
+        partial(reap_every, launches, landlord.hosting, stop, checks.reaper.finished),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
         partial(
             every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", takes_off, holds

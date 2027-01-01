@@ -96,9 +96,9 @@ class MigratingDocker(FakeDocker):
     """`FakeDocker`, which prints a line for each removal, so a test can read the landlord's log
     line before it."""
 
-    def remove_image(self, image):
+    def remove_image(self, image, *, used=True):
         print(json.dumps({"event": "fake remove", "name": image}), flush=True)
-        super().remove_image(image)
+        super().remove_image(image, used=used)
 
     def remove_container(self, name):
         print(json.dumps({"event": "fake remove", "name": name}), flush=True)

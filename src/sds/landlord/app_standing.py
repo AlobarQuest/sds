@@ -1,12 +1,14 @@
-"""Where an app that already runs stands, as a takeover's move and its put-back look at it: which of
-its containers run, whether one is well on the network it should be on, and which commit it runs.
+"""Where an app that already runs stands, as a takeover's move, its put-back, and a deploy of an
+image the landlord built (`app_images`) look at it: which of its containers run, whether one is well
+on the network it should be on, and which commit it runs.
 
-Coolify builds an app's image itself and names it for the full commit it was built from, so the tag
-of the image that a container runs says its commit. A tag that isn't a full commit id says nothing.
+Coolify names an image it builds for the full commit it was built from, as the landlord does, so
+the tag of the image that a container runs says its commit. A tag that isn't a full commit id says
+nothing.
 """
 
 import re
-from typing import Final
+from typing import Final, Protocol
 
 from sds.landlord.coolify_labels import APP_LABEL
 from sds.landlord.created import APP
@@ -18,13 +20,19 @@ from sds.landlord.vendors import Container, VendorFailed
 BUILT_FROM: Final = re.compile(r"[^@\s]+:([0-9a-f]{40})")
 
 
+class ListsContainers(Protocol):
+    def containers(self, label: str) -> list[Container]:
+        """Each container with the label, running or not, or `VendorFailed`."""
+        ...
+
+
 def commit_in(image: str) -> str | None:
     """The commit that `image`, as a container names it, was built from, if its tag says one."""
     found = BUILT_FROM.fullmatch(image)
     return None if found is None else found[1]
 
 
-def containers_of(docker: MovingDocker, app: str) -> list[Container]:
+def containers_of(docker: ListsContainers, app: str) -> list[Container]:
     """Each of the app's containers, running or not, but a preview's. `VendorFailed` for one that
     can't be told by an id."""
     it = Resource(APP, app, "")

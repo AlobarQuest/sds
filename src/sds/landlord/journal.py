@@ -16,6 +16,11 @@ It's written once before Coolify is asked, and again with the uuid Coolify gave,
 asked again is never a second resource (rule 21). It's removed only when the create made nothing,
 which frees the name and the share it held.
 
+Where an app the landlord builds itself is built from is in `app-sources/`, named as a created
+resource's is, `<client>.<name>`, as `app_sources` states it. It's written once the create's record
+holds the name, before Coolify is asked, and removed before that record is, so a created app that's
+there has one from the start. No release before the one that added it reads it.
+
 A restart's record is in `restarts/`, named by the client and the ask id, `<client>.<ask id>`
 (each a lowercase DNS label, so neither holds a dot): `{"resource", "started"}`, the app asked for
 and whether the hosting answered that it started the restart. It's written before the hosting is
@@ -72,6 +77,7 @@ BODY: Final = "body"
 REASON: Final = "reason"
 UNKNOWN: Final = "unknown"
 CREATED: Final = "created"
+APP_SOURCES: Final = "app-sources"
 RESTARTS: Final = "restarts"
 BACKUPS: Final = "backups"
 MIGRATIONS: Final = "migrations"
@@ -146,12 +152,34 @@ class Journal:
         """Removes `client`'s created resource's record, for a create that made nothing; a record
         not there is already removed."""
         stem = self._created_stem(client, name)
+        self._remove_from(CREATED, stem, "a created resource's record")
+
+    def app_source(self, client: str, name: str) -> RecordFile | None:
+        """What's kept of where `client`'s app `name` is built from, a damaged one too, or None when
+        the landlord doesn't build it."""
+        path = self._folder / APP_SOURCES / f"{client}.{name}.json"
         try:
-            (self._folder / CREATED / f"{stem}.json").unlink(missing_ok=True)
+            path.lstat()
+        except FileNotFoundError:
+            # Not swallowed: no record is an app the landlord doesn't build, which None says.
+            return None
         except OSError as error:
-            raise JournalError(
-                f"a created resource's record can't be removed: {type(error).__name__}"
-            ) from None
+            raise JournalError(f"an app's source can't be read: {type(error).__name__}") from None
+        return _record_file(path)
+
+    def write_app_source(self, client: str, name: str, record: dict[str, Any]) -> None:
+        """Replaces the record of where `client`'s app `name` is built from whole."""
+        self._write_in(APP_SOURCES, f"{client}.{name}", record, "an app's source")
+
+    def remove_app_source(self, client: str, name: str) -> None:
+        """Removes it, for a create that made nothing; one not there is already removed."""
+        self._remove_from(APP_SOURCES, f"{client}.{name}", "an app's source")
+
+    def _remove_from(self, folder_name: str, name: str, what: str) -> None:
+        try:
+            (self._folder / folder_name / f"{name}.json").unlink(missing_ok=True)
+        except OSError as error:
+            raise JournalError(f"{what} can't be removed: {type(error).__name__}") from None
 
     def _created_stem(self, client: str, name: str) -> str:
         """What the record's file is named: the name alone for one that's there under it already,

@@ -32,7 +32,7 @@ MARKER = "zz-coolify-marker"
 def test_rule_30_a_create_reply_not_of_coolifys_contract_fails(reply):
     with pytest.raises(VendorFailed) as failed:
         coolify(FakeSender(reply)).create_app(
-            NEW, "githubappone", "owner/a-web", "main", 3000, ("web-a.example.test",), ()
+            NEW, "images.invalid/app-made-up", 3000, ("web-a.example.test",), ()
         )
     assert MARKER not in str(failed.value)
 

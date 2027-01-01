@@ -84,8 +84,9 @@ class CreatingHosting(FakeHosting):
         uuid = f"made{kind.replace('-', '')}{len(self.created) + 1}"
         self.created.append(Created(kind, new, given, uuid))
         if kind == "app":
-            # An app's create gives its GitHub App, repository, branch, port, domains, and hosts.
-            self.branches[uuid] = AppBranch(str(given[1]), str(given[2]))
+            # Its first tag names no image, and Coolify gives its own repository for it.
+            self.named[uuid] = f"{given[0]}:not-built-yet"
+            self.branches[uuid] = AppBranch("made-up-hosting/hosting", "main")
         if self.losing_replies:
             raise VendorFailed("Coolify gave no answer: NoAnswer")
         return uuid
@@ -111,16 +112,12 @@ class CreatingHosting(FakeHosting):
     def create_app(
         self,
         new: NewResource,
-        github_app: str,
-        repository: str,
-        branch: str,
+        image: str,
         port: int,
         domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create(
-            "app", new, github_app, repository, branch, port, tuple(domains), tuple(hosts)
-        )
+        return self._create("app", new, image, port, tuple(domains), tuple(hosts))
 
     def create_database(self, new: NewResource, image: str) -> str:
         return self._create("database", new, image)

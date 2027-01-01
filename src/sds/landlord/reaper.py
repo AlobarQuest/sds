@@ -12,15 +12,15 @@ is: the record isn't what says whose it is or when it expires.
 The reaper acts only on what is the landlord's own by its label and its name both
 (`is_the_landlords`): a launch, or its network, named as `launch_name` names one, a probe named as
 `launch_network` names one, a migration's run, or its build's network, named as `run_name` names
-one, that run's image, tagged with its commit, or a backup's proof that a killed command left
-(`backup_proof`). The network of a build still going in this landlord (`Launches.migrating`) is
-left, whatever its expiry says. Any other, even one with the label, is never touched, and such a
-container is logged. One of its own whose expiry can't be read couldn't check: it's left, and
-logged, never taken as expired.
+one, that run's image, tagged with its commit, the network of a build of an app's image
+(`app_sources`), or a backup's proof that a killed command left (`backup_proof`). The network of a
+build still going in this landlord (`Launches.migrating`) is left, whatever its expiry says. Any
+other, even one with the label, is never touched, and such a container is logged. One of its own
+whose expiry can't be read couldn't check: it's left, and logged, never taken as expired.
 
-`reap`, and the image pass for a migration's image left with no run (`left_images`), run once at
-start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass that fails is logged,
-and the next pass tries again (rule 21).
+`reap`, the image pass for a migration's image left with no run (`left_images`), and the one for an
+app's older images (`app_images`) run once at start, and then every `REAP_EVERY_S` seconds on a
+thread of its own; a pass that fails is logged, and the next pass tries again (rule 21).
 """
 
 import threading
@@ -30,9 +30,11 @@ from functools import partial
 from typing import Final
 
 from sds.identity_and_secrets.landlord_deploy import is_a_commit
+from sds.landlord.app_images import reap_app_images
 from sds.landlord.launches import (
     CLIENT_LABEL,
     COMMIT_LABEL,
+    KIND_APP_BUILD,
     KIND_LAUNCH,
     KIND_MIGRATION,
     LABEL,
@@ -46,7 +48,7 @@ from sds.landlord.left_images import reap_left_images
 from sds.landlord.logs import log
 from sds.landlord.migrations import remove_run, run_image
 from sds.landlord.schedule import every, why
-from sds.landlord.vendors import Container
+from sds.landlord.vendors import Container, Hosting
 
 REAP_EVERY_S: Final = 30.0
 PAST_ITS_TIME_LIMIT: Final = "past its time limit"
@@ -108,10 +110,10 @@ def _remove(launches: Launches, container: Container) -> bool:
 
 
 def _remove_network(launches: Launches, network: Container) -> bool:
-    """Removes the network; False when it's a migration's build's and still in use, or its client's
-    lock is taken. That lock is the one a migration holds while it claims its name in `migrating`,
-    so a build can't claim this name between the check and the remove."""
-    if network.labels.get(LABEL) != KIND_MIGRATION:
+    """Removes the network; False when it's a build's and still in use, or its client's lock is
+    taken. That lock is the one a build takes while it claims its name in `migrating`, so a build
+    can't claim this name between the check and the remove."""
+    if network.labels.get(LABEL) not in (KIND_MIGRATION, KIND_APP_BUILD):
         return _remove_the_network(launches, network.name)
     with launches.lock_if_free(f"client {network.labels.get(CLIENT_LABEL)}") as held:
         if not held:
@@ -147,9 +149,16 @@ def _is_past(container: Container, now: datetime) -> bool:
 
 
 def reap_every(
-    launches: Launches, stop: threading.Event, finished: Callable[[], object] = lambda: None
+    launches: Launches,
+    hosting: Hosting,
+    stop: threading.Event,
+    finished: Callable[[], object] = lambda: None,
 ) -> None:
-    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set.
-    `finished` is called after each time both finish."""
-    passes = (partial(reap, launches), partial(reap_left_images, launches))
+    """Reaps, and removes the images migrations left (`left_images`) and each app's older images
+    (`app_images`), until `stop` is set. `finished` is called after each time all three finish."""
+    passes = (
+        partial(reap, launches),
+        partial(reap_left_images, launches),
+        partial(reap_app_images, launches, hosting),
+    )
     every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes, finished=finished)

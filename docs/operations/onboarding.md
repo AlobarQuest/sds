@@ -52,7 +52,7 @@ files; and approving turns no feature on: each stays as it is now until the app 
 [a command of its own](take-over.md#moving-the-app), and the member is onboarded once that's done:
 [the whole path](take-over.md#the-whole-path-in-order).
 
-**Deploy and Migrations are judged now,** by the app's own checks, so that the one approval covers them: a Dockerfile,
+**Deploy and Migrations are judged now,** by the app's own checks, so that the one approval covers them: a Dockerfile that builds without BuildKit,
 the running commit, health, HTTPS, the branch's rule, and a migration command. What the app lacks now stays off after
 the move, until a correction. So [see what it lacks](onboarding-readiness.md) and mend it before you propose.
 
@@ -145,7 +145,12 @@ while it's on in the onboarding in force, and a correction is how one is turned 
 Nothing answers at a new app's addresses until its first deploy, so its running commit, health, and HTTPS
 couldn't be checked, and what's missing lists the app's addresses. Those alone don't keep Deploy off: it's on
 once the client approves, and the first approved change deploys the app. Something else missing, such as a
-Dockerfile, does keep it off.
+Dockerfile [that builds without BuildKit](onboarding-readiness.md#what-node-apps-most-often-lack), does keep it off.
+
+If the app has no page at `/`, set its health check's path in Coolify before that first deploy, or the deploy
+never goes live: [why](landlord-migrations.md#what-a-deploy-of-such-an-app-does).
+
+The landlord builds the app's image, and Coolify only runs it: [how a deploy goes](landlord-migrations.md#what-a-deploy-of-such-an-app-does).
 
 The first deploy goes ahead though the app's health couldn't be read before it. From then on, a health read
 that couldn't be made holds a release back, as for any other app.

@@ -1,11 +1,11 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, a database's engine and host, an app's source,
-branch, and settings, what a takeover lists of an app, and its own version (`Hosting`, which
-`coolify` gives), Docker for a launch, a placed secret, a database's dump, and a migration's build
-and run, and its images by label (`Docker`, which `docker` gives), Docker for a record's restore
-(`RestoringDocker`, which `docker_input` gives), and a client's bucket for its backups (`Storage`,
-which `r2` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, a read of logs, a database's engine and host, the image an app
+runs, an app's source, branch, and settings, what a takeover lists of an app, and its own version
+(`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a database's dump, and a
+migration's build and run, an app's image, and its images by label (`Docker`, which `docker` gives),
+Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and a client's bucket
+for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -151,7 +151,8 @@ class Hosting(Protocol):
         ...
 
     def deploy(self, app: str, commit: str) -> None:
-        """Starts a deploy of the application `app` at `commit`, or raises `VendorFailed`."""
+        """Starts a deploy of the application `app`, which the hosting builds, at `commit`, or
+        raises `VendorFailed`."""
         ...
 
     def set_variable(self, app: str, name: str, value: str) -> None:
@@ -162,17 +163,28 @@ class Hosting(Protocol):
     def create_app(
         self,
         new: NewResource,
-        github_app: str,
-        repository: str,
-        branch: str,
+        image: str,
         port: int,
         domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        """Creates an application built from `repository` (`owner/name`) at `branch`, reached
-        through the GitHub App Coolify knows as `github_app`, serving on `port`, at `domains`
-        over HTTPS alone, with `hosts` as its host entries, not yet deployed, and never deployed by
-        a push; its uuid, or `VendorFailed`."""
+        """Creates an application that runs the image the landlord builds and names `image`, with no
+        tag, serving on `port`, at `domains` over HTTPS alone, with `hosts` as its host entries, not
+        yet deployed, and never deployed by a push; its uuid, or `VendorFailed`."""
+        ...
+
+    def app_image(self, app: str) -> str:
+        """The image, with its tag, that the next start of the application `app` runs, for one that
+        runs an image, or `VendorFailed`."""
+        ...
+
+    def name_image(self, app: str, commit: str) -> None:
+        """Has the next start of the application `app` run its image tagged `commit`, and report
+        that commit; starts nothing. Or raises `VendorFailed`."""
+        ...
+
+    def start(self, app: str) -> None:
+        """Starts a deployment of the application `app` as it's set, or raises `VendorFailed`."""
         ...
 
     def deploys_on_a_push(self, app: str) -> bool:
@@ -289,8 +301,9 @@ class PathKind(Enum):
 @dataclass(frozen=True)
 class Container:
     """A container as Docker gives it: its name, its labels, the networks it's on, whether it
-    runs, the image it was created from, as it was named then, and Docker's id for it. Only an
-    inspect gives the image."""
+    runs, the image it was created from, as it was named then, Docker's id for it, the id of that
+    image, and its health in Docker's word, empty when nothing checks it. Only an inspect gives the
+    image's name and the health."""
 
     name: str
     labels: Mapping[str, str]
@@ -298,6 +311,8 @@ class Container:
     running: bool = False
     image: str = ""
     id: str = ""
+    image_id: str = ""
+    health: str = ""
 
 
 @dataclass(frozen=True)
@@ -417,8 +432,17 @@ class Docker(RestoringDocker, Protocol):
         """Each tag of each image that has the label `label`, as the tag and the image's labels."""
         ...
 
-    def remove_image(self, image: str) -> None:
-        """Removes the image; one that isn't there is already removed."""
+    def image_id(self, image: str) -> str | None:
+        """Docker's id for the image named `image`, or None when there's none."""
+        ...
+
+    def is_image_used(self, image: str) -> bool:
+        """Whether any container, running or not, was created from `image` or what's built on it."""
+        ...
+
+    def remove_image(self, image: str, *, used: bool = True) -> None:
+        """Removes the image, one a container uses too unless `used` is false, which fails then; one
+        that isn't there is already removed."""
         ...
 
     def create_run(self, name: str, new: NewRun) -> None: ...

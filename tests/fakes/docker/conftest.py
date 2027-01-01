@@ -5,6 +5,7 @@ import io
 import os
 import shutil
 import tarfile
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network
@@ -84,6 +85,8 @@ class FakeDocker:
         self.hosted: dict[str, Container] = {}
         # What differs of how one stands, by its id, from a healthy one with these limits.
         self.standing: dict[str, dict] = {}
+        # What an inspect says of a hosted one's health, by its id, at each look; else nothing.
+        self.health_of: dict[str, Callable[[], str]] = {}
         self.limits = Limits(500, 256)
         self.failing_connects = 0
         self.failing: set[str] = set()
@@ -103,6 +106,7 @@ class FakeDocker:
         self.removed_networks: list[str] = []
         self.images: set[str] = set()
         self.image_labels: dict[str, dict[str, str]] = {}
+        self.image_ids: dict[str, str] = {}
         self.created_runs: list[tuple[str, NewRun]] = []
         self.started_runs: list[str] = []
         self.removed: list[str] = []
@@ -163,6 +167,17 @@ class FakeDocker:
             raise self.build_raises
         self.images.add(image)
         self.image_labels[image] = dict(limits.get("labels", {}))
+        self.image_ids[image] = f"sha256:{len(self.builds):064x}"
+
+    def image_id(self, image):
+        self._fail("image_id")
+        return self.image_ids.get(image, f"sha256:{image}") if image in self.images else None
+
+    def is_image_used(self, image):
+        self._fail("is_image_used")
+        found = self.image_id(image)
+        made = [each.new.image for each in self.containers_.values()]
+        return image in made or any(each.image_id == found for each in self.hosted.values())
 
     def labelled_images(self, label):
         return [
@@ -171,8 +186,10 @@ class FakeDocker:
             if image in self.images and label in labels
         ]
 
-    def remove_image(self, image):
+    def remove_image(self, image, *, used=True):
         self._fail("remove_image")
+        if not used and self.is_image_used(image):
+            raise VendorFailed("Docker answered 409 to DELETE /images")
         self.images.discard(image)
         self.removed.append(image)
 
@@ -213,7 +230,12 @@ class FakeDocker:
     def inspect(self, name):
         self._fail("inspect")
         if (hosted := self._hosted(name)) is not None:
-            return self.hosted[hosted]
+            found = self.hosted[hosted]
+            return (
+                replace(found, health=self.health_of[hosted]())
+                if hosted in self.health_of
+                else found
+            )
         if name in self.others:
             other = self.others[name]
             return Container(name, {}, tuple(sorted(other.addresses)), other.running, other.image)

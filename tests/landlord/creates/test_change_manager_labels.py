@@ -99,9 +99,9 @@ def test_coolify_is_told_to_keep_the_labels():
     assert created()["is_container_label_readonly_enabled"] is False
 
 
-def test_an_app_built_from_a_repository_is_given_no_labels():
+def test_a_members_app_is_given_no_labels():
     sender = FakeSender(json_reply(201, {"uuid": "madeapp1"}))
-    coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, DOMAINS, HOSTS)
+    coolify(sender).create_app(NEW, "images.invalid/app-made-up", 3000, DOMAINS, HOSTS)
     [sent] = sender.sent
     labels = {"custom_labels", "is_container_label_readonly_enabled"}
     assert not labels & json.loads(sent.body).keys()

@@ -7,6 +7,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.app_sources import own_app
 from sds.landlord.create_asks import SETTLE
 from sds.landlord.created import read_records
 from sds.landlord.vendors import HostEntry, NewResource
@@ -36,10 +37,10 @@ def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network
         cpu_millicores=500,
         memory_mib=256,
     )
+    own = own_app(creating.launches.journal, "client-a", "a-new-app")
+    assert own is not None
     assert created.given[:-1] == (
-        "githubappone",
-        "made-up-owner/a-web",
-        "main",
+        own.image_name,
         3000,
         ("web-a.example.test",),
     )
@@ -73,8 +74,8 @@ def test_change_manager_is_created_from_the_listed_image_on_the_instance_network
 def test_a_created_app_is_on_the_clients_list_for_the_later_asks(creating):
     creating.ask(ASKS["app"][0], app_body())
     deploy = {"resource": "a-new-app", "commit": COMMIT}
-    assert creating.ask(DEPLOY_PATH, deploy)[0] == 202
-    assert creating.hosting.deployed == [("madeapp1", COMMIT)]
+    # This landlord has no build limits set, so it builds nothing for the app it knows.
+    assert creating.ask(DEPLOY_PATH, deploy)[0] == 503
     assert creating.ask(DEPLOY_PATH, deploy, client="client-b")[0] == 403
 
 
@@ -186,3 +187,9 @@ def test_a_created_folder_that_cant_be_listed_is_couldnt_check(creating, tmp_pat
         assert creating.ask(DEPLOY_PATH, {"resource": "a-web-app", "commit": COMMIT})[0] == 503
     finally:
         folder.chmod(0o700)
+
+
+def test_a_create_that_made_nothing_leaves_no_source_of_the_app(creating, tmp_path):
+    creating.hosting.refusing_creates = True
+    assert creating.ask(ASKS["app"][0], app_body())[0] == 503
+    assert list(tmp_path.rglob("app-sources/*.json")) == []

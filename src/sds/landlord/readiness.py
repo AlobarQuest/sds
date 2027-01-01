@@ -10,20 +10,27 @@ places a new one. The health answer shows it, and the heartbeat sends what both 
 
 So is the hold of the networks each takeover's move names (`hold_moves`): a failed one, or a move's
 damaged record, is one client's, and mustn't make the landlord not ready for the others. And so is
-whether the proxy is off each client's landlord network (`proxy_off`), for the same reason."""
+whether the proxy is off each client's landlord network (`proxy_off`), for the same reason.
+
+How many apps Coolify still builds (`app_sources`) is a count, not a check, so it changes no status
+and raises no alert."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
 from sds.checks.result import Result, combine
+from sds.landlord.app_sources import built_by_coolify
 from sds.landlord.asks import Landlord
+from sds.landlord.clients import ListError
 from sds.landlord.credential_times import credential_ages
+from sds.landlord.journal import JournalError
 from sds.landlord.launch_network import readiness as firewalls_readiness
 
 STATE_BACKUP: Final = "state_backup"
 # What the health answer says of the state's backup when none is set.
 NO_BACKUP: Final = "no backup"
+COULDNT_COUNT: Final = "couldn't count"
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,15 @@ class Readiness:
 def _whole(name: str, *each: Result) -> Result:
     reason = "; ".join(one.reason for one in each if one.reason)
     return Result(name, combine(name, each).answer, reason)
+
+
+def apps_coolify_builds(landlord: Landlord) -> tuple[int | str, str]:
+    """How many apps Coolify still builds, or `COULDNT_COUNT` with why."""
+    try:
+        return built_by_coolify(landlord.clients, landlord.launches.journal), ""
+    except (ListError, JournalError) as error:
+        # Not swallowed: the count says it couldn't be made, never 0, and the log line says why.
+        return COULDNT_COUNT, f"the apps Coolify builds couldn't be counted: {error}"
 
 
 def ages_of(landlord: Landlord) -> Result:

@@ -7,11 +7,11 @@ import json
 
 import pytest
 
-from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.app_sources import own_app
 from sds.landlord.create_asks import SETTLE
 from sds.landlord.created import read_records
 from sds.landlord.journal import Journal
-from tests.landlord.conftest import COMMIT
+from sds.landlord.vendors import AppBranch, AppSource
 from tests.landlord.creates.conftest import ASKS, app_body
 
 
@@ -69,9 +69,11 @@ def test_rule_21_a_finished_create_reaches_the_resource_coolify_held(creating):
     creating.ask(ASKS["app"][0], app_body())
     creating.hosting.losing_replies = False
     creating.ask(ASKS["app"][0], app_body())
-    deploy = {"resource": "a-new-app", "commit": COMMIT}
-    assert creating.ask(DEPLOY_PATH, deploy)[0] == 202
-    assert creating.hosting.deployed == [(creating.hosting.created[0].uuid, COMMIT)]
+    made = creating.hosting.created[0].uuid
+    own = own_app(creating.launches.journal, "client-a", "a-new-app")
+    assert own is not None
+    source = AppSource(AppBranch("made-up-owner/a-web", "main"), "", "Dockerfile")
+    assert (own.uuid, own.source) == (made, source)
 
 
 @pytest.mark.parametrize("kind", sorted(ASKS))

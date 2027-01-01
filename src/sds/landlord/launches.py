@@ -38,6 +38,8 @@ KIND_LAUNCH: Final = "launch"
 KIND_PROBE: Final = "probe"
 KIND_MIGRATION: Final = "migration"
 KIND_PROOF: Final = "proof"
+# The network of a build of an app's image (`app_images`).
+KIND_APP_BUILD: Final = "app-build"
 CLIENT_LABEL: Final = f"{LABEL}.client"
 WORK_LABEL: Final = f"{LABEL}.work"
 ROUND_LABEL: Final = f"{LABEL}.round"
@@ -51,6 +53,8 @@ EXPIRES_LABEL: Final = f"{LABEL}.expires-at"
 LAUNCH_NAME: Final = re.compile(r"launch-[0-9a-f]{32}")
 # A migration's run's name, as `migrations.run_name` gives it.
 MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
+# An app's image's build's name, as `app_sources.OwnApp` gives it.
+APP_BUILD_NAME: Final = re.compile(r"app-build-[0-9a-f]{32}")
 # The name of a backup's proof's container, as `backup_proof` makes it.
 PROOF_NAME: Final = re.compile(r"proof-[0-9a-f]{32}")
 # What a probe's name is, before its launch's: one on the launch's network, and its control.
@@ -126,8 +130,11 @@ class Launches:
     now: Callable[[], datetime]
     # The step running in each launch, if any, in this process.
     running: dict[str, int] = field(default_factory=dict)
-    # Each migration this process is building or running, by its name: its client and limits.
+    # Each migration this process is building or running, and each app's image it's building, by its
+    # name: its client, and the limits it takes of its share.
     migrating: dict[str, tuple[str, int, int]] = field(default_factory=dict)
+    # The commit each app the landlord builds was last asked to be deployed at, by its build's name.
+    asked_for: dict[str, str] = field(default_factory=dict)
     _locks: dict[str, threading.Lock] = field(default_factory=dict)
     _locks_lock: threading.Lock = field(default_factory=threading.Lock)
     networks_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -168,19 +175,25 @@ def is_a_run_name(name: str) -> bool:
 
 def _is_probed(network: str) -> bool:
     """Whether `network` is named as one the landlord probes: a launch's, or a build's."""
-    return is_a_launch_name(network) or is_a_run_name(network)
+    return (
+        is_a_launch_name(network)
+        or is_a_run_name(network)
+        or APP_BUILD_NAME.fullmatch(network) is not None
+    )
 
 
 def is_the_landlords(container: Container) -> bool:
     """Whether the landlord made the container: a launch, a migration's run, a probe, or a backup's
     proof, by its label and its name both. What the reaper removes, and what counts against a
-    client's share when it's labelled with its client, as a proof isn't. A network of a launch's or
-    a migration's build is the landlord's by the same two."""
+    client's share when it's labelled with its client, as a proof isn't. A network of a launch's, or
+    of a build, is the landlord's by the same two."""
     kind, name = container.labels.get(LABEL), container.name
     if kind == KIND_LAUNCH:
         return is_a_launch_name(name)
     if kind == KIND_MIGRATION:
         return is_a_run_name(name)
+    if kind == KIND_APP_BUILD:
+        return APP_BUILD_NAME.fullmatch(name) is not None
     if kind == KIND_PROOF:
         return PROOF_NAME.fullmatch(name) is not None
     if kind == KIND_PROBE:

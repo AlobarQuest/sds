@@ -247,3 +247,47 @@ def test_a_launchs_or_a_probes_container_drops_every_capability(docker_api):
     host = json.loads(docker_api.asked[0][2])["HostConfig"]
     assert (host["CapDrop"], host["SecurityOpt"]) == (["ALL"], ["no-new-privileges"])
     assert not {"CapAdd", "Privileged"} & host.keys()
+
+
+OWN_IMAGE = "images.invalid/app-made-up:" + "a" * 40
+OWN_PATH = "images.invalid%2Fapp-made-up%3A" + "a" * 40
+
+
+def test_an_images_id_is_read_and_none_is_given_for_one_docker_lacks(docker_api):
+    docker_api.replies += [(200, b'{"Id": "sha256:made-up"}'), (404, b"{}")]
+    docker = Docker(docker_api.path)
+    assert (docker.image_id(OWN_IMAGE), docker.image_id(OWN_IMAGE)) == ("sha256:made-up", None)
+    assert docker_api.asked[0][:2] == ("GET", f"{API}/images/{OWN_PATH}/json")
+
+
+def test_an_image_with_no_id_given_is_couldnt_check(docker_api):
+    docker_api.replies.append((200, b"{}"))
+    with pytest.raises(VendorFailed):
+        Docker(docker_api.path).image_id(OWN_IMAGE)
+
+
+@pytest.mark.parametrize(("listed", "used"), [(b'[{"Id": "x"}]', True), (b"[]", False)])
+def test_an_image_is_used_by_any_container_a_stopped_one_too(docker_api, listed, used):
+    docker_api.replies.append((200, listed))
+    assert Docker(docker_api.path).is_image_used(OWN_IMAGE) is used
+    asked = docker_api.asked[0][1]
+    assert asked.startswith(f"{API}/containers/json?all=1&filters=") and "ancestor" in asked
+
+
+@pytest.mark.parametrize(("used", "query"), [(True, "?force=1"), (False, "")])
+def test_an_image_that_may_be_in_use_is_never_removed_by_force(docker_api, used, query):
+    docker_api.replies.append((200, b"[]"))
+    Docker(docker_api.path).remove_image(OWN_IMAGE, used=used)
+    assert docker_api.asked[0][:2] == ("DELETE", f"{API}/images/{OWN_PATH}{query}")
+
+
+@pytest.mark.parametrize(
+    ("state", "health"),
+    [({"Running": True, "Health": {"Status": "unhealthy"}}, "unhealthy"), ({"Running": True}, "")],
+)
+def test_an_inspect_gives_a_containers_health_or_nothing_when_nothing_checks_it(
+    docker_api, state, health
+):
+    docker_api.replies.append((200, json.dumps({"Name": "/made-up", "State": state}).encode()))
+    found = Docker(docker_api.path).inspect("made-up")
+    assert found is not None and found.health == health
