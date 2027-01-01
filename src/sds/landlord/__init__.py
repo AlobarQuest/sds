@@ -41,20 +41,20 @@ the heartbeat is set up, and `/version` the commit it was built from. Each reque
 log line to stdout that holds no secret.
 On its schedules (`schedule`), it removes each launch past its time limit (`reaper`), probes the
 firewall (`launch_network`), holds the proxy at its address on each client's networks
-(`proxy_networks`) and off its landlord network (`proxy_off`), holds each app and database that a takeover's move names on its client's network
-(`moves`, `hold_moves`), reads Coolify's version until it's a tested one (`coolify_version`), asks
-whether Docker and Coolify reply (`health_checks`), copies its own state to a bucket of its own each
-night (`state_copy`), compares what runs with the approved release (`running_release`), and sends a
-heartbeat of its health, and one of that comparison, each to the address placed for it
-(`heartbeat`). Its tools: `change_list` puts a new list in place, whole, only
-when all of it is good, and names each problem; `issue_credential` writes a new credential to the
-file given, for the owner alone, and stores only its SHA-256, which rotates one client's credential
-alone; `take_over` keeps the list of what a takeover would take, and proves its databases' backups;
-`move_app` moves the app and its databases to the client's network at the commit that runs, writing
-the move's record, prints that record (`move_shown`), and puts them back (`put_back_app`);
-`restore_state` puts a copy of its own state back whole, or nothing of it; `restore` restores a
-record's backup into an empty database, and compares it with the backup's manifest. Those four
-answer passed, failed, or couldn't check.
+(`proxy_networks`) and off its landlord network (`proxy_off`), holds each app and database that a
+takeover's move names on its client's network (`moves`, `hold_moves`), reads Coolify's version until
+it's a tested one (`coolify_version`), asks whether Docker and Coolify reply (`health_checks`),
+copies its own state to a bucket of its own each night (`state_copy`), compares what runs with the
+approved release (`running_release`), and sends a heartbeat of its health, and one of that
+comparison, each to the address placed for it (`heartbeat`).
+Its tools: `change_list` puts a new list in place, whole, only when all of it is good, and names
+each problem; `issue_credential` writes a new credential to the file given, for the owner alone, and
+stores only its SHA-256, which rotates one client's credential alone; `take_over` keeps the list of
+what a takeover would take, and proves its databases' backups; `move_app` moves the app and its
+databases to the client's network at the commit that runs, writing the move's record, prints that
+record (`move_shown`), and puts them back (`put_back_app`); `restore_state` puts a copy of its own
+state back whole, or nothing of it; `restore` restores a record's backup into an empty database, and
+compares it with the backup's manifest. Those four answer passed, failed, or couldn't check.
 
 It runs outside every instance, as its own image (`python -m sds.landlord`), and no other area
 imports it: its code never ships in an instance.

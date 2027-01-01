@@ -278,8 +278,8 @@ def members_check(server: Server, settings: KitSettings, landlord: str) -> Resul
         on = server.members(names.landlord_network)
         if on - set(wanted) == {settings.server["proxy"]}:
             reason = (
-                f"{names.landlord_network} holds the proxy, which Coolify joins to it when it starts"
-                " the proxy, and the landlord takes off: wait a minute, and run this again"
+                f"{names.landlord_network} holds the proxy, which Coolify joins to it at the"
+                " proxy's start, and the landlord takes off: wait a minute, and run this again"
             )
             return Result(check, Answer.FAILED, reason)
         if on - set(wanted):

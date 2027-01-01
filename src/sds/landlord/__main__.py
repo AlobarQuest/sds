@@ -79,9 +79,10 @@ def schedules(
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
     the firewall's probe, the proxy's place on and off each client's networks, the hold of the
-    networks each takeover's move names, the read of Coolify's version until it's a tested one, the asks of whether Docker and Coolify reply, the check of the
-    running release, the heartbeat, and, when backups are set, the copy of its own state. Each has a
-    thread of its own, so none waits for a vendor another asks."""
+    networks each takeover's move names, the read of Coolify's version until it's a tested one, the
+    asks of whether Docker and Coolify reply, the check of the running release, the heartbeat, and,
+    when backups are set, the copy of its own state. Each has a thread of its own, so none waits for
+    a vendor another asks."""
     launches, checks = landlord.launches, landlord.checks
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
