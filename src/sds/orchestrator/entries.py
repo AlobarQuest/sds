@@ -148,7 +148,6 @@ class Happened(Entry):
 class WhyRotate(Enum):
     EXPOSED = "the secret is exposed"
     PAST_ITS_AGE = "the secret is past its rotation age"
-    # Read one release before it's written.
     THE_WARDEN_ASKED = "the Warden asked for it"
 
 
@@ -165,7 +164,6 @@ class SecretToRotate(Entry):
     nothing.
     """
 
-    # The Warden's is read one release before it's written.
     by_whom = frozenset({ActorKind.MODULE, ActorKind.WARDEN})
 
     client: str

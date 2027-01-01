@@ -77,6 +77,12 @@ resolves none of them, also once the secret is marked. For the client's own secr
 Warden out; for the other three they can't. For those, the Warden rotates it as below, and then tells the client to
 mark it.
 
+## Rotating every client's at once
+
+When more than one client's secrets may have been seen, or to renew them all, one command on the server rotates the
+ones SDS can, for each client in turn: [Rotating every client's secrets](server-run.md#rotating-every-clients-secrets).
+It doesn't tell a client that a secret is exposed, so report an exposure as above as well.
+
 ## Rotating the ones only the Warden can
 
 Each value is made and typed by a person, and never goes on a command line, into a file in a repository, or into a

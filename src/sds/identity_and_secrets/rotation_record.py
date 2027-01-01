@@ -2,8 +2,8 @@
 record: the one home of where they're kept (the Warden, 2026-12-03: in the work's record, not in
 settings). The old value's copy, and the old value's fingerprint. Whether the work's last switch
 left it unknown which value Change Manager holds, when its switch was done, whether a rotation
-hasn't ended, and whether one that hasn't has asked for its switch. `ROTATING` is what the scans of
-every rotation need of each.
+hasn't ended, whether one that hasn't has asked for its switch, and how one stands
+(`how_it_stands`). `ROTATING` is what the scans of every rotation need of each.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
@@ -12,6 +12,7 @@ may delete (rule 25) without importing a stage's code.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from typing import Final
 
 from sds.identity_and_secrets.landlord_replies import MODULE
@@ -174,8 +175,15 @@ def is_under_way(work: str, entries: Sequence[Entry], secret: str) -> bool:
 
 def switch_asked_at(entries: Sequence[Entry]) -> datetime | None:
     """When the last switch among `entries` was asked for, or None when none was."""
-    asks = [entry.at for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)]
+    asks = switches_asked_at(entries)
     return asks[-1] if asks else None
+
+
+def switches_asked_at(entries: Sequence[Entry]) -> tuple[datetime, ...]:
+    """When each switch among `entries` was asked for, in order."""
+    return tuple(
+        entry.at for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)
+    )
 
 
 def has_begun(entries: Sequence[Entry]) -> bool:
@@ -212,21 +220,61 @@ def switched_at(work: str, entries: Sequence[Entry]) -> datetime | None:
     return found
 
 
+class Stands(Enum):
+    """How a rotation stands. `STOPPED` isn't in its record: the command that shows one gives it
+    (`sds.instance.rotate_secret`), for one that hasn't ended, or wasn't asked for."""
+
+    ROTATED = "rotated"
+    FAILED = "failed"
+    NOT_ENDED = "not ended yet"
+    STOPPED = "the Warden's stop isn't clear"
+
+
+def how_it_stands(work: str, entries: Sequence[Entry]) -> tuple[Stands, str]:
+    """How the rotation `work` stands, and why, in words that repeat nothing the record holds.
+
+    Rotated is only one whose switch the module itself answered done, and whose work finished. One
+    that waits for a person, that was ended, or that finished with no switch is failed: it won't
+    rotate the secret by itself."""
+    place = where_it_stands(work, entries)
+    if place is None:
+        return Stands.NOT_ENDED, "it hasn't started"
+    at = place.stage.value
+    waits = (
+        (place.closed_by_the_warden, f"the Warden closed it at {at}"),
+        (place.ended is not None, f"it was cancelled at {at}"),
+        (place.stopped is not None, f"it's stopped at {at}"),
+        (place.stuck is not None, f"it's stuck at {at}"),
+        (place.held_unlifted is not None, f"it's held at {at}"),
+    )
+    failed = next((why for is_so, why in waits if is_so), None)
+    if failed is not None:
+        return Stands.FAILED, failed
+    if not place.finished:
+        return Stands.NOT_ENDED, f"it's at {at}"
+    if switched_at(work, entries) is None:
+        return Stands.FAILED, "it finished without a switch to a new value"
+    return Stands.ROTATED, ""
+
+
 @dataclass(frozen=True, kw_only=True)
 class Rotating:
-    """A rotation: its first entry, `opened`; whether it `has_begun`; when it last asked for its
-    switch, and when that was last answered done. `is_open` until it's finished, closed, or
-    cancelled, stopped or stuck work included. `under_way` until it has ended: one closed or
-    cancelled at Make or later goes on to Watch and report first. `may_begin` says that nothing
-    ended or stopped it."""
+    """A rotation: its first entry, `opened`; whether it `has_begun`; when it first asked for a
+    switch and when it last did, and when that was last answered done. `is_open` until it's
+    finished, closed, or cancelled, stopped or stuck work included. `under_way` until it has ended:
+    one closed or cancelled at Make or later goes on to Watch and report first. `may_begin` says
+    that nothing ended or stopped it. `rotated` says that it finished with its switch done
+    (`how_it_stands`)."""
 
     opened: SecretToRotate
     has_begun: bool
+    switch_first_asked_at: datetime | None
     switch_asked_at: datetime | None
     switched_at: datetime | None
     is_open: bool
     under_way: bool
     may_begin: bool
+    rotated: bool
 
     def may_be_switching(self, secret: str) -> bool:
         """Whether it's a rotation of `secret` that has asked for its switch and hasn't ended. From
@@ -239,15 +287,17 @@ def _rotating(work: str, entries: Sequence[Entry]) -> Rotating | None:
     opened = rotation_of(work, entries)
     if opened is None:
         return None
-    place = where_it_stands(work, entries)
+    place, asks = where_it_stands(work, entries), switches_asked_at(entries)
     return Rotating(
         opened=opened,
         has_begun=has_begun(entries),
+        switch_first_asked_at=asks[0] if asks else None,
         switch_asked_at=switch_asked_at(entries),
         switched_at=switched_at(work, entries),
         is_open=place is None or not (place.finished or place.ended is not None),
         under_way=is_under_way(work, entries, opened.secret),
         may_begin=place is None or (place.ended is None and place.stopped is None),
+        rotated=how_it_stands(work, entries)[0] is Stands.ROTATED,
     )
 
 

@@ -564,6 +564,52 @@ check:
 
 Each place, and its answer, is a line in the instance's log, with no value in it.
 
+## Rotating every client's secrets
+
+One command rotates the secrets SDS makes for itself, for every client on the server, one client at a time. Run it
+on the server, as root, from the repository's root, at the commit the instances run:
+
+```sh
+.venv/bin/python deploy/server/rotate_every_client.py --by "<the Warden's name>"
+```
+
+It takes the clients in order of name. For each, it asks the instance to rotate one secret, waits until that has
+ended, and goes to the next. A rotation takes about five minutes, so allow ten for each client, and up to half an
+hour for a secret that has to try again. Run it where a lost connection doesn't end it, such as in `tmux`.
+
+**It stops at the first secret that isn't rotated,** and starts nothing after it. It asks nothing of a client whose
+[Warden's stop](#the-wardens-stop) is set, and stops there: that includes a client the kit has only begun to set up,
+whose stop nobody has cleared yet. The put-back pass goes on while it waits.
+
+It prints one JSON line for each client, with each secret's `answer`, the `reason`, and `work`, the rotation's name
+in the client's record. The last line is the run's, and `not_reached` names each client it didn't get to.
+
+| A client's `answer` | What it means | What to do |
+|---|---|---|
+| `rotated` | Each secret has a new value in use, and its work finished | Nothing |
+| `failed` | A rotation is stuck, stopped, held, closed, or cancelled, or it finished without a new value | [A rotation that's stuck](exposed-secret.md#a-rotation-thats-stuck) |
+| `couldn't check` | The Warden's stop is set, the instance couldn't be asked, or the rotation didn't end in half an hour. It may still be going | Read `reason`, and mend that |
+| `not reached` | Nothing was asked of it | Go on, as below |
+
+It exits 0 when every client's are rotated, 1 when one failed, and 3 when it couldn't check, as on a server with no
+client.
+
+**To go on after a stop,** mend the cause, and run it again with the `ask` its lines gave:
+
+```sh
+.venv/bin/python deploy/server/rotate_every_client.py --by "<the Warden's name>" --ask "<the ask>"
+```
+
+It finds what was rotated since that ask, and rotates only the rest. Without `--ask` it's a new ask, and rotates
+every secret again. A rotation that was closed or cancelled, or that finished without a new value, stays failed
+under its own ask, so after that, start a new one. If the command was cut off before it printed a line, the ask is in the name of the rotation it started, on
+the Warden's list in Change Manager.
+
+**What it doesn't rotate.** The run's line names them: `only_the_warden_rotates` holds the instance's alert-hub
+token, its Bitwarden token, and its landlord credential, and `only_the_client_rotates` the client's model key.
+[Rotating the ones only the Warden can](exposed-secret.md#rotating-the-ones-only-the-warden-can) says how. The
+landlord's own secrets aren't a client's, so it doesn't name them.
+
 ## The login service's sign-out
 
 Signing out ends Change Manager's own session. The login service keeps its own, so the next person
