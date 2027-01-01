@@ -109,7 +109,7 @@ def test_rule_21_an_instance_back_only_past_the_limit_is_asked_for_nothing(every
     """The limit falls between two looks."""
     every[SECOND].answers = [RESTARTS] * 60
 
-    assert every.run(limit=595)[0] == 3
+    assert every.run(limit=605)[0] == 3
     assert len(every[SECOND].asked) == 60 and every[SECOND].record.works() == ()
 
 
@@ -126,13 +126,14 @@ def takes(every, client, at_look, seconds):
 
 
 def test_rule_21_a_command_is_given_no_more_than_whats_left_of_the_limit(every):
+    """With 15 seconds left it's given those. With 5 it isn't run: it couldn't end in them."""
     every[SECOND].idle = True
     takes(every, SECOND, 2, COMMAND_LIMIT)
 
-    assert every.run(limit=COMMAND_LIMIT + 2 * LOOK_EVERY + 5)[0] == 3
+    code, clients, _ = every.run(limit=COMMAND_LIMIT + 2 * LOOK_EVERY + 15)
 
-    assert every[SECOND].given == [COMMAND_LIMIT, COMMAND_LIMIT, 5]
-    assert every.clock.seconds == COMMAND_LIMIT + 2 * LOOK_EVERY + 5
+    assert every[SECOND].given == [COMMAND_LIMIT, COMMAND_LIMIT, 15]
+    assert code == 3 and clients[SECOND]["reason"].endswith("it hasn't started")
 
 
 def test_rule_21_a_secret_shown_rotated_past_the_limit_is_rotated(every):

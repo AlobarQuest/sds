@@ -578,7 +578,7 @@ on the server, as root, from the repository's root, at the commit the instances 
 
 It takes the clients in order of name. For each, it asks the instance to rotate one secret, waits until that has
 ended, and goes to the next. A rotation takes about five minutes, so allow ten for each client, and up to half an
-hour for a secret that has to try again. No look starts past that half hour, but the reply to the last one can come
+hour for a secret that has to try again. No look starts after that half hour, but the reply to the last one can come
 after it, and a secret it says is rotated counts as rotated. Run it where a lost connection doesn't end it, such as
 in `tmux`.
 
@@ -588,8 +588,9 @@ whose stop nobody has cleared yet. The put-back pass goes on while it waits.
 
 **A stop set while it runs** ends the wait for that client's rotation, which the instance itself holds back once it has
 the stop. A stop set during a client's last secret also holds back the next client, even when that secret was rotated:
-the client's line then says `rotated`, and the run's line says `couldn't check` and where it stopped. Each client has a
-switch of its own, so a stop set on another client is found when its turn comes.
+the client's line then says `rotated`, and the run's line says `couldn't check` and where it stopped. Going on
+needs that stop cleared first. Each client has a switch of its own, so a stop set on another client is found when its
+turn comes.
 
 Each command names the client it's for. An instance whose settings name another client refuses it and starts nothing,
 and the run stops there.

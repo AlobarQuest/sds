@@ -13,9 +13,10 @@ Each look is a command of its own, so an instance that restarts is looked at aga
 secret's time limit.
 
 It stops at the first secret that isn't rotated, whether that failed, couldn't be checked, or ran
-past the limit, and starts nothing after it. No look starts past the limit, and a command is given
-no more than the time that's left. Docker holds each wait for output to that, and not the whole
-command, so a reply can still come late. One that says the rotation ended counts: it's the record's.
+past the limit, and starts nothing after it. No look starts in the limit's last seconds, or after
+it, and a command is given no more than the time that's left. Docker holds each wait for output to
+that, and not the whole command, so a reply can still come late. One that says the rotation ended
+counts: it's the record's.
 
 It asks nothing of a client whose Warden's stop is set, and stops there (rule 35). It reads the
 server's switch before each ask, after each look that didn't show the end, and once more before it
@@ -68,12 +69,15 @@ COMMAND: Final = "/app/.venv/bin/sds-rotate-secret"
 # secret, or go round again.
 LIMIT: Final = 1800.0
 LOOK_EVERY: Final = 10.0
+# A look with fewer seconds left than this isn't started: it couldn't end in them.
+LEAST_LOOK: Final = 10.0
 # Seconds for one command: an ask reads every rotation the record holds.
 COMMAND_LIMIT: Final = 300.0
 SAID_CAP: Final = 64 * 1024
 # The exit codes that no later look would change: a refusal, and a command that can't be run.
 FOR_GOOD: Final = {
-    2: "the instance refused the command, as it does when its settings are another client's",
+    2: "the instance refused the command: its settings may be another client's, or its release"
+    " another",
     126: "the instance can't run the command",
     127: "the instance doesn't have the command, so its release is older than this",
 }
@@ -185,7 +189,7 @@ class Run:
     def _rotated(self, client: str, secret: str) -> OneSecret:
         """Asks for the secret's rotation, and looks until it ends or the limit has passed."""
         end, work, why = self.now() + self.limit, "", ""
-        while (left := end - self.now()) > 0:
+        while (left := end - self.now()) >= LEAST_LOOK:
             if not work and not self._is_clear(client):
                 return OneSecret(secret, Outcome.COULDNT_CHECK, reason=Stands.STOPPED.value)
             try:
@@ -204,7 +208,7 @@ class Run:
             # looked at again. One that doesn't have the server's stop yet may say that it goes on.
             if not self._is_clear(client):
                 return OneSecret(secret, Outcome.COULDNT_CHECK, work, Stands.STOPPED.value)
-            self.sleep(max(0.0, min(LOOK_EVERY, end - self.now())))
+            self.sleep(LOOK_EVERY)
         late = f"it didn't end within {self.limit / 60:g} minutes: {why}"
         return OneSecret(secret, Outcome.COULDNT_CHECK, work, late)
 
