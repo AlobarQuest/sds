@@ -328,7 +328,11 @@ def test_rule_30_a_body_naming_a_key_twice_nesting_too_deep_or_holding_nan_isnt_
 def test_rule_30_a_file_read_whose_reply_isnt_that_file_is_couldnt_check(
     reader, github, made, changed
 ):
-    found = {"type": "file", "path": "Dockerfile", "sha": "d" * 40} | changed
+    whole = {"size": 4, "encoding": "base64", "content": "RlJPTQ=="}
+    found = {"type": "file", "path": "Dockerfile", "sha": "d" * 40} | whole
+    github.on(f"{made.REPO}/contents/Dockerfile", found, ref=made.COMMIT)
+    assert reader.text_at(made.COMMIT, "Dockerfile").value == "FROM"
+    found |= changed
     github.on(f"{made.REPO}/contents/Dockerfile", found, ref=made.COMMIT)
     assert reader.text_at(made.COMMIT, "Dockerfile").answer is Read.COULDNT_CHECK
 

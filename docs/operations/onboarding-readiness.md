@@ -69,5 +69,5 @@ workflow.
 
 **A Dockerfile has to build without BuildKit,** since the landlord builds a member's app with Docker's classic builder
 ([what it can't use](onboarding-samples.md#a-dockerfile)). One that needs it fails Deploy, and the report names the line.
-One that can't be judged is couldn't check. This holds for an app SDS is to take over too. A member already onboarded
+One that can't be judged, such as one longer than 65,536 characters, is couldn't check. This holds for an app SDS is to take over too. A member already onboarded
 isn't affected.

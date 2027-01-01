@@ -1,8 +1,10 @@
 """What needs BuildKit in a Dockerfile, which Docker's classic builder can't build as written."""
 
+import time
+
 import pytest
 
-from sds.checks.classic_builder import classic_build
+from sds.checks.classic_builder import MOST_CHARACTERS, classic_build
 from sds.checks.result import Answer
 
 FROM = "FROM registry.example.test/made-up/node@sha256:" + "ab" * 32 + "\n"
@@ -75,3 +77,48 @@ def test_the_escape_a_directive_names_is_the_one_that_goes_on():
 @pytest.mark.parametrize("text", ["", "# made up\n", "RUN true\n", f"# escape=x\n{FROM}", "\x00"])
 def test_what_isnt_a_dockerfile_couldnt_be_checked(text):
     assert classic_build(text).answer is Answer.COULDNT_CHECK
+
+
+def sized(begins, repeated, size=MOST_CHARACTERS):
+    """A Dockerfile of `size` characters: `begins`, and then `repeated` over and over."""
+    text = FROM + begins
+    return (text + repeated * (size // len(repeated) + 1))[:size]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        sized("RUN ", "a "),
+        sized("RUN ", "a"),
+        sized("RUN ", "\\\n"),
+        sized("", "ONBUILD "),
+        sized("ADD ", "https://.git"),
+        "# made=a" + " " * (MOST_CHARACTERS - 9) + "x",
+    ],
+    ids=["short words", "one word", "lines that go on", "chained", "addresses", "a comment"],
+)
+def test_the_largest_dockerfile_is_judged_at_once(text):
+    """A client's own file is judged in the landlord's process, so none may hold it up."""
+    before = time.thread_time()
+    classic_build(text)
+    assert time.thread_time() - before < 0.25
+
+
+def test_a_dockerfile_past_the_most_judged_couldnt_be_checked():
+    assert classic_build(sized("RUN ", "a ")).answer is Answer.PASSED
+    found = classic_build(sized("RUN ", "a ", MOST_CHARACTERS + 1))
+    assert found.answer is Answer.COULDNT_CHECK
+    assert str(MOST_CHARACTERS) in found.reason
+
+
+@pytest.mark.parametrize(
+    ("text", "answer"),
+    [
+        (f"ARG TARGETARCH=amd64\n{FROM}ARG TARGETARCH\n", Answer.PASSED),
+        (f"{FROM}ARG TARGETARCH=amd64\n{FROM}ARG TARGETARCH\n", Answer.FAILED),
+        (f"{FROM}ARG TARGETARCH=amd64\nFROM a-$TARGETARCH\n", Answer.FAILED),
+    ],
+    ids=["before every stage", "in another stage", "in a stage before the FROM"],
+)
+def test_a_default_holds_for_the_stages_after_it_only_from_before_them(text, answer):
+    assert classic_build(text).answer is answer

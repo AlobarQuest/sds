@@ -17,9 +17,13 @@ word, which would build another image than the one written:
 - A `# syntax=` line that names another frontend than Docker's own. Docker's own is a comment to it,
   and what it would add is found by the above.
 
-Each holds in an `ONBUILD` too. What an image the Dockerfile starts from has in its own `ONBUILD`
-isn't seen here. The reasons name the line and what it uses, in this module's words, never the
-file's text.
+Each holds in an `ONBUILD` too, but for one chained in another, which Docker refuses itself. What an
+image the Dockerfile starts from has in its own `ONBUILD` isn't seen here. The reasons name the line
+and what it uses, in this module's words, never the file's text.
+
+A text past `MOST_CHARACTERS` isn't judged, and is couldn't check: the landlord judges a client's
+own file in its own process, outside any build's limits, so this has to be quick for every file
+(rule 21).
 """
 
 import re
@@ -30,8 +34,10 @@ from typing import Final
 from sds.checks.result import Answer, Result
 
 CHECK: Final = "the Dockerfile"
+# The most of a Dockerfile that's judged: many times the longest one a person writes.
+MOST_CHARACTERS: Final = 65536
 ESCAPES: Final = frozenset({"\\", "`"})
-DIRECTIVE: Final = re.compile(r"#\s*([A-Za-z][A-Za-z0-9]*)\s*=\s*(.+?)\s*")
+DIRECTIVE: Final = re.compile(r"#\s*([A-Za-z][A-Za-z0-9]*)\s*=\s*(.+)")
 DOCKERS_FRONTEND: Final = re.compile(
     r"(?:docker\.io/)?docker/dockerfile(?:-upstream)?(?:[:@][\w.:@-]+)?"
 )
@@ -51,6 +57,9 @@ VARIABLE: Final = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
 def classic_build(text: str) -> Result:
     """Passed when the classic builder builds the Dockerfile `text` as it's written; failed when it
     needs BuildKit, with each thing that does; couldn't check for a text that isn't one."""
+    if len(text) > MOST_CHARACTERS:
+        why = f"the Dockerfile is past {MOST_CHARACTERS} characters, the most that's judged"
+        return Result(CHECK, Answer.COULDNT_CHECK, why)
     escape, syntax = "\\", None
     text = text.removeprefix("\ufeff")
     for name, value in _directives(text):
@@ -68,7 +77,9 @@ def classic_build(text: str) -> Result:
     for number, instruction in _instructions(text, escape):
         word, _, rest = instruction.partition(" ")
         has_a_stage = has_a_stage or word.upper() == "FROM"
-        found += [f"line {number} {why}" for why in _needs(word.upper(), rest, escape, given)]
+        # A default given in a stage holds in that stage alone, and for no `FROM`.
+        takes = set(given) if has_a_stage else given
+        found += [f"line {number} {why}" for why in _needs(word.upper(), rest, escape, takes)]
     if found:
         return Result(CHECK, Answer.FAILED, f"it needs BuildKit: {'; '.join(found)}")
     if not has_a_stage:
@@ -104,11 +115,12 @@ def _instructions(text: str, escape: str) -> Iterator[tuple[int, str]]:
 
 
 def _needs(word: str, rest: str, escape: str, given: set[str]) -> Iterator[str]:
-    """What the instruction `word` with `rest` after it needs BuildKit for. `given` holds the
-    arguments an `ARG` has given a default, and takes this one's."""
+    """What the instruction `word` with `rest` after it needs BuildKit for. `given` holds
+    BuildKit's arguments that an `ARG` before every stage has given a default, and takes this one's."""
     if word == "ONBUILD":
         inner, _, after = " ".join(rest.split(maxsplit=1)).partition(" ")
-        yield from _needs(inner.upper(), after, escape, given)
+        if inner.upper() != "ONBUILD":
+            yield from _needs(inner.upper(), after, escape, given)
         return
     words = _words(rest, escape)
     if word == "RUN" or word in COPIES:
@@ -135,12 +147,15 @@ def _not_built(word: str, words: list[str]) -> Iterator[str]:
 
 
 def _not_given(words: list[str], given: set[str]) -> Iterator[str]:
-    """Each argument that an `ARG` leaves for BuildKit to give. One with a default joins `given`."""
+    """Each of BuildKit's arguments that an `ARG` leaves for it to give. One with a default joins
+    `given`."""
     for each in words:
         name, default, _ = each.partition("=")
+        if name not in BUILDKITS_ARGUMENTS:
+            continue
         if default:
             given.add(name)
-        elif name in BUILDKITS_ARGUMENTS:
+        elif name not in given:
             yield f"takes {name}, which only BuildKit gives"
 
 
@@ -152,16 +167,22 @@ def _named(option: str) -> str:
 
 def _words(line: str, escape: str) -> list[str]:
     """`line`'s words, as a shell splits them, each as it's written, quotes and all."""
-    words, word, quote, escaped = [], "", "", False
+    words: list[str] = []
+    word: list[str] = []
+    quote, escaped = "", False
     for each in line:
+        if not escaped and not quote and each.isspace():
+            if word:
+                words.append("".join(word))
+            word = []
+            continue
+        word.append(each)
         if escaped:
-            word, escaped = word + each, False
+            escaped = False
         elif each == escape and quote != "'":
-            word, escaped = word + each, True
+            escaped = True
         elif quote:
-            word, quote = word + each, "" if each == quote else quote
-        elif each.isspace():
-            words, word = [*words, word] if word else words, ""
-        else:
-            word, quote = word + each, each if each in "\"'" else ""
-    return [*words, word] if word else words
+            quote = "" if each == quote else quote
+        elif each in "\"'":
+            quote = each
+    return [*words, "".join(word)] if word else words
