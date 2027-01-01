@@ -27,8 +27,8 @@ process's user alone (D-168's shape), read at each ask.
   containers call, such as the login service's, a JSON list, empty when there's none
   (`client_names`). A client's list can't give one of them (`held_twice`).
 - `SDS_LANDLORD_PROXY`: the shared proxy's container, which the landlord holds at its fixed address
-  on each client's networks (`proxy_networks`); `DEFAULT_PROXY`, Coolify's own name for it, when
-  unset.
+  on each client's networks (`proxy_networks`), and off its landlord network (`proxy_off`);
+  `DEFAULT_PROXY`, Coolify's own name for it, when unset.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
   logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
   `DEFAULT_LOGS_CAPS` when unset.

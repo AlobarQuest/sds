@@ -19,7 +19,7 @@ from typing import Any, Final
 from kit_clients import keep_place, places, settings_file
 from kit_derived import landlords_own, planned_part, read_settings, whole_list
 from kit_landlord import check_the_part, clients_on
-from kit_networks import CLIENT_LABEL, check_not_anothers
+from kit_networks import check_not_anothers
 from kit_run import Kit, StopRun, couldnt_check, failed
 from kit_settings import CLIENTS_SUBNETS, LANDLORD, READERS, KitSettings
 from kit_timer import earlier_settings_file
@@ -28,6 +28,7 @@ from sds.checks.result import Answer, Result
 from sds.instance.settings import SettingsRefusedError
 from sds.landlord.client_list import good_clients
 from sds.landlord.clients import ListError
+from sds.landlord.network_labels import CLIENT_LABEL
 from sds.landlord.vendors import VendorFailed
 
 CHECK: Final = "clients on the server"

@@ -9,7 +9,8 @@ places a new one. The health answer shows it, and the heartbeat sends what both 
 (`health_of`), so an old one, or one whose time isn't known, is an alert.
 
 So is the hold of the networks each takeover's move names (`hold_moves`): a failed one, or a move's
-damaged record, is one client's, and mustn't make the landlord not ready for the others."""
+damaged record, is one client's, and mustn't make the landlord not ready for the others. And so is
+whether the proxy is off each client's landlord network (`proxy_off`), for the same reason."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -48,9 +49,9 @@ def ages_of(landlord: Landlord) -> Result:
 
 
 def health_of(landlord: Landlord) -> Result:
-    """What the heartbeat sends: the readiness, each client's credential's age, and the hold of the
-    moves' networks."""
-    beside = (ages_of(landlord), landlord.moves.look())
+    """What the heartbeat sends: the readiness, each client's credential's age, the hold of the
+    moves' networks, and whether the proxy is off the landlord networks."""
+    beside = (ages_of(landlord), landlord.moves.look(), landlord.proxy_off.look())
     return _whole("the landlord's health", readiness_of(landlord).whole, *beside)
 
 

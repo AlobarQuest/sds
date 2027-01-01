@@ -192,8 +192,9 @@ A run with nothing left to do changes nothing, so running it again is always saf
   with no restart of the landlord.
 
 A restart of the server needs no run: the boot service puts [the firewall](#the-firewall) back, and
-Docker keeps its containers' files and networks. Nor does a restart of the proxy: the landlord puts it
-back on each client's networks, at its fixed address, within a minute.
+Docker keeps its containers' files and networks. Nor does a restart of the proxy. Coolify makes a new
+one then, and joins it to every network that a container of its own is on, `sds-<client>-landlord` too. The
+landlord takes it off that one, and puts it at its fixed address on the client's other two, within a minute.
 
 A secret already placed is never replaced, since a rotation may have placed a newer one. To place a
 new value, change it in Bitwarden, and then delete the file from the container: the next put-back pass places
@@ -207,7 +208,9 @@ Bitwarden ID for is a person's to place again.
 ```
 
 It checks that nothing else uses the reserved range, that the client fits beside the server's other
-clients (`clients on the server`), and that the client's landlord network holds the landlord and that client's instance and nothing else. Until both have joined, it's couldn't check. It
+clients (`clients on the server`), and that the client's landlord network holds the landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
+Straight after the proxy or the landlord starts, the proxy may still be on that network, which is failed: wait a
+minute, and run it again. The check
 gives three answers for [the put-back pass](#the-put-back-pass) too.
 
 ## The put-back pass
@@ -765,6 +768,18 @@ The proxy has one fixed address on each of the first two, the last in the subnet
 other container one from the subnet's lower half, so none takes it. Launches' networks are cut from
 `launch_subnet`, which holds nothing else. No network has IPv6, which the firewall's rules don't cover.
 
+Each time Coolify starts the proxy, by a restart of it or because it was gone, it joins it to
+`sds-<client>-landlord` too, since the landlord and the instance are containers of Coolify's. The landlord looks every
+30 seconds and takes it off. It knows the network by the two labels the kit gives it, `sds.client` and
+`sds.network`, and leaves one it isn't sure of alone. `/health/ready` gives `proxy_off`, which changes no
+status, and the heartbeat counts it:
+
+- `failed`: the proxy is still on such a network, or no pass has finished in the last 5 minutes.
+- `couldn't check`: no pass has finished yet, something couldn't be read, or a client on the list hasn't exactly
+  one network with its labels.
+
+`docker logs <landlord>` gives the reason, with the network or the client.
+
 No network holds two clients' instances, and the landlord alone is on every client's landlord network. The instance and the landlord call each other over plain
 HTTP by their containers' names there, and the landlord checks the credential at every ask.
 
@@ -780,7 +795,8 @@ the record, before deleting it. First take out the put-back pass, so that nothin
    `<client>-record`, and the service `sds-landlord`, each with its volumes. Then delete the two
    destinations, and the projects `sds-<client>` and `sds-landlord`.
 2. The networks, for each of the first two:
-   `docker network disconnect <network> <proxy>`. Then
+   `docker network disconnect <network> <proxy>`. With the landlord gone, nothing takes the proxy off the third,
+   so do the same there if the proxy is on it. Then
    `docker network rm sds-<client>-apps sds-<client>-instance sds-<client>-landlord`.
 3. The firewall, last, since a launch's network must never stand without it:
    `systemctl disable sds-firewall.service`; delete `/etc/systemd/system/sds-firewall.service` and
@@ -796,7 +812,7 @@ and pause the put-back pass while you work. Take the client's part, `[clients.<c
 with [the command](#changing-the-landlords-list). Take a copy of its record. In Coolify, delete the client's
 members' apps and databases, `<client>-change-manager`, `<client>-instance`, and `<client>-record`, each with its
 volumes, and then its two destinations and the project `sds-<client>`, but not `sds-landlord`. Disconnect the landlord from `sds-<client>-landlord` and the proxy from the
-other two, and delete the three networks and `/opt/sds/<client>`. In step 5, take only what's this client's alone.
+other two, and from that one too if it's on it, and delete the three networks and `/opt/sds/<client>`. In step 5, take only what's this client's alone.
 Then run the kit for a client that stays, which takes the rules for the other's apps out, and resume the pass.
 The landlord's own records of what it created for the client stay, so ask the Warden before the same client is put
 on this server again.

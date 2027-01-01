@@ -42,6 +42,8 @@ OTHERS = {
     "credential_ages": "couldn't check",
     "state_backup": "no backup",
     "moves_held": "passed",
+    # These clients have no landlord network, which changes no status.
+    "proxy_off": "couldn't check",
 }
 
 

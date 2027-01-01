@@ -23,13 +23,12 @@ from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
 from sds.landlord.launch_network import LINK_LOCAL, PRIVATE
 from sds.landlord.launches import LABEL as LAUNCH
+from sds.landlord.network_labels import CLIENT_LABEL, LANDLORDS, PURPOSE_LABEL
 from sds.landlord.proxy_networks import hold, others_range
 from sds.landlord.vendors import VendorFailed
 
 HERE: Final = Path(__file__).parent
-CLIENT_LABEL: Final = "sds.client"
-PURPOSE_LABEL: Final = "sds.network"
-APPS, LANDLORDS = "apps", "landlord"
+APPS: Final = "apps"
 # What Docker names a network's bridge on the server, before the start of the network's id.
 BRIDGE: Final = "br-"
 ID_SHOWN: Final = 12
@@ -277,6 +276,12 @@ def members_check(server: Server, settings: KitSettings, landlord: str) -> Resul
     wanted = {landlord: settings.images[LANDLORD], names.instance: settings.images[INSTANCE]}
     try:
         on = server.members(names.landlord_network)
+        if on - set(wanted) == {settings.server["proxy"]}:
+            reason = (
+                f"{names.landlord_network} holds the proxy, which Coolify joins to it at the"
+                " proxy's start, and the landlord takes off: wait a minute, and run this again"
+            )
+            return Result(check, Answer.FAILED, reason)
         if on - set(wanted):
             return Result(check, Answer.FAILED, f"{names.landlord_network} holds another container")
         if set(wanted) - on:

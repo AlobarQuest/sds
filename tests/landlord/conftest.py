@@ -34,6 +34,8 @@ from sds.landlord.heartbeat import Heartbeat
 from sds.landlord.hold_moves import MoveHolder
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
+from sds.landlord.network_labels import CLIENT_LABEL, LANDLORDS, PURPOSE_LABEL
+from sds.landlord.proxy_off import ProxyOff
 from sds.landlord.release_note import RELEASE_NOTE
 from sds.landlord.running_release import RunningRelease
 from sds.landlord.server import Landlord, landlord_server
@@ -45,7 +47,7 @@ from sds.landlord.vendors import (
     VendorFailed,
 )
 from sds.modules.github.branch_writer import blob_id
-from tests.fakes.docker.conftest import FakeDocker
+from tests.fakes.docker.conftest import FakeDocker, FakeProxy
 from tests.fakes.github.conftest import archive_of
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -54,6 +56,11 @@ BUILT_FROM = "89abcdef0123456789abcdef0123456789abcdef"
 EXPIRES = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
 # The proxy's container, made up.
 PROXY = "made-up-proxy"
+# Each client's landlord network, as the kit makes it.
+LANDLORD_NETWORKS = {
+    f"{client}-landlord": (subnet, {CLIENT_LABEL: client, PURPOSE_LABEL: LANDLORDS})
+    for client, subnet in (("client-a", "10.240.249.0/24"), ("client-b", "10.240.248.0/24"))
+}
 # The public names the server's proxy serves that SDS's own containers call.
 SERVED_HERE = ("id.example.test",)
 LAUNCH_DNS = ("1.1.1.1", "1.0.0.1")
@@ -293,6 +300,7 @@ def running_landlord(
             Heartbeat(PlacedFile(tmp_path / "release-heartbeat-address"), nowhere),
             launches.now,
         ),
+        proxy_off=ProxyOff(launches.docker, PROXY, listed, seconds),
         moves=MoveHolder(tmp_path / "state", listed, launches, no_starts, seconds),
         backups=backups,
         migrations=migrations,
@@ -311,6 +319,12 @@ def running_landlord(
         thread.join(timeout=10)
 
 
+def add_landlord_networks(docker, proxy=PROXY):
+    """Each client's landlord network, and the proxy, on a network of Coolify's alone."""
+    docker.networks_ |= LANDLORD_NETWORKS
+    docker.others[proxy] = FakeProxy({"coolify": IPv4Address("10.0.1.9")})
+
+
 def check_all_but_the_firewall(served):
     """What a landlord's schedules find of what they check in one pass, but the firewall's probe."""
     served.coolifys_version.look()
@@ -318,6 +332,7 @@ def check_all_but_the_firewall(served):
     served.checks.coolify.ask_on_schedule()
     served.checks.reaper.finished()
     served.moves.hold_on_schedule()
+    served.proxy_off.take_off()
 
 
 @pytest.fixture

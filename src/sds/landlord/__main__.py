@@ -35,6 +35,7 @@ from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
 from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
+from sds.landlord.proxy_off import ProxyOff
 from sds.landlord.r2 import R2
 from sds.landlord.readiness import health_of
 from sds.landlord.reaper import reap_every
@@ -77,14 +78,15 @@ def schedules(
     settings: Settings, landlord: Landlord, stop: threading.Event
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
-    the firewall's probe, the proxy's place on each client's networks, the hold of the networks each
-    takeover's move names, the read of Coolify's
-    version until it's a tested one, the asks of whether Docker and Coolify reply, the check of the
-    running release, the heartbeat, and, when backups are set, the copy of its own state. Each has a
-    thread of its own, so none waits for a vendor another asks."""
+    the firewall's probe, the proxy's place on and off each client's networks, the hold of the
+    networks each takeover's move names, the read of Coolify's version until it's a tested one, the
+    asks of whether Docker and Coolify reply, the check of the running release, the heartbeat, and,
+    when backups are set, the copy of its own state. Each has a thread of its own, so none waits for
+    a vendor another asks."""
     launches, checks = landlord.launches, landlord.checks
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
+    takes_off = landlord.proxy_off.take_off
     version = landlord.coolifys_version.look_on_schedule
     moves = landlord.moves.hold_on_schedule
     release = landlord.running_release.check_on_schedule
@@ -104,7 +106,9 @@ def schedules(
         *copying,
         partial(reap_every, launches, stop, checks.reaper.finished),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
-        partial(every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", holds),
+        partial(
+            every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", takes_off, holds
+        ),
         partial(every, LOOK_EVERY_S, stop, "a hold of the moves' networks failed", moves),
         partial(every, READ_EVERY_S, stop, "a read of Coolify's version failed", version),
         partial(every, asks, stop, "an ask of Docker failed", checks.docker.ask_on_schedule),
@@ -177,6 +181,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             launches,
             partial(started_containers, str(settings.docker_socket)),
         ),
+        proxy_off=ProxyOff(docker, settings.proxy, clients),
         backups=backups,
         migrations=settings.migrations,
         state_copies=None

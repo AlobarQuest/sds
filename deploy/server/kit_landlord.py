@@ -27,7 +27,7 @@ from kit_derived import (
     landlords_part,
     whole_list,
 )
-from kit_networks import CLIENT_LABEL, HERE, LANDLORDS, PURPOSE_LABEL, join
+from kit_networks import HERE, join
 from kit_run import (
     EXEC_CAP,
     EXEC_LIMIT,
@@ -49,6 +49,7 @@ from sds.instance.places import PLACED
 from sds.landlord.client_list import KEPT
 from sds.landlord.clients import ListError, Share
 from sds.landlord.coolify import DIGEST
+from sds.landlord.network_labels import CLIENT_LABEL, LANDLORDS, PURPOSE_LABEL
 from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP
 from sds.landlord.vendors import VendorFailed
 
