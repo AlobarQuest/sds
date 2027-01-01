@@ -12,9 +12,11 @@ run by the hosting, and a few kept to go back to.
   commit was asked for changes nothing, and is couldn't check. So one left waiting by a caller that
   gave up never puts back what was just replaced.
 - A deploy names the image in the hosting and has it started. It's started only once every running
-  container of the app's has the built image's id and no deployment of it is under way, looked for
-  `RUNS_WITHIN_S` seconds at most; otherwise it's couldn't check. An image that runs already is
-  started with nothing built or restarted, and is only named again if the hosting names another.
+  container of the app's has the built image's id and isn't unhealthy or still starting by its
+  health check, and no deployment of it is under way, looked for `RUNS_WITHIN_S` seconds at most;
+  otherwise it's couldn't check (rule 9). Coolify leaves the version before running until the new
+  one passes its check (`coolify`). An image that runs already is started with nothing built or
+  restarted, once it's healthy, and is only named again if the hosting names another.
 - The reaper keeps each app's newest `KEPT_IMAGES`. It removes an older one only when no container
   uses it, the hosting doesn't name it, and nothing is being done for the app or its client.
 """
@@ -29,6 +31,7 @@ from sds.checks.result import Answer
 from sds.landlord.app_sources import OwnApp, own_apps
 from sds.landlord.app_standing import containers_of
 from sds.landlord.clients import Client, Repository
+from sds.landlord.docker_moving import HEALTHY
 from sds.landlord.image_builds import Build, build_image, claimed, remove_named, text_in
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -53,6 +56,8 @@ BUILT_AT_LABEL: Final = f"{LABEL}.built-at"
 KEPT_IMAGES: Final = 3
 # How long a deploy looks for the built image to run.
 RUNS_WITHIN_S: Final = 300.0
+# The health of a container that's well, in Docker's word: nothing checks it, or it's healthy.
+WELL: Final = frozenset({"", "none", HEALTHY})
 WHOSE: Final = "an app's"
 NOT_PLAIN: Final = "the commit holds no Dockerfile that's a plain file of text"
 ANOTHER_ASKED: Final = "another commit was asked for since, so this one isn't deployed"
@@ -77,21 +82,19 @@ def deploy_own(
         image = own.image(commit)
         # Read first, so an app that Coolify doesn't run an image for is built and changed by none.
         named = hosting.app_image(own.uuid)
-        built = launches.docker.image_id(image)
+        built, runs_already = launches.docker.image_id(image), False
         if built is None:
             with claimed(launches, own.build, own.client, client, limits):
                 built = _built(launches, limits, own, repository, commit)
             _check_still_asked_for(launches, own, commit)
-        elif _why_not_running(launches.docker, hosting, own, built) is None:
-            if named != image:
-                hosting.name_image(own.uuid, commit)
-            return
-        hosting.name_image(own.uuid, commit)
-        hosting.start(own.uuid)
+        else:
+            runs_already = _why_not_running(launches.docker, hosting, own, built) is None
+        if not runs_already or named != image:
+            hosting.name_image(own.uuid, commit)
+        if not runs_already:
+            hosting.start(own.uuid)
         try:
-            pace.until(
-                lambda: _why_not_running(launches.docker, hosting, own, built), RUNS_WITHIN_S
-            )
+            pace.until(lambda: _why_not_well(launches.docker, hosting, own, built), RUNS_WITHIN_S)
         except CouldntCheck as error:
             raise VendorFailed(str(error)) from None
 
@@ -104,8 +107,10 @@ def image_for_a_run(
     the share already. The app's turn is held until the run's container is made from it."""
     with launches.lock(_turns(own)):
         if launches.docker.image_id(own.image(commit)) is None:
-            # Marks the build's network as in use. Its limits are the migration's own.
-            launches.migrating[own.build] = (own.client, 0, 0)
+            # Marks the build's network as in use, under the lock that the reaper takes before it
+            # removes one. Its limits are the migration's own.
+            with launches.lock(f"client {own.client}"):
+                launches.migrating[own.build] = (own.client, 0, 0)
             try:
                 _built(launches, limits, own, repository, commit)
             finally:
@@ -170,6 +175,16 @@ def _why_not_running(docker: Docker, hosting: Hosting, own: OwnApp, built: str) 
     if hosting.deployments(own.uuid).under_way:
         return "a deployment of the app is still under way"
     return None
+
+
+def _why_not_well(docker: Docker, hosting: Hosting, own: OwnApp, built: str) -> str | None:
+    """Why the app doesn't run the image of the id `built` well, or None when it does. A container
+    that nothing checks the health of is well once it runs."""
+    for each in containers_of(docker, own.uuid):
+        found = docker.inspect(each.id) if each.running else None
+        if found is not None and found.health not in WELL:
+            return "the app's container isn't healthy"
+    return _why_not_running(docker, hosting, own, built)
 
 
 def reap_app_images(launches: Launches, hosting: Hosting) -> list[str]:

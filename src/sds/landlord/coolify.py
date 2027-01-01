@@ -23,7 +23,8 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   answers with: a member's application, which runs the image the landlord builds (`POST
   /api/v1/applications/dockerimage`, answered `201`), its tag `NOT_BUILT` until its first deploy,
   not started, with `is_auto_deploy_enabled` false, so no push deploys it, and with
-  `health_check_enabled` false, so Coolify leaves the health check the image has as it is; a
+  `health_check_enabled` true, so Coolify stops the container before only once the new one passes
+  its check, a request for `/` from inside the container in place of any the image has (rule 9); a
   Postgres database (`POST /api/v1/databases/postgresql`, answered `201`), started; and a Change
   Manager, an application from an image too, its digest's hex given as the image's tag, which
   Coolify reads as a digest: it refuses a tag that holds a colon, started. An application is served
@@ -236,8 +237,9 @@ class Coolify:
         options = {
             "instant_deploy": False,
             "is_auto_deploy_enabled": False,
-            # Else Coolify runs its own check in the container, in place of the Dockerfile's.
-            "health_check_enabled": False,
+            # Coolify stops the container before only once the new one passes this check. It never
+            # waits for the image's own HEALTHCHECK, so with this off it waits for nothing.
+            "health_check_enabled": True,
         }
         served = _served(domains) | run_options(hosts) | options
         return self._create_to_run(new, (image, NOT_BUILT), port, served)

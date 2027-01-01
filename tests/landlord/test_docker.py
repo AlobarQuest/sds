@@ -279,3 +279,15 @@ def test_an_image_that_may_be_in_use_is_never_removed_by_force(docker_api, used,
     docker_api.replies.append((200, b"[]"))
     Docker(docker_api.path).remove_image(OWN_IMAGE, used=used)
     assert docker_api.asked[0][:2] == ("DELETE", f"{API}/images/{OWN_PATH}{query}")
+
+
+@pytest.mark.parametrize(
+    ("state", "health"),
+    [({"Running": True, "Health": {"Status": "unhealthy"}}, "unhealthy"), ({"Running": True}, "")],
+)
+def test_an_inspect_gives_a_containers_health_or_nothing_when_nothing_checks_it(
+    docker_api, state, health
+):
+    docker_api.replies.append((200, json.dumps({"Name": "/made-up", "State": state}).encode()))
+    found = Docker(docker_api.path).inspect("made-up")
+    assert found is not None and found.health == health

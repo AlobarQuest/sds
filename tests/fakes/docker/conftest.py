@@ -5,6 +5,7 @@ import io
 import os
 import shutil
 import tarfile
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network
@@ -84,6 +85,8 @@ class FakeDocker:
         self.hosted: dict[str, Container] = {}
         # What differs of how one stands, by its id, from a healthy one with these limits.
         self.standing: dict[str, dict] = {}
+        # What an inspect says of a hosted one's health, by its id, at each look; else nothing.
+        self.health_of: dict[str, Callable[[], str]] = {}
         self.limits = Limits(500, 256)
         self.failing_connects = 0
         self.failing: set[str] = set()
@@ -227,7 +230,12 @@ class FakeDocker:
     def inspect(self, name):
         self._fail("inspect")
         if (hosted := self._hosted(name)) is not None:
-            return self.hosted[hosted]
+            found = self.hosted[hosted]
+            return (
+                replace(found, health=self.health_of[hosted]())
+                if hosted in self.health_of
+                else found
+            )
         if name in self.others:
             other = self.others[name]
             return Container(name, {}, tuple(sorted(other.addresses)), other.running, other.image)

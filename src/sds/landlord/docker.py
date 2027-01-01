@@ -414,16 +414,17 @@ def _container(inspected: dict) -> Container:
     config = inspected.get("Config") or {}
     labels, image = _labels(config.get("Labels")), config.get("Image")
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
-    running = (inspected.get("State") or {}).get("Running") is True
+    state = inspected.get("State") or {}
     named = image if isinstance(image, str) else ""
     return Container(
         name,
         labels,
         tuple(sorted(networks)),
-        running,
+        state.get("Running") is True,
         named,
         _id(inspected),
         _text(inspected.get("Image")),
+        _text((state.get("Health") or {}).get("Status")),
     )
 
 

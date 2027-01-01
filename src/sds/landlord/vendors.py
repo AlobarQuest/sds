@@ -301,8 +301,9 @@ class PathKind(Enum):
 @dataclass(frozen=True)
 class Container:
     """A container as Docker gives it: its name, its labels, the networks it's on, whether it
-    runs, the image it was created from, as it was named then, Docker's id for it, and the id of
-    that image. Only an inspect gives the image's name."""
+    runs, the image it was created from, as it was named then, Docker's id for it, the id of that
+    image, and its health in Docker's word, empty when nothing checks it. Only an inspect gives the
+    image's name and the health."""
 
     name: str
     labels: Mapping[str, str]
@@ -311,6 +312,7 @@ class Container:
     image: str = ""
     id: str = ""
     image_id: str = ""
+    health: str = ""
 
 
 @dataclass(frozen=True)

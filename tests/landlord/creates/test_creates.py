@@ -187,3 +187,9 @@ def test_a_created_folder_that_cant_be_listed_is_couldnt_check(creating, tmp_pat
         assert creating.ask(DEPLOY_PATH, {"resource": "a-web-app", "commit": COMMIT})[0] == 503
     finally:
         folder.chmod(0o700)
+
+
+def test_a_create_that_made_nothing_leaves_no_source_of_the_app(creating, tmp_path):
+    creating.hosting.refusing_creates = True
+    assert creating.ask(ASKS["app"][0], app_body())[0] == 503
+    assert list(tmp_path.rglob("app-sources/*.json")) == []

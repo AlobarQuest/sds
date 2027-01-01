@@ -4,7 +4,7 @@ place of the one before. Nothing here is real."""
 
 import json
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -78,8 +78,11 @@ class OwnBuilt:
     def own(self) -> Any:
         return own_app(self.launches.journal, "client-a", APP)
 
-    def runs(self, image: str, image_id: str | None = None) -> None:
-        """Puts up the app's container from `image`, in place of the one before."""
+    def runs(
+        self, image: str, image_id: str | None = None, health: Callable[[], str] = lambda: ""
+    ) -> None:
+        """Puts up the app's container from `image`, in place of the one before. Docker says
+        `health` of it at each look."""
         uuid = self.own.uuid
         new = Container(
             name=f"{uuid}-120000000000",
@@ -90,6 +93,7 @@ class OwnBuilt:
             image_id=image_id or self.docker.image_ids[image],
         )
         self.docker.hosted = {new.id: new}
+        self.docker.health_of = {new.id: health}
 
     @property
     def built(self) -> list[str]:

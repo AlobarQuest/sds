@@ -30,16 +30,19 @@ def reaped(many):
 
 
 def test_rule_25_the_older_images_are_removed_each_named_first(many, capsys):
-    said = []
+    said, asked = [], []
     remove_image = many.docker.remove_image
 
     def removing(image, **given):
         said.append(any(image == line["name"] for line in log_lines(capsys.readouterr())))
+        asked.append(given)
         remove_image(image, **given)
 
     many.docker.remove_image = removing
     assert sorted(reaped(many)) == [commit_of(0), commit_of(1)]
     assert said == [True, True]
+    # So Docker itself refuses one that a container began to use meanwhile.
+    assert asked == [{"used": False}] * 2
     assert many.docker.images == {
         many.own.image(commit_of(n)) for n in range(MORE, KEPT_IMAGES + MORE)
     }

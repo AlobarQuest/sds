@@ -147,6 +147,9 @@ couldn't be checked, and what's missing lists the app's addresses. Those alone d
 once the client approves, and the first approved change deploys the app. Something else missing, such as a
 Dockerfile [that builds without BuildKit](onboarding-readiness.md#what-node-apps-most-often-lack), does keep it off.
 
+If the app has no page at `/`, set its health check's path in Coolify before that first deploy, or the deploy
+never goes live: [why](landlord-migrations.md#what-a-deploy-of-such-an-app-does).
+
 The landlord builds the app's image, and Coolify only runs it: [how a deploy goes](landlord-migrations.md#what-a-deploy-of-such-an-app-does).
 
 The first deploy goes ahead though the app's health couldn't be read before it. From then on, a health read

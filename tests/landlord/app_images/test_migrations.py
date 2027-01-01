@@ -35,6 +35,21 @@ def test_a_migration_of_a_dockerfile_that_needs_buildkit_is_refused(built):
     assert built.docker.builds == []
 
 
+def test_a_migrations_build_claims_its_network_under_the_clients_lock(built):
+    """The reaper takes that lock before it removes a build's network."""
+    free = []
+
+    class Claims(dict):
+        def __setitem__(self, name, claimed):
+            with built.launches.lock_if_free("client client-a") as is_free:
+                free.append((name.startswith("app-build-"), is_free))
+            super().__setitem__(name, claimed)
+
+    built.launches.migrating = Claims()
+    assert built.migrate() == 200
+    assert sorted(free) == [(False, False), (True, False)]
+
+
 def test_the_build_for_a_migration_counts_its_limits_once(built):
     taken = []
     build_image = built.docker.build_image

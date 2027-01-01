@@ -66,7 +66,7 @@ def test_an_app_is_created_to_run_the_landlords_image_and_isnt_started():
             "docker_registry_image_name": "images.invalid/app-made-up",
             "docker_registry_image_tag": "not-built-yet",
             "ports_exposes": "3000",
-            "health_check_enabled": False,
+            "health_check_enabled": True,
             "instant_deploy": False,
             "is_auto_deploy_enabled": False,
         }
