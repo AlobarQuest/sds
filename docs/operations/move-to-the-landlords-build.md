@@ -72,9 +72,13 @@ The last line, `move to the landlord's build ended`, gives the answer.
 | `failed` | 1 | `refused, and nothing is changed`: see [the refusals](#what-it-refuses-and-what-to-do). `it isn't done`: something has to be put right first, and `reason` says what |
 | `couldn't check` | 3 | Something couldn't be read, didn't answer, or wasn't up in time |
 
-**Whatever the answer, one of the two applications runs, and but for one case it serves.** The case: the one that took
-over doesn't answer alone, and the Warden's stop is set in that same minute. The stop then holds the other one's start
-too, so clear it and run the same command again at once. After `failed` or `couldn't check`, put right what `reason`
+**Whatever the answer, one of the two applications runs, and but for one case it serves.** The case: the other one is
+stopped, the one that took over doesn't answer alone, and the run ends before it has started the other one again. That's
+when the Warden's stop is set in that same minute, when the command is killed or interrupted, or when Coolify fails that
+start. **The app is down then, so run the same command again at once,** once the stop is clear and Coolify answers. It
+starts the other one again, and ends as `failed`, with `with the other application stopped, …`.
+
+After `failed` or `couldn't check`, put right what `reason`
 says, and run the same command again: it goes on from where it was, and never makes a second new application. Or
 [take the app back](#the-way-back), which works from anywhere. That holds while Coolify has both applications;
 [when one was deleted](#when-an-application-was-deleted), one of the two commands still works. Don't leave it half done: nothing raises an alert for that
@@ -103,7 +107,7 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build show
 | `after … seconds, the app has no running container`, `… isn't healthy` | The new one didn't come up. Its logs are in Coolify. Both have the same variables, so look for what it can't do twice at once |
 | `… has to be stopped to take over what changed` | A variable or a setting changed since the last run, and the application that should serve meanwhile isn't up. Start that one in Coolify, wait until it's healthy, and run it again |
 | `after … seconds, … answered …` | An address didn't answer. While both serve, this can't tell which of the two it was |
-| `with the other application stopped, …` | The one that took over doesn't answer alone. Both run again. Look at its logs, and run it again or take the app back |
+| `with the other application stopped, …` | The one that took over doesn't answer alone. The other one is started again, and serves. Look at the first one's logs, and run it again or take the app back |
 | `another resource holds a domain of the application's` | Something else in Coolify has one of the app's domains. Find out what it is |
 | `Coolify didn't keep the application's domains` | Coolify ignores domains when the server's proxy is off |
 | `variables that didn't come over as they are`, `the new application has variables that the old one doesn't` | Someone changed a variable meanwhile. Set it alike on both in Coolify, and run it again |

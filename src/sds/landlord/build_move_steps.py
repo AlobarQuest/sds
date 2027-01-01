@@ -10,8 +10,9 @@ at which neither serves, since both do for a while, at the same commit:
    container has its own all along, and `to`'s new one has them too. Each application's routers are
    named by its own uuid, so the two never define one router in two ways.
 3. Each of the app's own addresses answers, and the landlord's record names `to`.
-4. `by` is stopped, and each address answers again. If one doesn't, `by` is started again. The
-   move's record says which one is being stopped, so that a later run lets that end first.
+4. `by` is stopped, and each address answers again. If one doesn't, `by` is started again: by the
+   same run, or by the next one when that run ended first. The move's record says which one is being
+   stopped, so that a later run lets that end first.
 5. Only then does the hosting take the domains from `by`. Until `to` held them, that could have had
    the hosting take away a DNS record of its own making.
 
@@ -20,7 +21,7 @@ Steps 4 and 5 then come down to this: nothing of `by` runs, and each address ans
 
 The Warden's stop is read before each step that changes what runs or what serves (rule 35). A run
 that meets it, or that fails, ends where it is, with at least one of the two running. That may be
-the one that doesn't answer, when the stop is set just as `by` would be started again in step 4.
+the one that doesn't answer, when the run ends in step 4 before `by` is started again.
 
 The new application is made at most once: an unfinished create is finished with the one that the
 hosting has under its name, or asked for again once it has settled, as `create_asks` does.
@@ -44,7 +45,7 @@ from sds.landlord.move_fitness import names_in
 from sds.landlord.move_steps import SETTLE_SECONDS, HeldUp, MoveSteps
 from sds.landlord.own_address import hosts_of
 from sds.landlord.take_over_run import CouldntCheck
-from sds.landlord.vendors import BuildFailed, NewResource, NothingMade
+from sds.landlord.vendors import BuildFailed, NewResource, NothingMade, VendorFailed
 
 # How long the addresses have to answer once one of the two is stopped: nothing else serves then.
 ALONE_SECONDS: Final = 60
@@ -207,23 +208,24 @@ class BuildMoveSteps:
         switch: Callable[[], None],
         asks_first: bool = True,
         by_is_gone: bool = False,
+        switched: bool = False,
     ) -> None:
         """Has `to` serve in place of `by`, as this module says. `switch` has the landlord's record
         name `to`. With `asks_first` false the addresses needn't answer while both serve, for a
         `by` that runs and doesn't answer. A `by` that the hosting doesn't have any more needs no
-        stop, holds no domain, and can't be started again."""
-        hosting, domains = self.steps.landlord.hosting, self.move.domains
-        self.bring_up(to)
-        if set(hosting.app_domains(to)) != set(domains):
-            self.check_the_stop()
-            log("the domains are given to an application", app=self.move.app, to=to)
-            hosting.serve_at(to, domains, instead_of=by)
-        self.bring_up(to, serving=True)
-        address = address_of(hosting, to)
-        if asks_first:
-            self.steps.pace.until(lambda: address.ask(self.steps.outbound), SETTLE_SECONDS)
+        stop, holds no domain, and can't be started again. `switched` is whether the landlord's
+        record named `to` already, so that an earlier run may have stopped `by`."""
+        hosting = self.steps.landlord.hosting
+        alone = switched and not by_is_gone and self._why_not_up(by, serving=True) is not None
+        try:
+            self._have_serve(to, by, (ALONE_SECONDS if alone else SETTLE_SECONDS), asks_first)
+        except (CouldntCheck, VendorFailed) as error:
+            if not alone:
+                raise
+            raise self._started_again(by, to, error) from None
         self.check_the_stop()
         switch()
+        address = address_of(hosting, to)
         if by_is_gone:
             self.steps.pace.until(lambda: self._outlives_its_application(by), SETTLE_SECONDS)
             self.steps.pace.until(lambda: address.ask(self.steps.outbound), ALONE_SECONDS)
@@ -232,14 +234,36 @@ class BuildMoveSteps:
         try:
             self.steps.pace.until(lambda: address.ask(self.steps.outbound), ALONE_SECONDS)
         except CouldntCheck as error:
-            self.bring_up(by, serving=True)
-            raise HeldUp(
-                f"with the other application stopped, {error}; so that one is started again, and"
-                " both serve"
-            ) from None
+            raise self._started_again(by, to, error) from None
         if hosting.app_domains(by):
             log("the domains are taken from an application", app=self.move.app, by=by)
             hosting.serve_at(by, (), instead_of=to)
+
+    def _have_serve(self, to: str, by: str, seconds: int, asks: bool) -> None:
+        """Has `to` run with the domains that `by` may still hold. When it `asks`, each address has
+        to answer within `seconds`."""
+        self.bring_up(to)
+        self._give_domains(to, by)
+        self.bring_up(to, serving=True)
+        if asks:
+            address = address_of(self.steps.landlord.hosting, to)
+            self.steps.pace.until(lambda: address.ask(self.steps.outbound), seconds)
+
+    def _give_domains(self, to: str, by: str) -> None:
+        hosting, domains = self.steps.landlord.hosting, self.move.domains
+        if set(hosting.app_domains(to)) != set(domains):
+            self.check_the_stop()
+            log("the domains are given to an application", app=self.move.app, to=to)
+            hosting.serve_at(to, domains, instead_of=by)
+
+    def _started_again(self, by: str, to: str, error: Exception) -> HeldUp:
+        """Has `by` serve again, since `to` doesn't alone, for the reason `error`; how the run ends.
+        An earlier run may have taken the domains of `by` already."""
+        self._give_domains(by, to)
+        self.bring_up(by, serving=True)
+        return HeldUp(
+            f"with the other application stopped, {error}; so that one is started again, and serves"
+        )
 
     def bring_up(self, uuid: str, *, serving: bool = False) -> None:
         """Has the application `uuid` run at the commit, healthy and alone; and with the proxy's

@@ -313,7 +313,8 @@ class _Going:
         one goes on with what it was given until then."""
         found = BuildMoveSteps(self.steps, self.found).with_its_stop_ended()
         by = found.old
-        serves_still = _serving(self.steps, found) == by and not old_is_gone
+        is_switched = _serving(self.steps, found) != by
+        serves_still = not is_switched and not old_is_gone
         if serves_still:
             self._check_the_old(found)
             found = BuildMoveSteps(self.steps, found).made()
@@ -324,7 +325,11 @@ class _Going:
         if serves_still or old_is_gone:
             doing.build(to)
         doing.hand_over(
-            to=to, by=by, switch=lambda: self._switch(found, to), by_is_gone=old_is_gone
+            to=to,
+            by=by,
+            switch=lambda: self._switch(found, to),
+            by_is_gone=old_is_gone,
+            switched=is_switched,
         )
         self._write(found, State.MOVED)
         done = f"the landlord builds the app, as the application {to}, at {found.commit}"
@@ -351,6 +356,7 @@ class _Going:
                 switch=lambda: self._switch(found, to),
                 asks_first=not not_answering,
                 by_is_gone=left.new_is_gone,
+                switched=_serving(self.steps, found) == to,
             )
         self._write(found, State.BACK)
         done = f"Coolify builds the app, as the application {to}, at {found.commit}"
