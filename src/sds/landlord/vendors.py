@@ -1,11 +1,11 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, a database's engine and host, an app's source,
-branch, and settings, what a takeover lists of an app, and its own version (`Hosting`, which
-`coolify` gives), Docker for a launch, a placed secret, a database's dump, and a migration's build
-and run, and its images by label (`Docker`, which `docker` gives), Docker for a record's restore
-(`RestoringDocker`, which `docker_input` gives), and a client's bucket for its backups (`Storage`,
-which `r2` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, a read of logs, a database's engine and host, the image an app
+runs, an app's source, branch, and settings, what a takeover lists of an app, and its own version
+(`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a database's dump, and a
+migration's build and run, an app's image, and its images by label (`Docker`, which `docker` gives),
+Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and a client's bucket
+for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went

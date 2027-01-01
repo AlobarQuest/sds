@@ -1,20 +1,62 @@
-# The landlord's migration runs
+# The landlord's builds and migration runs
 
-How to turn on the landlord's migrate ask (D-172, D-173, `src/sds/landlord/migrations.py`). Until
-its three settings are set, every migrate ask is couldn't check, and nothing is built or run.
+How to turn on the landlord's migrate ask (D-172, D-173, `src/sds/landlord/migrations.py`), and its
+builds of members' apps (`src/sds/landlord/app_images.py`). Until its three settings are set, every
+migrate ask, and every deploy of an app the landlord builds, is couldn't check, and nothing is built
+or run.
 
-## What the landlord does
+## Which apps the landlord builds
+
+Every app `POST /v1/create-app` makes. Coolify runs the image and isn't told the repository: the
+landlord keeps the app's repository, branch, folder, and Dockerfile in
+`<state>/app-sources/<client>.<app>.json`. An app made before that, listed by hand, or taken over is
+built by Coolify, and is deployed and migrated as before. `/health/ready` gives `apps_coolify_builds`,
+how many of those are left, a Change Manager listed by hand among them. It changes no status, and says
+`couldn't count` when it couldn't be made.
+
+## What a deploy of such an app does
+
+`POST /v1/deploy` with `{"resource": "<app name>", "commit": "<40 hex>"}`:
+
+1. Refuses an app that isn't the client's, and a commit that isn't on the app's branch.
+2. Answers started, with nothing built or restarted, when the app runs the commit's image already.
+3. Uses the commit's image if it's there, from a migration, an earlier ask, or an earlier deploy.
+   Otherwise it builds it as a migration's is built (step 4 below), within the same limits and the
+   client's share, on a proven network of the build's own, named `app-build-<fingerprint>`. The image
+   is `images.invalid/app-<fingerprint>:<commit>`, a name no registry answers for.
+4. Names the image in the Coolify app (`PATCH /api/v1/applications/{uuid}`, its
+   `docker_registry_image_tag` and `git_commit_sha`), then starts it
+   (`POST /api/v1/deploy?uuid=...`). Coolify tries to pull the image, fails, and runs the one on the
+   server.
+5. Answers `202` once the app's running container has the built image's id and no deployment is under
+   way, looked for 5 minutes. Otherwise it's couldn't check, and its log line says why.
+
+A build that failed, or a Dockerfile that needs BuildKit, is refused, `{"refused": "build_failed"}`,
+and nothing in Coolify is changed. For BuildKit the landlord's log says which line uses what
+(`the app's Dockerfile can't be built here`). One that's late, doesn't fit the share, or has no proven
+network is couldn't check, and nothing in Coolify is changed either.
+
+Asks for one app take turns. An instance that stopped waiting asks again, and finds the build going or
+the image there. If another commit was asked for meanwhile, the older ask changes nothing, and is
+couldn't check. Don't change the image or its tag in Coolify: the next deploy sets them.
+
+To go back, deploy the earlier commit. The reaper keeps each app's newest 3 images. It removes an
+older one, named first in a log line, only when no container uses it and the app doesn't name it. One
+that's gone is built again.
+
+## What a migration does
 
 An instance's Release asks `POST /v1/migrate` with
 `{"app": "<app name>", "resource": "<database name>", "command": "migrate", "commit": "<40 hex>",
 "ask_id": "<id>"}`, after the merge and before the deploy. The landlord:
 
 1. Picks the app and the database from that client's own list, and refuses either one not on it.
-   It reads the app's source from Coolify (`GET /api/v1/applications/{uuid}`: its `git_repository`,
+   For an app the landlord builds, the source is its own record. For another, it reads the app's
+   source from Coolify (`GET /api/v1/applications/{uuid}`: its `git_repository`,
    `base_directory`, and `dockerfile_location`, for an app whose build pack is `dockerfile`), and
    refuses a repository not on the client's list.
    It refuses a commit that isn't on the app's branch, `{"refused": "commit_not_on_branch"}`: it
-   reads the branch from Coolify (the app's `git_branch`) and asks GitHub's compare of the branch
+   takes the branch from the same place (in Coolify, the app's `git_branch`) and asks GitHub's compare of the branch
    with the commit, with its own App's token. The commit must be the branch's head or behind it. A
    branch read or a compare that fails is couldn't check. Either way nothing is fetched, built, or
    run. The deploy ask (`POST /v1/deploy`) makes the same check before it deploys.
@@ -54,10 +96,12 @@ An instance's Release asks `POST /v1/migrate` with
    outside the commit, such as a registry that was down, retry the work: it builds again. A build
    Docker didn't start, one past its time limit, or one whose end the landlord never saw is couldn't
    check.
+   For an app the landlord builds, the image and its network are the app's own, named as a deploy's
+   are, and the deploy after the migration uses the same image.
 5. Runs the command once from the image, with the variables it compared in step 1 as its
    environment, on the client's apps network, within the limits. Neither the variables nor the
    run's output is logged or replied, and the container's log driver is `none`, so Docker keeps none.
-6. Removes the container and the image, each named in a log line first, also on failure. A remove
+6. Removes the container, and the image unless it's one the landlord keeps for the app, each named in a log line first, also on failure. A remove
    that fails is logged by name (`a migration's container can't be removed`, `a migration's image
    can't be removed`, `a migration's build network can't be removed`) and the answer stands. The
    reaper tries each again, a container or a network once it's past its time limit; remove by hand
@@ -83,9 +127,9 @@ Its record of each run is in `<state>/migrations/<client>.<ask id>.json`.
 
 | Setting | What it says |
 |---|---|
-| `SDS_LANDLORD_MIGRATION_CPU_MILLICORES` | The CPU limit on one build and on one run, in millicores; at most 64000 |
-| `SDS_LANDLORD_MIGRATION_MEMORY_MIB` | The memory limit on one build and on one run, in MiB; at most 262144 |
-| `SDS_LANDLORD_MIGRATION_SECONDS` | The time limit on one build and on one run, each; at most 1800 |
+| `SDS_LANDLORD_MIGRATION_CPU_MILLICORES` | The CPU limit on one build, a deploy's or a migration's, and on one run, in millicores; at most 64000 |
+| `SDS_LANDLORD_MIGRATION_MEMORY_MIB` | The memory limit on one build, a deploy's or a migration's, and on one run, in MiB; at most 262144 |
+| `SDS_LANDLORD_MIGRATION_SECONDS` | The time limit on one build, a deploy's or a migration's, and on one run, each; at most 1800 |
 
 The three are set together or not at all, with no default; one without the others refuses the
 start, naming each. Each counts against the client's share (D-155) while a build or a run goes on,
@@ -105,3 +149,19 @@ second reply is the first, one build and one run happened, and no `migration-*` 
 or image is left (`docker ps -a --filter name=migration-`,
 `docker network ls --filter name=migration-`, `docker images 'migration-*'`). Check too that Coolify gives `internal_db_url` with the database's
 uuid as its host, and that a `RUN` step can't reach a private address.
+
+A deploy of an app the landlord builds hasn't run on a real server either, but for one trial of Coolify
+4.7.13 running an image that's only on the server, by its tag, forward and back. To check, with a new
+test member's app:
+
+- The create's reply, and that Coolify shows no domain of its own making, no health check, and no
+  automatic deploy.
+- A first deploy: one `app-build-*` network comes and goes, the app runs the built image's id
+  (`docker inspect`), and its running-commit address gives the commit. The address depends on Coolify
+  giving the container `SOURCE_COMMIT` from `git_commit_sha`.
+- The same deploy again: no build and no restart. The commit before: no build, and the app goes back.
+- A migration, then the deploy: one build.
+- After more than 3 deploys: 3 images are left, and the one that runs is among them. Coolify's own
+  cleanup leaves what runs.
+- A restart of the landlord in the middle of a build: the same ask again finishes, and no network is
+  left.

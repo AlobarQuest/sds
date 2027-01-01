@@ -4,9 +4,10 @@ the authority (`landlord_migrate`).
 
 - The app and the database are each picked from the asking client's own list (`created`), on the
   landlord's own knowledge alone (rule 18), and so is the repository the app is built from, which
-  the hosting gives for the app: any of them not on that client's list is the one refusal, and
+  the hosting gives for the app, or the landlord's own record of an app whose image it
+  builds (`app_sources`): any of them not on that client's list is the one refusal, and
   nothing is fetched, built, or run. The instance sends no host, database name, or credential.
-- The commit must be on the branch the hosting deploys the app from (`on_branch`): one that isn't
+- The commit must be on the branch the app is deployed from (`on_branch`): one that isn't
   is refused, `commit_not_on_branch`, and a branch read or a compare that fails is couldn't check.
   Either way nothing is fetched, built, or run, and nothing is journaled.
 - The command is a name the npm toolchain module declares (`MIGRATIONS`, D-166), and the commit 40
@@ -29,6 +30,10 @@ the authority (`landlord_migrate`).
   tagged with the commit, never `latest`, and labelled as a migration's, with its client and
   commit, so an image a restart left is found by its label (`left_images`). The migration runs
   from the built image, not in the build (Infra Brain 6).
+- An app whose image the landlord builds runs its migration from that same image (`app_images`),
+  built here if it isn't there yet, and it's left for the deploy after it. A Dockerfile that needs
+  BuildKit is refused as a build that failed. All below on the build holds for it, on a network
+  named for the app's builds.
 - The build's network: its `RUN` steps run on a network of the build's own, named as the run is, cut
   from the launches' range and probed as a launch's is (`launch_network`). One that can't be made or
   proven is couldn't check, and nothing is built. It's removed as the build ends, however it ends,
@@ -46,9 +51,9 @@ the authority (`landlord_migrate`).
   pass the share, or a client with no share or no hosting listed, is couldn't check. The
   container's labels give it a time limit, so a run the landlord left, by a restart, is removed by
   the reaper.
-- Afterward, also on failure, the container and the image are removed, and the build's network
-  before them, each named in a log line before it is (rule 25). A remove that fails is logged by
-  name, and the answer stands.
+- Afterward, also on failure, the container and the run's own image are removed, and the build's
+  network before them, each named in a log line before it is (rule 25). A remove that fails is
+  logged by name, and the answer stands.
 
 A list, a record, or a vendor that fails is `503`, with its reason logged; no reason holds a
 setting's value or the run's output.

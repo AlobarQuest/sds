@@ -148,7 +148,9 @@ def test_a_status_the_contract_doesnt_name_couldnt_check(deploy, landlord, statu
     assert result.commit is None
 
 
-@pytest.mark.parametrize("refusal", [Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH])
+@pytest.mark.parametrize(
+    "refusal", [Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH, Refusal.BUILD_FAILED]
+)
 def test_each_refusal_the_contract_gives_is_refused_by_name(deploy, landlord, refusal):
     landlord.answer(reply(REFUSED_STATUS, {REFUSED_KEY: refusal.value}))
     answer = deploy()

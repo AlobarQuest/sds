@@ -84,8 +84,8 @@ test("ms reads a duration", () => {
 ```
 
 `Dockerfile`, from the Node image the npm launch pins (`NPM_LAUNCH_IMAGE` in
-`src/sds/modules/toolchain/launch_image.py`; rule 33). Coolify gives the commit it builds as the
-build argument `SOURCE_COMMIT`:
+`src/sds/modules/toolchain/launch_image.py`; rule 33). Coolify gives the commit as the
+setting `SOURCE_COMMIT`, and to an app it builds as the build argument too:
 
 ```dockerfile
 FROM node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070

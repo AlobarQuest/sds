@@ -11,12 +11,13 @@ from datetime import UTC, datetime
 import pytest
 from structlog.testing import capture_logs
 
-from sds.identity_and_secrets import backup_call, launch_call, migrate_call
+from sds.identity_and_secrets import backup_call, deploy_call, launch_call, migrate_call
 from sds.identity_and_secrets.landlord_migrate import MigrationRun
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.off_the_loop import (
     ALERTS,
     BACKUPS,
+    DEPLOYS,
     MODEL_CALLS,
     MODULE_CALLS,
     RECORD_BACKUP,
@@ -183,6 +184,13 @@ def test_starts_never_hold_up_another_modules_call(station, held):
     assert len(held.waiting) == STARTS.most + MODULE_CALLS.most
 
 
+def the_deploy_call(work="work-1"):
+    call = ModuleCall(
+        name="a deploy", ask=deploy_call.ask(f"app-{work}", "c" * 40), module=SECRET_STORE
+    )
+    return replace(asked(work=work), call=call)
+
+
 def module_call(work="work-1", name="a restart"):
     return replace(
         asked(work=work, ask='{"resource": "app-1", "ask_id": "restart-1"}'),
@@ -251,6 +259,7 @@ def test_one_work_never_runs_twice_at_once_even_for_another_call(station, held):
         (MODULE_CALLS, module_call),
         (BACKUPS, asked),
         (STARTS, start_call),
+        (DEPLOYS, the_deploy_call),
     ],
 )
 def test_each_lane_starts_no_more_than_its_number_at_once(station, held, lane, call):

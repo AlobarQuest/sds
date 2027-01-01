@@ -52,8 +52,15 @@ database, have `/health` answer 503 when the database doesn't answer.
 
 ## A Dockerfile
 
-The image is pinned by its digest. Coolify gives the commit it builds as the build argument `SOURCE_COMMIT`. If
-the app has a build step, add it before `ARG SOURCE_COMMIT`, and leave out `--omit=dev` if the build needs it.
+The image is pinned by its digest. Coolify gives the running app its commit as the setting `SOURCE_COMMIT`. For an
+app it also builds, it can give the commit as the build argument too. The landlord's own builds get no build
+argument, so a step can't count on one. If the app has a build step, add it before `ARG SOURCE_COMMIT`, and leave out
+`--omit=dev` if the build needs it.
+
+The landlord builds it with Docker's classic builder, so it can't use what needs BuildKit: `RUN --mount` or any
+other flag of `RUN`, `COPY --link`, `--chmod`, `--parents`, or `--exclude`, a heredoc (`<<EOF`), or the
+`TARGETPLATFORM` kind of build argument. The readiness report names the line.
+
 Never run a migration in it: SDS runs those itself, when it releases.
 
 ```dockerfile

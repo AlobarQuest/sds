@@ -86,3 +86,47 @@ def test_two_deploys_of_one_application_never_interleave_their_pin_and_start():
     for ask in asks:
         ask.join(timeout=10)
     assert [sent.method for sent in sender.sent] == ["PATCH", "POST", "PATCH", "POST"]
+
+
+def test_an_image_is_named_by_its_commit_which_the_app_is_told_too():
+    sender = FakeSender(PINNED)
+    coolify(sender).name_image("appuuida1", COMMIT)
+    [sent] = sender.sent
+    assert (sent.method, sent.url) == ("PATCH", f"https://{HOST}/api/v1/applications/appuuida1")
+    assert json.loads(sent.body) == {
+        "docker_registry_image_tag": COMMIT,
+        "git_commit_sha": COMMIT,
+    }
+
+
+@pytest.mark.parametrize("reply", [json_reply(200, {"uuid": "another"}), json_reply(422, {})])
+def test_an_image_coolify_doesnt_say_it_named_is_couldnt_check(reply):
+    with pytest.raises(VendorFailed):
+        coolify(FakeSender(reply)).name_image("appuuida1", COMMIT)
+
+
+def test_a_start_is_a_post_alone_and_pins_nothing():
+    sender = FakeSender(STARTED)
+    coolify(sender).start("appuuida1")
+    [sent] = sender.sent
+    assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/deploy?uuid=appuuida1")
+
+
+RUNS_AN_IMAGE = {
+    "build_pack": "dockerimage",
+    "docker_registry_image_name": "images.invalid/app-made-up",
+    "docker_registry_image_tag": COMMIT,
+}
+
+
+def test_the_image_an_application_names_is_read():
+    sender = FakeSender(json_reply(200, RUNS_AN_IMAGE))
+    assert coolify(sender).app_image("appuuida1") == f"images.invalid/app-made-up:{COMMIT}"
+
+
+@pytest.mark.parametrize(
+    "changed", [{"build_pack": "dockerfile"}, {"docker_registry_image_tag": None}]
+)
+def test_an_application_that_names_no_image_is_couldnt_check(changed):
+    with pytest.raises(VendorFailed):
+        coolify(FakeSender(json_reply(200, RUNS_AN_IMAGE | changed))).app_image("appuuida1")

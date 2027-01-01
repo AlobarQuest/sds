@@ -1,6 +1,8 @@
 """Release's stage alone, after the merge, for an app that deploys: the head read, then the deploy,
 then reads of the running commit until the app reports the candidate's commit."""
 
+import pytest
+
 from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.landlord_replies import Refusal
@@ -92,9 +94,10 @@ def test_refused_gives_the_work_out_as_stuck_on_the_deploys_reply():
     assert "GitHub" not in returned.line
 
 
-def test_a_commit_not_on_the_apps_branch_gives_the_work_out_as_stuck_on_the_deploys_reply():
-    off_branch = DeployAnswer(Deploy.REFUSED, refusal=Refusal.COMMIT_NOT_ON_BRANCH)
-    returned = run(headed().reply(deploy_reply(off_branch), name=DEPLOY))
+@pytest.mark.parametrize("refusal", [Refusal.COMMIT_NOT_ON_BRANCH, Refusal.BUILD_FAILED])
+def test_a_deploys_own_refusal_gives_the_work_out_as_stuck_on_its_reply(refusal):
+    refused = DeployAnswer(Deploy.REFUSED, refusal=refusal)
+    returned = run(headed().reply(deploy_reply(refused), name=DEPLOY))
     assert (returned.outcome, returned.line, returned.stuck_on) == (
         Outcome.STUCK,
         REFUSED_LINE,
