@@ -46,10 +46,14 @@ class Neighbours:
 
 def served_names(docker: MovingDocker) -> frozenset[str]:
     """Every public name that the proxy's labels give, on any container of the server's."""
+    return frozenset(name for each in docker.containers(SERVES) for name in names_in(each.labels))
+
+
+def names_in(labels: Mapping[str, str]) -> frozenset[str]:
+    """Every public name that a container's `labels` have the proxy serve it at."""
     return frozenset(
         name.lower()
-        for each in docker.containers(SERVES)
-        for value in each.labels.values()
+        for value in labels.values()
         for hosts in SERVED.findall(value)
         for name in A_NAME.findall(hosts)
     )
@@ -68,7 +72,11 @@ def neighbours(docker: MovingDocker, network: str, ours: Collection[str]) -> Nei
     return Neighbours(tuple(found))
 
 
-def apps_setup(hosting: Hosting, app: str, stood: Stood) -> Iterator[str]:
+def apps_setup(
+    hosting: Hosting, app: str, stood: Stood, *, keeps_host_entries: bool = False
+) -> Iterator[str]:
+    """What of the app can't be moved as it is. Its host entries are among that, unless the move
+    keeps them."""
     setup = hosting.app_setup(app)
     yield from _limits("the app", setup.limits, stood)
     if setup.health is None:
@@ -76,11 +84,12 @@ def apps_setup(hosting: Hosting, app: str, stood: Stood) -> Iterator[str]:
     elif stood.health != HEALTHY:
         yield "the app isn't healthy now"
     publishes = setup.publishes_a_port or stood.publishes_a_port
+    loses_entries = setup.has_host_entries and not keeps_host_entries
     found = {
         "the app has previews on": setup.has_previews,
         "the app's container has a fixed name": setup.has_a_fixed_name,
         "the app's container has a fixed address": setup.has_a_fixed_address,
-        "the app is given host entries of its own": setup.has_host_entries,
+        "the app is given host entries of its own": loses_entries,
         "the app publishes a port of the server's": publishes,
         "the app has other names on its network": setup.has_more_names or _more_names(stood),
         "a push deploys the app": setup.deploys_on_a_push,

@@ -19,7 +19,9 @@ list kept, the one in place is used the same way when a clash is all that's wron
 A record of a create that's damaged is its client's alone (`created`): each of that client's asks is
 couldn't check with the damage as its reason, and the others' go on, by the list kept as the last
 good one. A list in place that isn't that one can't be checked against a damaged record, which may
-hold what it gives, so it's couldn't check for every client, and `change` puts none in place.
+hold what it gives, so it's couldn't check for every client, and `change` puts none in place. So
+does a damaged record of a move to the landlord's build (`build_moves`), while every ask goes on but
+those of that app.
 
 Each ask reads one list, whole. A good list that can't be kept isn't used, and neither is the older
 one, which may give what the new one took away: that's couldn't check.
@@ -38,9 +40,10 @@ from pathlib import Path
 from typing import Any, Final
 
 from sds.checks.result import Answer, Result
+from sds.landlord.build_moves import check_none_damaged, held_apps
 from sds.landlord.clients import Client, ListError, clients_from, read_list
 from sds.landlord.created import Created, Records, read_records, with_created
-from sds.landlord.held_twice import Clash, held_twice
+from sds.landlord.held_twice import NONE, Clash, held_twice
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.logs import log
 from sds.landlord.replace_file import replace_file
@@ -80,11 +83,13 @@ class Clients(Mapping[str, Client]):
         return Clients(with_created(self._listed, created), self._clashes)
 
 
-def good_clients(given: bytes, created: Created, served_here: Collection[str]) -> dict[str, Client]:
-    """The clients the list `given` holds, or `ListError` naming every problem with it, `created`
-    and `served_here` counted."""
+def good_clients(
+    given: bytes, created: Created, served_here: Collection[str], also: Mapping[str, str] = NONE
+) -> dict[str, Client]:
+    """The clients the list `given` holds, or `ListError` naming every problem with it, `created`,
+    `served_here`, and `also` counted, as `held_twice` takes them."""
     clients = clients_from(given)
-    if clashes := held_twice(clients, created, served_here):
+    if clashes := held_twice(clients, created, served_here, also):
         raise ListError(*(each.problem for each in clashes))
     return clients
 
@@ -120,8 +125,9 @@ class ClientList:
                 raise JournalError("a create can't be recorded: another record holds its name")
             # The list is judged without the new record, so a refusal is the record's, not its.
             clients, recorded = self._in_use(records), {**created, name: record}
-            before = held_twice(clients, created, self._served_here)
-            clashes = held_twice(clients, recorded, self._served_here)
+            also = held_apps(self._journal)
+            before = held_twice(clients, created, self._served_here, also)
+            clashes = held_twice(clients, recorded, self._served_here, also)
             # A clash that's there already is between others, and holds up no one else's create.
             if problems := [each.problem for each in clashes if each not in before]:
                 raise JournalError(f"a create can't be recorded: {'; '.join(problems)}")
@@ -134,7 +140,8 @@ class ClientList:
         made again keeps it, and so does the next ask."""
         with self._held():
             created = read_records(self._journal).for_everyone()
-            good_clients(given, created, self._served_here)
+            check_none_damaged(self._journal)
+            good_clients(given, created, self._served_here, held_apps(self._journal))
             another = not self._path.exists() or self._path.read_bytes() != given
             if another:
                 replace_file(self._path, given)
@@ -147,6 +154,7 @@ class ClientList:
             with self._held():
                 records = read_records(self._journal)
                 records.for_everyone()
+                check_none_damaged(self._journal)
                 self._take(records)
         except ListError as error:
             # Not swallowed: the file in place is bad, which the answer says.
@@ -183,7 +191,9 @@ class ClientList:
             except ListError:
                 # Not swallowed: with neither of its shape, the error below says what's wrong.
                 continue
-            clashes = held_twice(clients, records.whole, self._served_here)
+            clashes = held_twice(
+                clients, records.whole, self._served_here, held_apps(self._journal)
+            )
             return Clients(clients, (*clashes, *damaged))
         raise ListError("there's no good list to use", *in_place.problems)
 
@@ -193,15 +203,19 @@ class ClientList:
         damaged."""
         try:
             given = read_list(self._path)
-            clients = good_clients(given, records.whole, self._served_here)
+            clients = good_clients(
+                given, records.whole, self._served_here, held_apps(self._journal)
+            )
         except ListError as error:
             if error.problems != self._said:
                 log("the list in place is bad, and isn't used", problems=list(error.problems))
                 self._said = error.problems
             raise
         self._said = ()
-        if records.damaged and not self._is_kept(given):
-            raise JournalError("a damaged record means the new list in place can't be checked")
+        if not self._is_kept(given):
+            if records.damaged:
+                raise JournalError("a damaged record means the new list in place can't be checked")
+            check_none_damaged(self._journal)
         self._keep(given)
         return clients
 

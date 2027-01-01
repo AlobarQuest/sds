@@ -44,6 +44,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
     write_note(copying.folder / "state" / RELEASE_NOTE, Note(1, "0" * 40))
     # Which reads the list, and so keeps the last good one.
     assert copying.running.ask("/v1/backup", backup_body())[0] == 200
+    journal.write_build_move("client-a", "a-web-app", {"made": "up"})
     held = copying.held()
     assert set(held) == {
         "clients.toml",
@@ -60,6 +61,7 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         "state/migrations/client-a.made-up-ask.json",
         "state/take-overs/client-a.newappuuid1.json",
         "state/moves/client-a.newappuuid1.json",
+        "state/build-moves/client-a.a-web-app.json",
         "state/restores/client-a.a-database.json",
     }
     assert all(body == (copying.folder / path).read_bytes() for path, body in held.items())
@@ -93,6 +95,7 @@ def test_an_unexpected_file_or_folder_is_left_out_and_named(copying, capsys):
     (state / "notes.txt").write_text("made up")
     (state / TAKE_OVER_LOCK).touch()
     (state / MOVES_LOCK).touch()
+    copying.running.launches.journal.build_move_lock("client-a", "a-web-app").close()
     (state / "created" / "Not A Name.json").write_text("{}")
     (state / "restarts").mkdir()
     (state / "restarts" / "no-ask-id.json").write_text("{}")
@@ -109,7 +112,8 @@ def test_an_unexpected_file_or_folder_is_left_out_and_named(copying, capsys):
         assert path in named
         assert path not in held
     # The landlord's own locks and dumps are known, so they aren't named.
-    ours = ("clients.lock", "take-over.lock", "moves.lock", "dumps/")
+    apps = "build-moves/client-a.a-web-app.lock"
+    ours = ("clients.lock", "take-over.lock", "moves.lock", "dumps/", "build-moves/", apps)
     assert not {f"state/{each}" for each in ours} & set(named)
 
 

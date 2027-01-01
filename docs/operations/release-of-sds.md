@@ -242,6 +242,11 @@ Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
 
+   If the landlord goes back too, first finish or take back each
+   [move to the landlord's build](move-to-the-landlords-build.md) that isn't done: a file in `<state>/build-moves/` whose
+   `state` is `moving` or `going_back`. A landlord from before that command doesn't read those, so a deploy could reach
+   the application that's being stopped.
+
    Then look for rotations that haven't finished. This only reads the record, and gives every one, also while Change
    Manager's pages can't be read. `<record>` is as in [the record's step](#2-the-record):
 

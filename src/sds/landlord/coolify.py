@@ -75,6 +75,19 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   from the same one read; its storage (`GET /api/v1/applications/{uuid}/storages`); the networks and
   servers it runs on (`GET /api/v1/applications/{uuid}/destinations`); and every variable but a
   preview's, from its `envs`. Each is answered `200`.
+- A move to the landlord's build (`move_build`, `coolify_copies`) reads what its new application is
+  given, from the application and its scheduled tasks (`GET /api/v1/applications/{uuid}/
+  scheduled-tasks`), and every variable with its flags, from its `envs`. It sets the settings with
+  one `PATCH` and the variables with one `envs/bulk`, and the caller reads both back.
+- Its domains are `domains` in a `PATCH`, which changes what the next start's proxy labels say and
+  leaves the running container as it is. Coolify answers `409`, with each resource that holds one of
+  them in `conflicts`, and changes nothing. They're asked for again with `force_domain_override`
+  only when every one of those is the application that the caller names, so that both hold them for
+  a while, and never when it's another's (rule 18). They're read back, since Coolify ignores them on
+  a server whose proxy is off.
+- A stop (`POST /api/v1/applications/{uuid}/stop`, answered `200`) removes the application's
+  containers some time after the answer. With `docker_cleanup` false it prunes no image, which it
+  would otherwise do.
 - What a takeover's move reads of how an application or a database is set, and of an application's
   latest deployments (`coolify_setups` checks each). A put-back sets the application's pin to what
   it was, with the deploy's own `PATCH` and no start after it.
@@ -82,8 +95,10 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   `coolify_version` judges it.
 - These are Coolify's documented API. The restart, the engine, and the branch have run against a
   real Coolify, and so have the takeover's reads and the put-back's pin
-  (`docs/operations/proofs.md`). The logs, the host, the source, and the settings a
-  migration takes are not yet run in a proof there.
+  (`docs/operations/proofs.md`). The logs, the host, the source, the settings a
+  migration takes, and all that a move to the landlord's build asks are not yet run in a proof
+  there: they're from Coolify 4.7.13's source, `app/Http/Controllers/Api/ApplicationsController.php`
+  and `app/Jobs/ApplicationDeploymentJob.php`.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -101,10 +116,12 @@ from sds.checks.json_object import list_from, object_from
 from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
 from sds.identity_and_secrets.landlord_create_app import is_a_branch
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused, Reply
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
+from sds.landlord.app_copies import AppCopy, Variable
 from sds.landlord.app_database import host_in
 from sds.landlord.clients import APP_ID, REPOSITORY_NAME
+from sds.landlord.coolify_copies import as_sent, conflicts_in, copied_variables_in, copy_in
 from sds.landlord.coolify_replies import (
     domains_in,
     name_in,
@@ -142,6 +159,8 @@ A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20
 # What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
 # found, or not valid. It made nothing.
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
+# What Coolify answers when another resource holds a domain.
+HELD: Final = 409
 # What stands between an image's name and its digest's hex.
 DIGEST: Final = "@sha256:"
 # The tag an app's image has before its first deploy. Coolify takes a create with none as `latest`.
@@ -367,6 +386,48 @@ class Coolify:
     def app_setup(self, app: str) -> AppSetup:
         return app_setup_in(self._application(app))
 
+    def app_copy(self, app: str) -> AppCopy:
+        tasks = self._send("GET", f"{APPLICATIONS}/{app}/scheduled-tasks", None, 200)
+        return copy_in(self._application(app), list_from(tasks))
+
+    def copied_variables(self, app: str) -> tuple[Variable, ...]:
+        given = self._send("GET", f"{APPLICATIONS}/{app}/envs", None, 200)
+        return copied_variables_in(list_from(given))
+
+    def give_settings(self, app: str, settings: Mapping[str, object]) -> None:
+        self._change(app, dict(settings))
+
+    def give_variables(self, app: str, variables: Sequence[Variable]) -> None:
+        if not variables:
+            return
+        body = {"data": [as_sent(each) for each in variables]}
+        given = list_from(self._send("PATCH", f"{APPLICATIONS}/{app}/envs/bulk", body, 201))
+        if given is None or len(given) != len(variables):
+            raise VendorFailed("Coolify didn't set the variables")
+
+    def serve_at(self, app: str, domains: Sequence[str], instead_of: str) -> None:
+        wanted: dict[str, object] = {"domains": ",".join(domains)}
+        path = f"{APPLICATIONS}/{app}"
+        reply = self._ask("PATCH", path, wanted)
+        if reply.status == HELD:
+            holders = conflicts_in(object_from(reply.body) or {})
+            if holders != {instead_of}:
+                raise VendorFailed("another resource holds a domain of the application's")
+            reply = self._ask("PATCH", path, wanted | {"force_domain_override": True})
+        if reply.status != 200 or object_from(reply.body) != {"uuid": app}:
+            raise VendorFailed(f"Coolify answered {reply.status} to the application's domains")
+        if self.app_domains(app) != tuple(sorted(domains)):
+            raise VendorFailed("Coolify didn't keep the application's domains")
+
+    def stop(self, app: str) -> None:
+        query = (("docker_cleanup", "false"),)
+        self._send("POST", f"{APPLICATIONS}/{app}/stop", None, 200, query=query)
+
+    def _change(self, app: str, changes: dict[str, object]) -> None:
+        changed = self._send("PATCH", f"{APPLICATIONS}/{app}", changes, 200)
+        if object_from(changed) != {"uuid": app}:
+            raise VendorFailed("Coolify didn't change the application")
+
     def database_setup(self, database: str) -> DatabaseSetup:
         path = f"{DATABASES}/{database}"
         return database_setup_in(object_from(self._send("GET", path, None, 200)) or {})
@@ -422,11 +483,26 @@ class Coolify:
         query: Sequence[tuple[str, str]] = (),
     ) -> bytes:
         """The reply's body, when Coolify answers `expected`; otherwise `VendorFailed`."""
+        reply = self._ask(method, path, body, query=query)
+        if reply.status != expected:
+            failed = NothingMade if reply.status in NOTHING_MADE else VendorFailed
+            raise failed(f"Coolify answered {reply.status}, not {expected}")
+        return reply.body
+
+    def _ask(
+        self,
+        method: str,
+        path: str,
+        body: object,
+        *,
+        query: Sequence[tuple[str, str]] = (),
+    ) -> Reply:
+        """Coolify's reply, whatever its status; `VendorFailed` when there's none."""
         token = read_placed(self._token, "Coolify's token")
         if isinstance(token, str):
             raise NothingMade(token)
         try:
-            reply = self._outbound.send(
+            return self._outbound.send(
                 method,
                 self._host,
                 path,
@@ -441,10 +517,6 @@ class Coolify:
             # A request the guard refused was never sent, so it made nothing.
             unsent = NothingMade if isinstance(error, Refused) else VendorFailed
             raise unsent(f"Coolify gave no answer: {type(error).__name__}") from None
-        if reply.status != expected:
-            failed = NothingMade if reply.status in NOTHING_MADE else VendorFailed
-            raise failed(f"Coolify answered {reply.status}, not {expected}")
-        return reply.body
 
 
 def _placed(new: NewResource) -> dict[str, object]:
@@ -463,9 +535,10 @@ def _placed(new: NewResource) -> dict[str, object]:
 
 def _served(domains: Sequence[str]) -> dict[str, object]:
     """The application's domains, each served over HTTPS by Coolify's proxy, plain HTTP
-    redirected there, and no other."""
-    return {
-        "domains": ",".join(f"{HTTPS_SCHEME}{each}" for each in domains),
+    redirected there, and no other; none when it's given none."""
+    served = ",".join(f"{HTTPS_SCHEME}{each}" for each in domains)
+    named: dict[str, object] = {"domains": served} if domains else {}
+    return named | {
         "is_force_https_enabled": True,
         "autogenerate_domain": False,
         "force_domain_override": False,

@@ -1,11 +1,12 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
 a deploy, a set, a create, a restart, a read of logs, a database's engine and host, the image an app
-runs, an app's source, branch, and settings, what a takeover lists of an app, and its own version
-(`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a database's dump, and a
-migration's build and run, an app's image, and its images by label (`Docker`, which `docker` gives),
-Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and a client's bucket
-for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
+runs, an app's source, branch, and settings, what a takeover lists of an app, what a move to the
+landlord's build copies and changes of one, and its own version (`Hosting`, which `coolify` gives),
+Docker for a launch, a placed secret, a database's dump, and a migration's build and run, an app's
+image, and its images by label (`Docker`, which `docker` gives), Docker for a record's restore
+(`RestoringDocker`, which `docker_input` gives), and a client's bucket for its backups (`Storage`,
+which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -22,6 +23,7 @@ from typing import IO, Protocol
 
 from sds.identity_and_secrets.outbound import Body, FileBody
 from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.app_copies import AppCopy, Variable
 from sds.landlord.clients import Repository
 from sds.landlord.setups import AppSetup, DatabaseSetup, Deployments
 
@@ -275,6 +277,37 @@ class Hosting(Protocol):
 
     def app_setup(self, app: str) -> AppSetup:
         """How the application `app` is set to run, or `VendorFailed`."""
+        ...
+
+    def app_copy(self, app: str) -> AppCopy:
+        """What a new application that replaces `app` is given, and what it would lose, or
+        `VendorFailed`."""
+        ...
+
+    def copied_variables(self, app: str) -> tuple[Variable, ...]:
+        """Every variable of the application `app`'s but a preview's, with its flags, in the
+        hosting's order, or `VendorFailed`."""
+        ...
+
+    def give_settings(self, app: str, settings: Mapping[str, object]) -> None:
+        """Gives the application `app` an `AppCopy`'s settings, which its next start runs with, or
+        raises `VendorFailed`."""
+        ...
+
+    def give_variables(self, app: str, variables: Sequence[Variable]) -> None:
+        """Gives the application `app` the variables, each made or changed, which its next start
+        runs with, or raises `VendorFailed`."""
+        ...
+
+    def serve_at(self, app: str, domains: Sequence[str], instead_of: str) -> None:
+        """Has the next start of the application `app` serve at `domains` and no other, each a whole
+        address, though the application `instead_of` holds them too; the containers that run go on
+        as they are. Or raises `VendorFailed`, also when anything else holds one."""
+        ...
+
+    def stop(self, app: str) -> None:
+        """Asks for the application `app`'s containers to be stopped, which they are some time
+        after, and keeps its images; or raises `VendorFailed`."""
         ...
 
     def database_setup(self, database: str) -> DatabaseSetup:

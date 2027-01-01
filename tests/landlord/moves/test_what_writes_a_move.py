@@ -72,7 +72,14 @@ def _uses(name):
 def test_only_the_command_that_moves_an_app_writes_a_moves_record():
     assert _uses("write_move") == {"landlord/move_records.py"}
     assert _uses("MoveRecords") == {"landlord/move_steps.py"}
-    assert _uses("MoveSteps") == {"landlord/move_app.py", "landlord/put_back_app.py"}
+    assert _uses("MoveSteps") == {
+        "landlord/move_app.py",
+        "landlord/put_back_app.py",
+        # A move to the landlord's build reads these records, and has one of its own.
+        "landlord/build_move_checks.py",
+        "landlord/build_move_steps.py",
+        "landlord/move_build.py",
+    }
 
 
 @pytest.mark.parametrize("act", ["move", "put_back"])

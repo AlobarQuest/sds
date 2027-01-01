@@ -21,6 +21,7 @@ A takeover is a part of [onboarding a client](onboard-a-client.md), which says w
 | 5 | Move the app | [`move_app move`](#running-the-move), on the server, until it passes |
 | 6 | Print the move | [`move_app show`](#showing-the-move), on the server |
 | 7 | Onboard the member | `sds-onboard` again, with `--moved`: [how](#onboarding-the-moved-app), within an hour of 6 |
+| 8 | Have the landlord build the app | [`move_build move`](move-to-the-landlords-build.md), on the server. Never before 7, which goes by the app's uuid: this gives it another |
 
 **From 4 to 7, change nothing** in the member's file, in the list, or in Coolify: the move is of that one approval.
 Keep the copy of the list that the client approved, and give `sds-onboard` that one each time. When a backup wasn't
@@ -28,7 +29,7 @@ proven in it, prove it again before the move, which refuses until then. That rep
 one, given to `sds-onboard`, would be proposed to the client again.
 Before 7, the app can be [put back](#putting-the-app-back). After it, it can't.
 
-The whole path has run once on the shared server, on 2026-12-27, with a test client's app and database:
+The path up to 7 has run once on the shared server, on 2026-12-27, with a test client's app and database:
 [the results](proofs.md#results-on-the-shared-server). The tests run it against real PostgreSQL, with a fake
 Coolify, a fake Docker, and a fake bucket.
 
@@ -318,6 +319,7 @@ Coolify can change the list: run the list and proofs again, and have the client 
 | `a move's record is damaged` | Don't edit it. Tell the Warden |
 | `the app runs another commit than when the move began`, `the app runs another commit than the move's`, `its move is under way for another approval` | [Put the app back](#putting-the-app-back), and start again |
 | `its put-back is under way` | Run the put-back until it passes |
+| `the app has a move to the landlord's build` | The app was moved already, and [went on from there](move-to-the-landlords-build.md) |
 | `its own address couldn't be checked` | The app has to answer over HTTPS at each of its domains, or redirect to the same path at another of them that does. A redirect elsewhere refuses |
 | `… couldn't be checked: …` | A check that can't tell refuses. The rest of the reason says what couldn't be read. `Docker doesn't say the container's names on a network` can be about any container on the shared network: run it again, and tell the Warden if it stays |
 
@@ -356,7 +358,8 @@ It works from any state, and when the new app is unhealthy or never came up.
 A move that got no further than `prepared` left the app alone, so its put-back does too: it goes straight to 5.
 
 The answers and exit codes are the move's, and so is running it again. `failed` with `no move of the app is recorded`
-means there's nothing to put back. `an app is never put back once its member is onboarded` means that `--not-onboarded`
+means there's nothing to put back. `the app has a move to the landlord's build` means that the landlord builds it, or
+that its move there isn't done: [take it back](move-to-the-landlords-build.md#the-way-back) first. `an app is never put back once its member is onboarded` means that `--not-onboarded`
 wasn't given. The Warden's stop holds its deployment. If the app doesn't come up on the shared
 network either, the databases stay on both networks. Mend the app in Coolify at the same commit, and run it again.
 

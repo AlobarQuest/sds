@@ -17,6 +17,7 @@ from typing import Final
 from sds.checks.result import Answer
 from sds.landlord.asks import Landlord
 from sds.landlord.backups import POSTGRES
+from sds.landlord.build_moves import held_apps
 from sds.landlord.clients import ListError
 from sds.landlord.coolify_labels import APP_LABEL, DATABASE_LABEL, NOT_A_PREVIEW, PREVIEW_LABEL
 from sds.landlord.created import read_records
@@ -69,8 +70,9 @@ def check_list(landlord: Landlord, asked: Asked) -> None:
     if asked.client not in clients:
         raise TakeOverRefused("the landlord's list doesn't name the client")
     created = read_records(landlord.launches.journal).for_everyone()
+    also = held_apps(landlord.launches.journal)
     for what, uuid in _each(asked):
-        holders = holders_of(uuid, clients, created)
+        holders = holders_of(uuid, clients, created, also)
         if holders - {asked.client}:
             raise TakeOverRefused(f"{what} is another client's")
         if holders:

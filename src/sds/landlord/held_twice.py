@@ -11,7 +11,9 @@ it created together, so one client's name never stands for another's resource:
 
 A server, and the GitHub App that Coolify reaches repositories through, are shared by design. A
 record counts whether its create is finished or not, and whether or not its client is still listed:
-what it made can still stand. A client's `databases` come from those records, so they aren't read
+what it made can still stand. So does each of the two applications that a move to the landlord's
+build names (`build_moves`), the one that's stopped and kept too, which a caller gives as `also`:
+its client, by its uuid. A client's `databases` come from those records, so they aren't read
 from its list.
 
 Each clash names the clients in it, so that it refuses them and no other (`client_list`).
@@ -19,6 +21,7 @@ Each clash names the clients in it, so that it refuses them and no other (`clien
 
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final
 
 from sds.landlord.clients import Client
@@ -36,6 +39,7 @@ REPOSITORY: Final = "repository"
 SERVED_HERE: Final = READERS["served_here"][0]
 # Who holds what SDS's own containers call: no client.
 NOBODY: Final = ""
+NONE: Final[Mapping[str, str]] = MappingProxyType({})
 ONCE_IN_ALL: Final = frozenset({NAME, PUBLIC_NAME})
 
 
@@ -59,13 +63,16 @@ class Clash:
 
 
 def held_twice(
-    clients: Mapping[str, Client], created: Created, served_here: Collection[str]
+    clients: Mapping[str, Client],
+    created: Created,
+    served_here: Collection[str],
+    also: Mapping[str, str] = NONE,
 ) -> tuple[Clash, ...]:
     """Each thing held twice."""
     first: dict[tuple[str, str], _Held] = {}
     clashes = []
     ours = [_Held(NOBODY, PUBLIC_NAME, host, SERVED_HERE) for host in set(served_here)]
-    for held in (*ours, *_created(created), *_listed(clients), *_records(clients)):
+    for held in (*ours, *_created(created), *_also(also), *_listed(clients), *_records(clients)):
         before = first.setdefault((held.what, held.value), held)
         # A record comes after everything else, so it's always the later of the two.
         once = held.alone or held.what in ONCE_IN_ALL
@@ -75,10 +82,12 @@ def held_twice(
     return tuple(clashes)
 
 
-def holders_of(uuid: str, clients: Mapping[str, Client], created: Created) -> frozenset[str]:
+def holders_of(
+    uuid: str, clients: Mapping[str, Client], created: Created, also: Mapping[str, str] = NONE
+) -> frozenset[str]:
     """The clients that hold the app or database `uuid`, as either, or as their record, listed or
     not."""
-    held = (*_created(created), *_listed(clients), *_records(clients))
+    held = (*_created(created), *_also(also), *_listed(clients), *_records(clients))
     return frozenset(each.client for each in held if (each.what, each.value) == (RESOURCE, uuid))
 
 
@@ -88,6 +97,11 @@ def _created(created: Created) -> Iterator[_Held]:
         yield _Held(record[CLIENT], NAME, name, at)
         if record[UUID] is not None:
             yield _Held(record[CLIENT], RESOURCE, record[UUID], at)
+
+
+def _also(also: Mapping[str, str]) -> Iterator[_Held]:
+    for uuid, client in also.items():
+        yield _Held(client, RESOURCE, uuid, f"an app of {client}'s that the landlord moved")
 
 
 def _listed(clients: Mapping[str, Client]) -> Iterator[_Held]:

@@ -54,7 +54,7 @@ def _whole(name: str, *each: Result) -> Result:
 def apps_coolify_builds(landlord: Landlord) -> tuple[int | str, str]:
     """How many apps Coolify still builds, or `COULDNT_COUNT` with why."""
     try:
-        return built_by_coolify(landlord.clients, landlord.launches.journal), ""
+        return built_by_coolify(landlord.clients.read(), landlord.launches.journal), ""
     except (ListError, JournalError) as error:
         # Not swallowed: the count says it couldn't be made, never 0, and the log line says why.
         return COULDNT_COUNT, f"the apps Coolify builds couldn't be counted: {error}"

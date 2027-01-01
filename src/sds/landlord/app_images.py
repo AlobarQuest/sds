@@ -134,7 +134,7 @@ def _built(
 ) -> str:
     """Builds the commit's image; its id."""
     context = commit_tar(launches.code, repository, commit, under=own.source.folder)
-    _check_it_builds(own, context)
+    dockerfile_that_builds(own, context)
     image, labels = own.image(commit), {CLIENT_LABEL: own.client, COMMIT_LABEL: commit}
     build = Build(
         whose=WHOSE,
@@ -152,13 +152,15 @@ def _built(
     return built
 
 
-def _check_it_builds(own: OwnApp, context: bytes) -> None:
+def dockerfile_that_builds(own: OwnApp, context: bytes) -> str:
+    """The text of the app's Dockerfile in `context`, a tar of its folder; `BuildFailed` for one
+    that can't be built here, and `VendorFailed` for one that can't be judged."""
     text = text_in(context, own.source.dockerfile)
     if text is None:
         raise VendorFailed(NOT_PLAIN)
     judged = classic_build(text)
     if judged.answer is Answer.PASSED:
-        return
+        return text
     if judged.answer is Answer.COULDNT_CHECK:
         raise VendorFailed(judged.reason)
     log("the app's Dockerfile can't be built here", name=own.resource, reason=judged.reason)

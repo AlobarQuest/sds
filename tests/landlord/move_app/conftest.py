@@ -17,7 +17,7 @@ from sds.instance.places import WARDENS_STOP_FILE
 from sds.landlord.approval_file import approval_from
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_labels import APP_LABEL, DATABASE_LABEL, PREVIEW_LABEL
-from sds.landlord.move_app import MOVE, PUT_BACK, SHOW, move, run, show_the_move
+from sds.landlord.move_app import CHECKS, MOVE, PUT_BACK, SHOW, answered, move, show_the_move
 from sds.landlord.move_steps import MoveSteps
 from sds.landlord.pace import Pace
 from sds.landlord.put_back_app import put_back
@@ -244,15 +244,18 @@ class Moving:
         finally:
             self.hand.is_the_commands = True
 
+    def _run(self, what, act):
+        return answered(self.steps, CHECKS[what], act, only_reads=what == SHOW)
+
     def move(self, **changed):
         approval = approval_from(json.dumps(self.approved | changed).encode())
-        return run(self.steps, MOVE, lambda steps: move(steps, approval))
+        return self._run(MOVE, lambda steps: move(steps, approval))
 
     def put_back(self, client="client-a", app=APP, not_onboarded=True):
-        return run(self.steps, PUT_BACK, lambda steps: put_back(steps, client, app, not_onboarded))
+        return self._run(PUT_BACK, lambda steps: put_back(steps, client, app, not_onboarded))
 
     def show(self, client="client-a", app=APP):
-        return run(self.steps, SHOW, lambda steps: show_the_move(steps, client, app))
+        return self._run(SHOW, lambda steps: show_the_move(steps, client, app))
 
     def moved(self):
         """The same, once the app has moved."""

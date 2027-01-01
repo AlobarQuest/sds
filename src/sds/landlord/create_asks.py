@@ -13,7 +13,7 @@ no longer gives is refused, even a create it asked before. A name the client alr
 same kind answers that resource, and nothing second is created (rule 21); an app the list file
 gives by hand is held as an app or a Change Manager. A name another client holds, or the client
 holds as another kind, a network other than the one the kind goes on, or a repository not on the
-client's list, is the one refusal; limits that would take the client past its share (`created`) are
+client's list, is the one refusal; limits that would take the client past its share (`share`) are
 refused as over its share. A client with no share or no hosting listed creates nothing, couldn't
 check. One client's creates and launch starts take turns, so two can't each fit the share alone;
 and every client's creates take turns to claim a name, so a free name is taken once. A create waits
@@ -81,7 +81,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
-from sds.landlord.app_sources import keep_source
+from sds.landlord.app_sources import DOCKERFILE, ROOT, new_image_name, source_record
 from sds.landlord.asks import Landlord
 from sds.landlord.client_names import host_entries
 from sds.landlord.clients import Client, Hosting, ListError
@@ -95,11 +95,18 @@ from sds.landlord.created import (
     UUID,
     asked_at,
     created_record,
-    is_over_share,
     read_records,
 )
 from sds.landlord.journal import JournalError
-from sds.landlord.vendors import AppBranch, HostEntry, NewResource, NothingMade, VendorFailed
+from sds.landlord.share import is_over_share
+from sds.landlord.vendors import (
+    AppBranch,
+    AppSource,
+    HostEntry,
+    NewResource,
+    NothingMade,
+    VendorFailed,
+)
 
 CREATES_LOCK: Final = "creates"
 # How long after Coolify was asked an unfinished create that Coolify doesn't list is taken as one
@@ -247,7 +254,7 @@ def _record(
         _forget(landlord, name, resource)
         return None
     if record[KIND] == APP:
-        _check_no_push_deploys(landlord, uuid)
+        check_no_push_deploys(landlord, uuid)
     finished = {key: value for key, value in record.items() if key != ASKED_AT} | {UUID: uuid}
     landlord.clients.write_created(resource, finished)
     return finished
@@ -291,13 +298,15 @@ def _app(
 ) -> str:
     repository = client.repositories[ask.repository].full_name
     deployed_from = AppBranch(repository, ask.branch)
-    image = keep_source(landlord.launches.journal, name, new.name, deployed_from)
+    image = new_image_name()
+    source = source_record(AppSource(deployed_from, ROOT, DOCKERFILE), image)
+    landlord.launches.journal.write_app_source(name, new.name, source)
     uuid = landlord.hosting.create_app(new, image, ask.port, ask.domains, hosts)
-    _check_no_push_deploys(landlord, uuid)
+    check_no_push_deploys(landlord, uuid)
     return uuid
 
 
-def _check_no_push_deploys(landlord: Landlord, uuid: str) -> None:
+def check_no_push_deploys(landlord: Landlord, uuid: str) -> None:
     """Raises `VendorFailed` unless Coolify says a push doesn't deploy the application, so only a
     deploy ask does. Its create then stays unfinished, and is checked again when asked again."""
     if landlord.hosting.deploys_on_a_push(uuid):

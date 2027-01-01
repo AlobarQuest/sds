@@ -15,7 +15,7 @@ from sds.instance.onboard_member import (
     main,
 )
 from sds.landlord.approval_file import approval_from
-from sds.landlord.move_app import MOVE, move, run
+from sds.landlord.move_app import CHECKS, MOVE, answered, move
 from sds.members_and_directives.onboard import Onboarding
 from sds.members_and_directives.readiness import ReadyFor
 from sds.members_and_directives.readiness_checks import Readers
@@ -108,7 +108,7 @@ def onboards(tmp_path, settings_file, record, landlord, server, capsys):
 def moves(server, approval):
     """The landlord's move, given the text of the approval."""
     read = approval_from(approval.encode())
-    return run(server.steps, MOVE, lambda steps: move(steps, read))
+    return answered(server.steps, CHECKS[MOVE], lambda steps: move(steps, read), only_reads=False)
 
 
 def shown(server, capsys):

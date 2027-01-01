@@ -1,7 +1,8 @@
 """Puts an app that `move_app` moved, or began to, back as it was, from whatever state its record
 gives. It's for before the client's member is onboarded to the app: after that, an instance goes by
 the records this removes. The landlord can't see an instance's record, so the caller has to say that
-the member isn't onboarded, each time it's run, or nothing is done.
+the member isn't onboarded, each time it's run, or nothing is done. Nor is an app put back that the
+landlord builds now: its own way back comes first (`move_build`).
 
 A move that's only `prepared` changed nothing but the landlord's records. So the app, its pin, and
 its databases are left as they are, and it goes on at 4.
@@ -22,6 +23,8 @@ Run again after it was stopped anywhere, it does what's left (rule 21).
 from typing import Final
 
 from sds.landlord.app_standing import runs_another_commit, why_not_standing
+from sds.landlord.build_moves import State as BuildState
+from sds.landlord.build_moves import build_moves_of
 from sds.landlord.created import UUID, read_records
 from sds.landlord.journal import CLIENT
 from sds.landlord.logs import log
@@ -43,6 +46,7 @@ def put_back(steps: MoveSteps, client: str, app: str, not_onboarded: bool) -> st
             "an app is never put back once its member is onboarded, and this can't see whether it "
             f"is: look, and give {NOT_ONBOARDED} if it isn't"
         )
+    check_coolify_builds(steps, client, app)
     move = the_move_of(steps.records.read(), client, app)
     pin, shared = pin_before(move), shared_network_of(move)
     log(
@@ -65,6 +69,17 @@ def put_back(steps: MoveSteps, client: str, app: str, not_onboarded: bool) -> st
     _take_off(steps, move, shared)
     _forget(steps, move)
     return f"the app's move is put back, and it's left on {shared}"
+
+
+def check_coolify_builds(steps: MoveSteps, client: str, app: str) -> None:
+    """`MoveRefused` for an app that has gone to the landlord's build, or is on its way there or
+    back: another application runs in place of `app`, which this would start again."""
+    for each in build_moves_of(steps.landlord.launches.journal, client):
+        if each.old == app and each.state is not BuildState.BACK:
+            raise MoveRefused(
+                f"the app has a move to the landlord's build, {each.app}: take it back with"
+                " move_build first"
+            )
 
 
 def _bring_back(steps: MoveSteps, move: Move, pin: str, shared: str) -> None:

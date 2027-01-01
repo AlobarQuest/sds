@@ -1,5 +1,5 @@
-"""The resources the landlord created for each client (D-126), as its journal records them; the
-client's list with them; and the share of the server each client uses (D-155).
+"""The resources the landlord created for each client (D-126), as its journal records them, and the
+client's list with them. `share` counts what they take of the client's share of the server.
 
 What the onboarding asks create (`create_asks`) is on the asking client's list for its later asks,
 beside what the list file gives (`clients`): an app and a Change Manager among its apps, a database
@@ -15,16 +15,8 @@ name, which the landlord wrote, gives its client and the resource's name: that c
 couldn't check, and the name stays held (`Records`). Where the file's name gives no client, or the
 record names another one, whose it is can't be told, so it's `JournalError` for everyone, since
 passing over it could let a client exceed its share.
-
-The share a client uses is the limits of its standing launches, of each migration this process is
-building or running for it (`Launches.migrating`), of every resource the landlord created for
-it, finished or not, and of SDS's own containers that its list gives (`Client.standing`). An app
-listed by hand has no limits here, so it isn't counted. A container
-counts only when the landlord made it (`is_the_landlords`), so an image's own labels count against
-no one; one whose limits' labels aren't whole numbers raises `VendorFailed`, for its client alone.
 """
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -34,16 +26,6 @@ from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.clients import Client
 from sds.landlord.journal import CLIENT, Journal, JournalError, RecordFile
-from sds.landlord.launches import (
-    CLIENT_LABEL,
-    CPU_LABEL,
-    KIND_PROBE,
-    LABEL,
-    MEMORY_LABEL,
-    Launches,
-    is_the_landlords,
-)
-from sds.landlord.vendors import Container, VendorFailed
 
 KIND: Final = "kind"
 UUID: Final = "uuid"
@@ -53,9 +35,6 @@ CHANGE_MANAGER: Final = "change-manager"
 KINDS: Final = frozenset({APP, DATABASE, CHANGE_MANAGER})
 ASKED_AT: Final = "asked_at"
 RECORD_KEYS: Final = frozenset({CLIENT, KIND, UUID, CPU_KEY, MEMORY_KEY})
-
-# A limit as the landlord labels a container with it.
-LIMIT: Final = re.compile(r"[0-9]{1,9}")
 
 type Created = Mapping[str, Mapping[str, Any]]
 
@@ -155,46 +134,6 @@ def with_created(clients: Mapping[str, Client], created: Created) -> dict[str, C
             continue
         whole[record[CLIENT]] = _with(whole[record[CLIENT]], name, record)
     return whole
-
-
-def is_over_share(
-    launches: Launches, name: str, client: Client, cpu_millicores: int, memory_mib: int
-) -> bool:
-    """Whether `cpu_millicores` and `memory_mib` more would take the client `name`, listed as
-    `client`, past its share; a client with no share is past it.
-
-    A migration this landlord is running counts from `launches.migrating`, whose limits hold from
-    the build on; one left from before a restart counts from its container's labels."""
-    share = client.share
-    if share is None:
-        return True
-    launched = [
-        each
-        for each in launches.docker.containers(LABEL)
-        if is_the_landlords(each)
-        and each.labels[LABEL] != KIND_PROBE
-        and each.labels.get(CLIENT_LABEL) == name
-        and each.name not in launches.migrating
-    ]
-    records = read_records(launches.journal).for_client(name)
-    created = [r for r in records.values() if r[CLIENT] == name]
-    migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]
-    cpu = sum(_limit(each, CPU_LABEL) for each in launched)
-    memory = sum(_limit(each, MEMORY_LABEL) for each in launched)
-    cpu += sum(each.cpu_millicores for each in client.standing.values())
-    memory += sum(each.memory_mib for each in client.standing.values())
-    cpu += sum(each_cpu for each_cpu, _ in migrating)
-    memory += sum(each_memory for _, each_memory in migrating)
-    cpu += cpu_millicores + sum(record[CPU_KEY] for record in created)
-    memory += memory_mib + sum(record[MEMORY_KEY] for record in created)
-    return cpu > share.cpu_millicores or memory > share.memory_mib
-
-
-def _limit(container: Container, label: str) -> int:
-    given = container.labels.get(label, "")
-    if LIMIT.fullmatch(given) is None:
-        raise VendorFailed("a container's label gives its limit as no whole number")
-    return int(given)
 
 
 def _with(client: Client, name: str, record: Mapping[str, Any]) -> Client:

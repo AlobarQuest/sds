@@ -18,6 +18,10 @@ one refusal, and the hosting is asked nothing.
   (`LogsCaps`), whole lines unless one line alone is past it. Their text goes only into the
   reply: never into a log line or the journal (rule 23), since an app's logs may hold a secret.
 
+A restart of an app that's being moved to the landlord's build, or back, is couldn't check, with
+nothing recorded (`asks.apps_turn`), so the same ask id can be asked again. Logs are read
+meanwhile.
+
 A body not of its ask's contract is `400`. A list, a record, or a hosting that fails is `503`,
 with the reason logged.
 """
@@ -43,7 +47,7 @@ from sds.identity_and_secrets.landlord_restart import (
     restart_body,
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
-from sds.landlord.asks import Landlord
+from sds.landlord.asks import Landlord, apps_turn
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.journal import JournalError
 from sds.landlord.vendors import VendorFailed
@@ -61,6 +65,9 @@ def answer_hosting_ask(landlord: Landlord, path: str, client: str, body: bytes) 
     if set(given) != keys or not is_a_name(resource):
         return Answer(MALFORMED)
     try:
+        if path == RESTART_PATH:
+            with apps_turn(landlord, client, resource) as listed:
+                return act(landlord, client, listed, given)
         listed = landlord.clients.read().get(client, NOBODYS)
         return act(landlord, client, listed, given)
     except (ListError, JournalError, VendorFailed) as error:

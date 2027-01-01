@@ -10,6 +10,8 @@ the authority (`landlord_migrate`).
 - The commit must be on the branch the app is deployed from (`on_branch`): one that isn't
   is refused, `commit_not_on_branch`, and a branch read or a compare that fails is couldn't check.
   Either way nothing is fetched, built, or run, and nothing is journaled.
+- An app that's being moved to the landlord's build, or back, is couldn't check, with nothing
+  recorded (`asks.apps_turn`).
 - The command is a name the npm toolchain module declares (`MIGRATIONS`, D-166), and the commit 40
   lowercase hex characters; an ask of another shape is `400`, and nothing runs.
 - Asked again with an ask id whose run ended, it gives the first reply and runs nothing again
@@ -84,8 +86,8 @@ from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused, refu
 from sds.landlord.app_database import is_the_apps
 from sds.landlord.app_images import image_for_a_run
 from sds.landlord.app_sources import own_app
-from sds.landlord.asks import Landlord
-from sds.landlord.clients import NOBODYS, Client, ListError
+from sds.landlord.asks import Landlord, apps_turn
+from sds.landlord.clients import Client, ListError
 from sds.landlord.image_builds import Build, build_image, claimed, remove_named
 from sds.landlord.journal import EXIT_CODE, MIGRATION_KEYS, JournalError
 from sds.landlord.launches import (
@@ -146,16 +148,16 @@ def answer_migrate_ask(landlord: Landlord, path: str, client: str, body: bytes) 
     if len(checked) != len(given) or not _is_shaped(checked):
         return Answer(MALFORMED, resource=resource)
     try:
-        listed = landlord.clients.read().get(client, NOBODYS)
-        app = listed.apps.get(checked[APP_KEY])
-        database = listed.databases.get(checked[RESOURCE])
-        if app is None or database is None:
-            return refused(resource)
-        if landlord.migrations is None:
-            return couldnt_check(resource, NO_MIGRATIONS)
-        run = _Run(client, checked[ASK_ID_KEY], _recorded(checked), app, database)
-        with landlord.launches.lock(f"migrations {client}"):
-            return _migrate(landlord, landlord.migrations, listed, run)
+        with apps_turn(landlord, client, checked[APP_KEY]) as listed:
+            app = listed.apps.get(checked[APP_KEY])
+            database = listed.databases.get(checked[RESOURCE])
+            if app is None or database is None:
+                return refused(resource)
+            if landlord.migrations is None:
+                return couldnt_check(resource, NO_MIGRATIONS)
+            run = _Run(client, checked[ASK_ID_KEY], _recorded(checked), app, database)
+            with landlord.launches.lock(f"migrations {client}"):
+                return _migrate(landlord, landlord.migrations, listed, run)
     except BuildFailed:
         # Not swallowed: the refusal says it, and the log line with it. Docker's own words for why
         # can quote the member's code, so they go nowhere.
