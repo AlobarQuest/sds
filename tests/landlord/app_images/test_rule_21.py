@@ -3,6 +3,7 @@ caller stopped waiting, or again after the landlord restarted makes one build, a
 behind."""
 
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -26,9 +27,11 @@ class HeldBuild:
     def __init__(self, docker):
         self.build_image = docker.build_image
         self.begun, self.go = threading.Event(), threading.Event()
+        self.builds = 0
         docker.build_image = self
 
     def __call__(self, *given, **limits):
+        self.builds += 1
         self.begun.set()
         assert self.go.wait(10)
         self.build_image(*given, **limits)
@@ -50,13 +53,12 @@ class Asking:
         return self.status
 
 
-def waiting_for(built, commit):
-    """Waits until the last deploy asked of the app is `commit`'s."""
+def until(is_so):
     for _ in range(1000):
-        if built.launches.asked_for.get(built.own.build) == commit:
+        if is_so():
             return
-        threading.Event().wait(0.01)
-    raise AssertionError("the ask never came")
+        time.sleep(0.01)
+    raise AssertionError("it never came to be so")
 
 
 def test_rule_21_two_same_asks_at_once_make_one_build(built):
@@ -64,6 +66,10 @@ def test_rule_21_two_same_asks_at_once_make_one_build(built):
     first = Asking(built.deploy)
     assert held.begun.wait(10)
     second = Asking(built.deploy)
+    until(lambda: len(built.code.compared) == 2)
+    # Time for the second to begin a build, were it not to wait its turn.
+    time.sleep(0.3)
+    assert held.builds == 1
     held.go.set()
     assert (first.answered(), second.answered()) == (202, 202)
     assert built.built == [COMMIT]
@@ -87,7 +93,7 @@ def test_rule_21_an_ask_left_waiting_never_puts_back_what_was_asked_after_it(bui
     first = Asking(built.deploy)
     assert held.begun.wait(10)
     newer = Asking(lambda: built.deploy(OTHER_COMMIT))
-    waiting_for(built, OTHER_COMMIT)
+    until(lambda: built.launches.asked_for.get(built.own.build) == OTHER_COMMIT)
     held.go.set()
     assert (first.answered(), newer.answered()) == (503, 202)
     assert [change for change in built.hosting.changes if change[0] == "name"] == [
