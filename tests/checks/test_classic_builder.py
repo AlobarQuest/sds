@@ -40,6 +40,8 @@ def test_a_plain_dockerfile_passes():
         ("COPY --link a b", "line 2 uses --link on COPY"),
         ("COPY --from=x --chmod=755 a b", "line 2 uses --chmod on COPY"),
         ("ADD --checksum=sha256:00 https://example.test/a /a", "line 2 uses --checksum on ADD"),
+        ("ADD https://example.test/a.git#v1 /a", "line 2 adds a Git repository"),
+        ("ADD git@example.test:a/b /a", "line 2 adds a Git repository"),
         ("RUN <<EOF\necho made-up\nEOF", "line 2 uses a heredoc on RUN"),
         ('RUN cat 3<<-"EOF" > /a\nmade-up\nEOF', "line 2 uses a heredoc on RUN"),
         ("COPY <<EOF /a\nmade-up\nEOF", "line 2 uses a heredoc on COPY"),

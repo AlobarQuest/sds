@@ -8,7 +8,7 @@ import pytest
 from sds.landlord.app_images import BUILT_AT_LABEL, IMAGE_LABEL, KEPT_IMAGES, reap_app_images
 from sds.landlord.launches import CLIENT_LABEL, COMMIT_LABEL
 from sds.landlord.reaper import reap_every
-from sds.landlord.vendors import NewRun
+from sds.landlord.vendors import AppSettings, NewRun
 from tests.landlord.app_images.conftest import commit_of
 from tests.landlord.conftest import log_lines
 
@@ -62,7 +62,7 @@ def test_rule_25_the_image_the_app_runs_is_left_and_never_said_to_be_removed(man
 
 def test_rule_25_the_image_a_migrations_container_is_made_from_is_left(many):
     image = many.own.image(commit_of(0))
-    run = NewRun(image, ("true",), None, {}, "client-a-apps", 1, 1)
+    run = NewRun(image, ("true",), AppSettings({}), {}, "client-a-apps", 1, 1)
     many.docker.create_run("migration-made-up", run)
     assert reaped(many) == [commit_of(1)]
 

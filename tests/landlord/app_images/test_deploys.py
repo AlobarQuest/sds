@@ -8,7 +8,7 @@ from ipaddress import IPv4Network
 import pytest
 
 from sds.landlord.app_images import RUNS_WITHIN_S
-from sds.landlord.app_sources import IMAGES_HOST, image_name
+from sds.landlord.app_sources import IMAGES_HOST
 from sds.landlord.app_standing import commit_in
 from sds.landlord.launch_network import CONNECTED
 from sds.landlord.vendors import BuildFailed, VendorFailed
@@ -16,8 +16,6 @@ from tests.landlord.app_images.conftest import APP, own_built_landlord
 from tests.landlord.conftest import COMMIT, OTHER_COMMIT, log_lines
 from tests.landlord.creates.conftest import ASKS, HOSTED_LIST, app_body
 from tests.landlord.migrate.conftest import DOCKERFILE, LIMITS
-
-IMAGE = f"{image_name('client-a', APP)}:{COMMIT}"
 
 
 def test_a_deploy_builds_then_names_then_starts(built):
@@ -54,7 +52,7 @@ def test_the_build_has_a_migrations_limits_and_a_proven_network_and_no_secret(bu
         "sds.landlord.built-at",
     }
     assert build == {
-        "image": IMAGE,
+        "image": built.own.image(COMMIT),
         "dockerfile": "Dockerfile",
         "cpu_millicores": LIMITS.cpu_millicores,
         "memory_mib": LIMITS.memory_mib,
@@ -63,12 +61,10 @@ def test_the_build_has_a_migrations_limits_and_a_proven_network_and_no_secret(bu
     }
 
 
-def test_an_image_is_named_for_one_app_alone_and_says_its_commit():
-    names = {image_name(c, r) for c in ("client-a", "client-b") for r in ("web", "web-2")}
-    assert len(names) == 4 and len({len(each) for each in names}) == 1
-    assert all(each.startswith(f"{IMAGES_HOST}/app-") for each in names)
+def test_an_image_says_its_commit_under_a_name_no_registry_answers_for(built):
+    assert built.own.image_name.startswith(f"{IMAGES_HOST}/app-")
     assert IMAGES_HOST.endswith(".invalid")
-    assert commit_in(IMAGE) == COMMIT
+    assert commit_in(built.own.image(COMMIT)) == COMMIT
 
 
 @pytest.mark.parametrize(
@@ -142,11 +138,11 @@ def test_an_image_that_runs_already_is_named_again_when_the_hosting_names_anothe
 def test_going_back_uses_the_kept_image_or_builds_it_again(built, is_kept):
     assert built.deploy(COMMIT) == built.deploy(OTHER_COMMIT) == 202
     if not is_kept:
-        built.docker.images.discard(IMAGE)
+        built.docker.images.discard(built.own.image(COMMIT))
     assert built.deploy(COMMIT) == 202
     assert built.built == [COMMIT, OTHER_COMMIT, *([] if is_kept else [COMMIT])]
     [running] = built.docker.hosted.values()
-    assert running.image_id == built.docker.image_ids[IMAGE]
+    assert running.image_id == built.docker.image_ids[built.own.image(COMMIT)]
 
 
 @pytest.mark.parametrize(

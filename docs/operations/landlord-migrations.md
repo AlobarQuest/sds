@@ -19,11 +19,13 @@ how many of those are left, a Change Manager listed by hand among them. It chang
 `POST /v1/deploy` with `{"resource": "<app name>", "commit": "<40 hex>"}`:
 
 1. Refuses an app that isn't the client's, and a commit that isn't on the app's branch.
-2. Answers started, with nothing built or restarted, when the app runs the commit's image already.
+2. Answers started, with nothing built or restarted, when the app runs the commit's image already. A
+   setting changed since the app started needs a restart (`POST /v1/restart`).
 3. Uses the commit's image if it's there, from a migration, an earlier ask, or an earlier deploy.
    Otherwise it builds it as a migration's is built (step 4 below), within the same limits and the
    client's share, on a proven network of the build's own, named `app-build-<fingerprint>`. The image
-   is `images.invalid/app-<fingerprint>:<commit>`, a name no registry answers for.
+   is `images.invalid/app-<random>:<commit>`, a name no registry answers for, made up at the create and
+   kept with the app's source, so no other client's Dockerfile can name it.
 4. Names the image in the Coolify app (`PATCH /api/v1/applications/{uuid}`, its
    `docker_registry_image_tag` and `git_commit_sha`), then starts it
    (`POST /api/v1/deploy?uuid=...`). Coolify tries to pull the image, fails, and runs the one on the
@@ -39,6 +41,10 @@ network is couldn't check, and nothing in Coolify is changed either.
 Asks for one app take turns. An instance that stopped waiting asks again, and finds the build going or
 the image there. If another commit was asked for meanwhile, the older ask changes nothing, and is
 couldn't check. Don't change the image or its tag in Coolify: the next deploy sets them.
+
+If the landlord itself goes back to a release from before this, it can't deploy these apps, and answers
+couldn't check or refused: Coolify doesn't know their repository. They go on running, and deploy again
+once the landlord is moved forward.
 
 To go back, deploy the earlier commit. The reaper keeps each app's newest 3 images. It removes an
 older one, named first in a log line, only when no container uses it and the app doesn't name it. One

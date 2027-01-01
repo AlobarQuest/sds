@@ -60,7 +60,7 @@ def footprint(text):
     return onboarding_from(text, "client-a", BY, NOW)
 
 
-def answer(asked, value):
+def answer[T](asked: str, value: T) -> GitHubAnswer[T]:
     return GitHubAnswer(asked, Read.THE_ANSWER, value)
 
 

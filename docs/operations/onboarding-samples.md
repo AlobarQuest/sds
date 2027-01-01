@@ -58,7 +58,7 @@ argument, so a step can't count on one. If the app has a build step, add it befo
 `--omit=dev` if the build needs it.
 
 The landlord builds it with Docker's classic builder, so it can't use what needs BuildKit: `RUN --mount` or any
-other flag of `RUN`, `COPY --link`, `--chmod`, `--parents`, or `--exclude`, a heredoc (`<<EOF`), or the
+other flag of `RUN`, `COPY --link`, `--chmod`, `--parents`, or `--exclude`, a heredoc (`<<EOF`), `ADD` of a Git repository, or the
 `TARGETPLATFORM` kind of build argument. The readiness report names the line.
 
 Never run a migration in it: SDS runs those itself, when it releases.

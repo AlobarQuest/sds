@@ -17,6 +17,7 @@ from sds.landlord.app_sources import own_app
 from sds.landlord.coolify_labels import APP_LABEL
 from sds.landlord.created import DATABASE, created_record
 from sds.landlord.pace import Pace
+from sds.landlord.settings import MigrationSettings
 from sds.landlord.vendors import Container
 from tests.landlord.conftest import (
     COMMIT,
@@ -101,7 +102,7 @@ class OwnBuilt:
         return [n for n in (*self.docker.networks_, *self.docker.containers_) if n not in SUBNETS]
 
 
-def own_built_landlord(tmp_path, limits=LIMITS):
+def own_built_landlord(tmp_path, limits: MigrationSettings | None = LIMITS):
     hosting = EveryHosting()
     code, docker, ticks = FakeCode(files=dict(FILES)), MigratingDocker(tmp_path / "d"), Ticks()
     docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}

@@ -4,13 +4,19 @@ an image. Every app the create ask makes is one (`create_asks`). One made before
 hand, is built by Coolify, which says itself what it's built from.
 
 The journal keeps each app's source in a record of its own, `{"repository", "branch", "folder",
-"dockerfile"}`, beside the created resource's record, whose keys the last release takes as an exact
-set. An app is the landlord's to build when it has both, so a source left alone says nothing. A
-record that's damaged is `JournalError`, couldn't check, never an app Coolify builds.
+"dockerfile", "image"}`, beside the created resource's record, whose keys the last release takes as
+an exact set. An app is the landlord's to build when it has both, so a source left alone says
+nothing. A record that's damaged is `JournalError`, couldn't check, never an app Coolify builds.
+
+`image` is the name of the app's images, made up at its create. Every client's images are on the one
+Docker, where a member's Dockerfile can start from any image it can name, so this name is random and
+can't be worked out from the client's name and the app's (rule 18).
 """
 
 import hashlib
 import json
+import re
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -29,47 +35,44 @@ ROOT: Final = ""
 DOCKERFILE: Final = "Dockerfile"
 # No registry answers for a name under `.invalid`, so an image that isn't here is never pulled.
 IMAGES_HOST: Final = "images.invalid"
-SOURCE_KEYS: Final = frozenset({"repository", "branch", "folder", "dockerfile"})
+IMAGE_NAME: Final = re.compile(rf"{re.escape(IMAGES_HOST)}/app-[0-9a-f]{{32}}")
+SOURCE_KEYS: Final = frozenset({"repository", "branch", "folder", "dockerfile", "image"})
 
 
 @dataclass(frozen=True)
 class OwnApp:
     """An app the landlord builds: its client, the landlord's name for it, its uuid at the hosting,
-    and where it's built from."""
+    where it's built from, and the name of its images, each tagged with its commit."""
 
     client: str
     resource: str
     uuid: str
     source: AppSource
+    image_name: str
 
     @property
     def build(self) -> str:
         """The name of its builds, and of their network."""
-        return f"app-build-{_fingerprint(self.client, self.resource)}"
+        named = json.dumps([self.client, self.resource]).encode()
+        return f"app-build-{hashlib.sha256(named).hexdigest()[:32]}"
 
     def image(self, commit: str) -> str:
-        return f"{image_name(self.client, self.resource)}:{commit}"
+        return f"{self.image_name}:{commit}"
 
 
-def image_name(client: str, resource: str) -> str:
-    """The name of the app's images, each tagged with its commit: one app's alone, and never the
-    start of another's."""
-    return f"{IMAGES_HOST}/app-{_fingerprint(client, resource)}"
-
-
-def _fingerprint(client: str, resource: str) -> str:
-    return hashlib.sha256(json.dumps([client, resource]).encode()).hexdigest()[:32]
-
-
-def keep_source(journal: Journal, client: str, resource: str, deployed_from: AppBranch) -> None:
-    """Keeps where a new app is built from, before the hosting is asked for it."""
+def keep_source(journal: Journal, client: str, resource: str, deployed_from: AppBranch) -> str:
+    """Keeps where a new app is built from, before the hosting is asked for it; the name made up for
+    its images."""
+    image = f"{IMAGES_HOST}/app-{secrets.token_hex(16)}"
     record = {
         "repository": deployed_from.repository,
         "branch": deployed_from.branch,
         "folder": ROOT,
         "dockerfile": DOCKERFILE,
+        "image": image,
     }
     journal.write_app_source(client, resource, record)
+    return image
 
 
 def own_app(journal: Journal, client: str, resource: str) -> OwnApp | None:
@@ -106,7 +109,7 @@ def built_by_coolify(clients: ClientList, journal: Journal) -> int:
         for name, record in records.items()
         if record[CLIENT] in listed
         and record[KIND] == APP
-        and _source(journal, record[CLIENT], name) is None
+        and _kept(journal, record[CLIENT], name) is None
     ]
     return len(by_hand) + len(created)
 
@@ -114,19 +117,23 @@ def built_by_coolify(clients: ClientList, journal: Journal) -> int:
 def _own(journal: Journal, resource: str, record: Mapping[str, Any]) -> OwnApp | None:
     if record[KIND] != APP or record[UUID] is None:
         return None
-    source = _source(journal, record[CLIENT], resource)
-    return None if source is None else OwnApp(record[CLIENT], resource, record[UUID], source)
+    given = _kept(journal, record[CLIENT], resource)
+    if given is None:
+        return None
+    deployed_from = AppBranch(given["repository"], given["branch"])
+    source = AppSource(deployed_from, given["folder"], given["dockerfile"])
+    return OwnApp(record[CLIENT], resource, record[UUID], source, given["image"])
 
 
-def _source(journal: Journal, client: str, resource: str) -> AppSource | None:
+def _kept(journal: Journal, client: str, resource: str) -> Mapping[str, Any] | None:
+    """The record of where the app is built from, or None when there's none."""
     file = journal.app_source(client, resource)
     if file is None:
         return None
     given = file.record
     if given is None or not _is_a_source(given):
         raise JournalError(f"the record of where {resource} is built from is damaged")
-    deployed_from = AppBranch(given["repository"], given["branch"])
-    return AppSource(deployed_from, given["folder"], given["dockerfile"])
+    return given
 
 
 def _is_a_source(given: Mapping[str, Any]) -> bool:
@@ -137,4 +144,5 @@ def _is_a_source(given: Mapping[str, Any]) -> bool:
         and is_a_branch(given["branch"])
         and (given["folder"] == ROOT or is_a_writers_path(given["folder"]))
         and is_a_writers_path(given["dockerfile"])
+        and IMAGE_NAME.fullmatch(given["image"]) is not None
     )

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
-from sds.landlord.app_sources import image_name
+from sds.landlord.app_sources import own_app
 from sds.landlord.create_asks import SETTLE
 from sds.landlord.created import read_records
 from sds.landlord.vendors import HostEntry, NewResource
@@ -37,8 +37,10 @@ def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network
         cpu_millicores=500,
         memory_mib=256,
     )
+    own = own_app(creating.launches.journal, "client-a", "a-new-app")
+    assert own is not None
     assert created.given[:-1] == (
-        image_name("client-a", "a-new-app"),
+        own.image_name,
         3000,
         ("web-a.example.test",),
     )

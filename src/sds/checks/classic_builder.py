@@ -10,6 +10,7 @@ word, which would build another image than the one written:
 - Any option on `RUN` (`--mount`, `--network`, `--security`, `--device`).
 - Any option on `COPY` or `ADD` but `--from` and `--chown`. It refuses `--chmod`, and passes over
   the others, such as `--link`, `--parents`, `--exclude`, and `--checksum`.
+- An `ADD` of a Git repository, which it fetches as if it were one file.
 - A heredoc on `RUN`, `COPY`, or `ADD`, whose lines it drops.
 - The arguments that BuildKit alone gives (`BUILDKITS_ARGUMENTS`), when an `ARG` names one with no
   default of its own, or a `FROM` uses one that no `ARG` before it gives a default.
@@ -37,6 +38,7 @@ DOCKERS_FRONTEND: Final = re.compile(
 COPIES: Final = frozenset({"COPY", "ADD"})
 COPYS_OPTIONS: Final = frozenset({"--from", "--chown"})
 OPTION: Final = re.compile(r"--[a-z][a-z-]*")
+GIT: Final = re.compile(r"(?:git@|git://|ssh://).*|https?://[^?#]*\.git(?:[?#].*)?")
 HEREDOC: Final = re.compile(r"\d*<<-?[^<]+")
 BUILDKITS_ARGUMENTS: Final = frozenset(
     f"{which}{what}"
@@ -128,6 +130,8 @@ def _not_built(word: str, words: list[str]) -> Iterator[str]:
     is_a_list = bool(after) and after[0].startswith("[")
     if not is_a_list and any(HEREDOC.fullmatch(each) for each in after):
         yield f"uses a heredoc on {word}"
+    if word == "ADD" and any(GIT.fullmatch(each.strip("\"',[]")) for each in after[:-1]):
+        yield "adds a Git repository"
 
 
 def _not_given(words: list[str], given: set[str]) -> Iterator[str]:

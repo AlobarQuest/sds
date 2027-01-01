@@ -8,16 +8,22 @@ nothing.
 """
 
 import re
-from typing import Final
+from typing import Final, Protocol
 
 from sds.landlord.coolify_labels import APP_LABEL
 from sds.landlord.created import APP
 from sds.landlord.docker_moving import HEALTHY, MovingDocker
 from sds.landlord.hold_moves import is_a_preview, is_held_as
 from sds.landlord.moves import Move, Resource, is_a_sha256
-from sds.landlord.vendors import Container, Docker, VendorFailed
+from sds.landlord.vendors import Container, VendorFailed
 
 BUILT_FROM: Final = re.compile(r"[^@\s]+:([0-9a-f]{40})")
+
+
+class ListsContainers(Protocol):
+    def containers(self, label: str) -> list[Container]:
+        """Each container with the label, running or not, or `VendorFailed`."""
+        ...
 
 
 def commit_in(image: str) -> str | None:
@@ -26,7 +32,7 @@ def commit_in(image: str) -> str | None:
     return None if found is None else found[1]
 
 
-def containers_of(docker: Docker, app: str) -> list[Container]:
+def containers_of(docker: ListsContainers, app: str) -> list[Container]:
     """Each of the app's containers, running or not, but a preview's. `VendorFailed` for one that
     can't be told by an id."""
     it = Resource(APP, app, "")

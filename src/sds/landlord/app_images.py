@@ -1,7 +1,7 @@
 """The images of the apps the landlord builds itself (`app_sources`): built once for each commit,
 run by the hosting, and a few kept to go back to.
 
-- One image for each app and commit, named by `app_sources.image_name` and tagged with the full
+- One image for each app and commit, named by `app_sources` and tagged with the full
   commit. It's built (`image_builds`) only when Docker doesn't have it, so the migration before a
   deploy, the deploy, the same ask asked again, and a deploy of an earlier commit whose image is
   kept all use the one build. One that's gone is built again.
@@ -181,7 +181,8 @@ def reap_app_images(launches: Launches, hosting: Hosting) -> list[str]:
         older = _older(own, images)
         if not older:
             continue
-        # Neither lock is waited for, so this never holds up an ask.
+        # Neither lock is waited for, so no ask holds up the pass. An ask made meanwhile waits for
+        # the few reads and removes below.
         with (
             launches.lock_if_free(f"client {own.client}") as its_clients,
             launches.lock_if_free(_turns(own)) as its_turn,

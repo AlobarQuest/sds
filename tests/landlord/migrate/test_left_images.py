@@ -4,6 +4,7 @@ pass after, so long as no live run owns it. An image the landlord didn't label a
 migration's own is never touched."""
 
 import threading
+from typing import Any
 
 from sds.landlord.launches import CLIENT_LABEL, COMMIT_LABEL, KIND_MIGRATION, LABEL
 from sds.landlord.left_images import reap_left_images
@@ -41,7 +42,8 @@ def test_the_reaper_removes_a_left_image_at_start(tmp_path):
     built(docker)
     stop = threading.Event()
     stop.set()
-    reap_every(launches, FakeHosting(), stop)
+    hosting: Any = FakeHosting()
+    reap_every(launches, hosting, stop)
     assert docker.removed == [IMAGE]
 
 

@@ -81,7 +81,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
-from sds.landlord.app_sources import image_name, keep_source
+from sds.landlord.app_sources import keep_source
 from sds.landlord.asks import Landlord
 from sds.landlord.client_names import host_entries
 from sds.landlord.clients import Client, Hosting, ListError
@@ -290,8 +290,8 @@ def _app(
     hosts: _Hosts,
 ) -> str:
     repository = client.repositories[ask.repository].full_name
-    keep_source(landlord.launches.journal, name, new.name, AppBranch(repository, ask.branch))
-    image = image_name(name, new.name)
+    deployed_from = AppBranch(repository, ask.branch)
+    image = keep_source(landlord.launches.journal, name, new.name, deployed_from)
     uuid = landlord.hosting.create_app(new, image, ask.port, ask.domains, hosts)
     _check_no_push_deploys(landlord, uuid)
     return uuid
