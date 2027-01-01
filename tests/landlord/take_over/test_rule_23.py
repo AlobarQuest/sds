@@ -1,9 +1,13 @@
 """Rule 23, the takeover's part: no setting's value, password, connection string, or row is in the
-output, the kept file, the backup's manifest, or a command line, whatever the answer."""
+output, the kept file, the backup's manifest, or a command line, whatever the answer. Docker
+keeps none of what the throwaway database prints."""
+
+import json
 
 import pytest
 
-from tests.landlord.take_over.conftest import APPS, CONTENT, SECRET
+from sds.landlord.docker_proof import NewProof, ProvingDocker
+from tests.landlord.take_over.conftest import APPS, CONTENT, IMAGE, SECRET
 
 
 @pytest.mark.parametrize("answer", ["passed", "failed", "couldn't check"])
@@ -25,3 +29,9 @@ def test_rule_23_a_known_value_is_nowhere_the_command_writes(taking, capfd, answ
     assert CONTENT not in told
     assert "://u:" not in told
     assert not [secret for secret in taking.storage.secrets_seen if secret in told]
+
+
+def test_rule_23_a_throwaway_databases_output_is_never_kept_by_docker(docker_api):
+    docker_api.replies.append((201, b"{}"))
+    ProvingDocker(docker_api.path).create_proof("proof-x", NewProof(IMAGE, {}, {}, 1, 1))
+    assert json.loads(docker_api.asked[0][2])["HostConfig"]["LogConfig"] == {"Type": "none"}

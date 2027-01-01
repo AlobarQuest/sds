@@ -52,6 +52,8 @@ DUE = datetime(2026, 12, 17, 2, tzinfo=UTC)
 CLIENT = Client(name="client-a", identification="a passkey")
 MEMBER = Member(name="member-a", client=CLIENT)
 NAME = MemberName.of(MEMBER)
+SECOND = Member(name="member-b", client=CLIENT)
+SECONDS_NAME = MemberName.of(SECOND)
 DATABASES = ("member-a-db", "member-a-cache")
 SIZE = 4096
 
@@ -98,18 +100,18 @@ class NoLandlord:
 
 @dataclass
 class Footprints:
-    """The member's footprint's databases, and those that aren't ready; `raises` raises in place of
-    a read."""
+    """Each member's footprint's databases, and those that aren't ready; `raises` raises in place
+    of a read."""
 
     names: tuple[str, ...] = DATABASES
     not_ready: tuple[str, ...] = ()
     raises: Exception | None = None
 
     def databases(self, member):
-        assert member == NAME
+        its = {NAME: MEMBER, SECONDS_NAME: SECOND}[member]
         if self.raises is not None:
             raise self.raises
-        return MEMBER, Databases(MEMBER, self.names, self.not_ready)
+        return its, Databases(its, self.names, self.not_ready)
 
 
 class Reads:

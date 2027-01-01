@@ -5,6 +5,7 @@ The GitHub token that fetches a member's code goes only into GitHub's Authorizat
 into a launch, and a placed value only into its file."""
 
 import json
+import stat
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -122,3 +123,16 @@ def test_rule_23_a_launchs_container_is_created_with_no_environment_of_the_landl
     Docker(docker_api.path).create_container("launch-x", new)
     [(_, _, body)] = docker_api.asked
     assert json.loads(body)["Env"] == []
+
+
+def test_rule_23_a_placed_value_is_in_its_own_file_alone_for_its_containers_user(landlord, docker):
+    docker.networks_["client-a-apps"] = ("172.30.0.0/24", {})
+    docker.create_container(
+        "appuuida1-1", NewContainer(PINNED_IMAGE, ("app",), {}, "client-a-apps", 1, 1, "/")
+    )
+    placed = {"resource": "a-web-app", "name": "made-up-secret", "value": VALUE}
+    assert landlord.ask(PLACE_PATH, placed)[0] == 200
+    file = docker.containers_["appuuida1-1"].root / "run/sds/made-up-secret"
+    assert file.read_text() == VALUE
+    assert stat.S_IMODE(file.stat().st_mode) == 0o400
+    assert VALUE not in repr(docker.executed)
