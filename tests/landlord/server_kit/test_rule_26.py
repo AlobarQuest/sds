@@ -66,6 +66,19 @@ def test_rule_26_another_clients_instance_on_the_network_is_failed(two):
         assert members_check(server, kit.settings, LANDLORD).answer is Answer.FAILED
 
 
+def test_rule_26_the_proxy_on_the_network_is_failed_and_says_what_to_do(two):
+    server, (a, b) = two
+    server.boxes[a.settings.server["proxy"]].networks.add(a.names.landlord_network)
+    found = members_check(server, a.settings, LANDLORD)
+    assert found.answer is Answer.FAILED
+    assert "wait a minute" in found.reason
+    assert members_check(server, b.settings, LANDLORD).answer is Answer.PASSED
+    server.boxes["stranger"] = Box("x", 1, 1, {a.names.landlord_network})
+    found = members_check(server, a.settings, LANDLORD)
+    assert found.answer is Answer.FAILED
+    assert "wait a minute" not in found.reason
+
+
 @pytest.mark.parametrize("missing", [LANDLORD, "client-a-instance"])
 def test_rule_26_until_both_have_joined_it_couldnt_check(two, missing):
     server, (a, _) = two

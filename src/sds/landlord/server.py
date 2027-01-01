@@ -9,9 +9,10 @@ request on each connection; nothing is ever redirected.
   `coolify_replies`, `reaper`, and `disk` (`health_checks`); `state_backup`, the last good copy of
   its own state (`state_copy`), or `no backup`, which changes no status; `age_s`, the probe's age in
   seconds, null before the first; `heartbeat`, whether its address is placed (`heartbeat`);
-  `credential_ages`, whether every client's credential is within its age (`credential_times`); and
-  `moves_held`, whether the networks each takeover's move names are held (`hold_moves`). None of the
-  last three changes the status. It asks no vendor. While the list in place is bad,
+  `credential_ages`, whether every client's credential is within its age (`credential_times`);
+  `moves_held`, whether the networks each takeover's move names are held (`hold_moves`); and
+  `proxy_off`, whether the shared proxy is off every client's landlord network (`proxy_off`). None
+  of the last four changes the status. It asks no vendor. While the list in place is bad,
   asks are still answered from the last good one. A reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
@@ -55,6 +56,7 @@ from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
+from sds.landlord.proxy_off import PROXY_OFF
 from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP, ages_of, readiness_of
 from sds.landlord.role_password import answer_role_password_ask
 from sds.modules.running_commit.replies import COMMIT_FIELD
@@ -199,7 +201,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _ready(landlord: Landlord) -> Answer:
     found = readiness_of(landlord)
-    whole, ages, moves = found.whole, ages_of(landlord), landlord.moves.look()
+    whole, ages = found.whole, ages_of(landlord)
+    moves, proxy = landlord.moves.look(), landlord.proxy_off.look()
     ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
@@ -210,8 +213,9 @@ def _ready(landlord: Landlord) -> Answer:
         "heartbeat": landlord.heartbeat.set_up().value,
         CREDENTIAL_AGES: ages.answer.value,
         MOVES_HELD: moves.answer.value,
+        PROXY_OFF: proxy.answer.value,
     }
-    reason = "; ".join(each.reason for each in (whole, ages, moves) if each.reason)
+    reason = "; ".join(each.reason for each in (whole, ages, moves, proxy) if each.reason)
     return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
 
 

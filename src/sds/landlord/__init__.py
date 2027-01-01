@@ -41,7 +41,7 @@ the heartbeat is set up, and `/version` the commit it was built from. Each reque
 log line to stdout that holds no secret.
 On its schedules (`schedule`), it removes each launch past its time limit (`reaper`), probes the
 firewall (`launch_network`), holds the proxy at its address on each client's networks
-(`proxy_networks`), holds each app and database that a takeover's move names on its client's network
+(`proxy_networks`) and off its landlord network (`proxy_off`), holds each app and database that a takeover's move names on its client's network
 (`moves`, `hold_moves`), reads Coolify's version until it's a tested one (`coolify_version`), asks
 whether Docker and Coolify reply (`health_checks`), copies its own state to a bucket of its own each
 night (`state_copy`), compares what runs with the approved release (`running_release`), and sends a

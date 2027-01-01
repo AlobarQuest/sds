@@ -12,8 +12,7 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.__main__ import landlord_from, schedules
 from sds.landlord.approved_releases import RAW_HOST
 from sds.landlord.settings import settings_from
-from tests.fakes.docker.conftest import FakeProxy
-from tests.landlord.conftest import log_lines
+from tests.landlord.conftest import add_landlord_networks, log_lines
 from tests.landlord.creates.conftest import HOSTED_LIST, SUBNETS
 from tests.landlord.health.conftest import TAKEN, health_of, place_address
 from tests.landlord.test_settings import GOOD
@@ -118,7 +117,7 @@ def started(landlord, docker, docker_api, tmp_path, address):
     settings = dataclasses.replace(settings, disk_free_mib=1)
     landlord.paths["clients"].write_text(HOSTED_LIST)
     docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}
-    docker.others[settings.proxy] = FakeProxy({})
+    add_landlord_networks(docker, settings.proxy)
     outside = Outside()
     return settings, landlord_from(settings, outside, docker), outside
 

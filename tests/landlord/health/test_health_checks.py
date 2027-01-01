@@ -36,6 +36,7 @@ def _reaper_stopped(landlord):
     landlord.served.checks.docker.ask_on_schedule()
     landlord.served.checks.coolify.ask_on_schedule()
     landlord.served.moves.hold_on_schedule()
+    landlord.served.proxy_off.take_off()
 
 
 @pytest.mark.parametrize(

@@ -3,10 +3,12 @@ a client's containers' host entries name (`client_names`).
 
 The address is the last a container can have in the network's subnet. Docker gives a container that
 asks for none an address from the subnet's lower half alone (`others_range`), so none ever takes
-the proxy's. A proxy that's replaced, as when Coolify restarts it, comes back on none of these
-networks, or at an address Docker picked; `hold_everywhere`, on the landlord's schedule, puts it
-back at its own within `HOLD_EVERY_S` seconds. The networks are the ones the landlord's list gives,
-never an ask's (rule 18).
+the proxy's. Coolify makes a new proxy at each start or restart of it, and joins it to every network
+that a container it manages is on, at an address Docker picks. So it comes back on these networks at
+another address, or on none of them when nothing of Coolify's is there; `hold_everywhere`, on the
+landlord's schedule, puts it at its own within `HOLD_EVERY_S` seconds. It comes back on the client's
+landlord network too, which `proxy_off` takes it off in the same pass. The networks are the ones the
+landlord's list gives, never an ask's (rule 18).
 """
 
 from ipaddress import IPv4Address, IPv4Network

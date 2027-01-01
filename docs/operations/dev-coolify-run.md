@@ -43,8 +43,8 @@ entry for each of its client's `apps` names, `member.<dev domain>` alone, at the
 `sds-devtest-apps`. Never Change Manager's name (rule 19).
 - Read the address:
   `vps_exec(instance="dev", command="sudo docker inspect coolify-proxy --format '{{range $n, $e := .NetworkSettings.Networks}}{{$n}} {{$e.IPAddress}} {{end}}'")`
-  gives each network with its address, the last one in the network's subnet. No address for the network
-  means the landlord hasn't put the proxy back yet: it does within a minute.
+  gives each network with its address, the last one in the network's subnet. No address for the network,
+  or another one, means the landlord hasn't put the proxy back yet: it does within a minute.
 - On the create, set `custom_docker_run_options` to `--add-host member.<dev domain>:<address>`. When
   infraops' create tool doesn't take it (S0), the Warden enters the same text in the application's
   "Custom Docker Options" in Coolify's UI before its first deploy (W6), and the by-hand log says so.
