@@ -12,7 +12,7 @@ PLAIN = f"""\
 ARG TARGETARCH=amd64
 {FROM.strip()} AS build
 WORKDIR /app
-COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node app.json lock.json ./
 RUN npm ci \\
     # a comment between
     --omit=dev \\
