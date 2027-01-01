@@ -1,6 +1,6 @@
 """The health's part of the proxy on a client's landlord network: failed while it's there, couldn't
 check when that can't be known, and passed only once every listed client's network was looked at.
-The landlord stays ready for its asks, and the heartbeat carries it."""
+The landlord stays ready for its asks, and the heartbeat counts it."""
 
 import threading
 
