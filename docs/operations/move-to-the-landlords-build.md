@@ -149,7 +149,8 @@ It works from any state, for as long as the old application is there. It says wh
 `what the way back from the landlord's build will do`. It gives the old one each variable that was set since, starts it at
 the commit that runs now, and hands the domains back in the same way, with no gap. Then it stops the new one and keeps it.
 Coolify builds the app again, and the next deploy reaches the old one. A variable that was taken off the new one since is
-still on the old one.
+still on the old one, and a setting that was changed in Coolify since, such as a limit or the health check's path, is as it
+was before the move: set it on the old one too, before the way back.
 
 **When the new one runs but doesn't answer,** the way back stops, since an address may not answer while both serve. Then
 run it with `--not-answering`. It goes on without that one check, and still waits until the old one is healthy, and until
