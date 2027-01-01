@@ -116,7 +116,8 @@ def _instructions(text: str, escape: str) -> Iterator[tuple[int, str]]:
 
 def _needs(word: str, rest: str, escape: str, given: set[str]) -> Iterator[str]:
     """What the instruction `word` with `rest` after it needs BuildKit for. `given` holds
-    BuildKit's arguments that an `ARG` before every stage has given a default, and takes this one's."""
+    BuildKit's arguments that an `ARG` before every stage has given a default, and takes this
+    one's."""
     if word == "ONBUILD":
         inner, _, after = " ".join(rest.split(maxsplit=1)).partition(" ")
         if inner.upper() != "ONBUILD":
