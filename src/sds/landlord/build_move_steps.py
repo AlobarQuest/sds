@@ -23,6 +23,9 @@ The Warden's stop is read before each step that changes what runs or what serves
 that meets it, or that fails, ends where it is, with at least one of the two running. That may be
 the one that doesn't answer, when the run ends in step 4 before `by` is started again.
 
+The new application is never started while the hosting names another image for it than the
+landlord's own (`check_its_name`): it would run other code, with the app's settings and domains.
+
 The new application is made at most once: an unfinished create is finished with the one that the
 hosting has under its name, or asked for again once it has settled, as `create_asks` does.
 """

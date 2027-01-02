@@ -63,3 +63,15 @@ def test_rule_27_an_image_name_changed_during_the_build_is_never_started(built):
     built.hosting.starts = lambda app, image: built.runs(image, "sha256:" + "f" * 64)
     assert built.deploy() == 503
     assert ("start", uuid) not in built.hosting.changes
+
+
+def test_rule_27_an_image_read_back_otherwise_than_it_was_named_is_never_started(built):
+    name_image, uuid = built.hosting.name_image, built.own.uuid
+
+    def named_otherwise(app, commit):
+        name_image(app, commit)
+        built.hosting.named[app] = f"registry.example.test/another:{commit}"
+
+    built.hosting.name_image = named_otherwise
+    assert built.deploy() == 503
+    assert ("start", uuid) not in built.hosting.changes
