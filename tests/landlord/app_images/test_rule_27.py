@@ -75,3 +75,19 @@ def test_rule_27_an_image_read_back_otherwise_than_it_was_named_is_never_started
     built.hosting.name_image = named_otherwise
     assert built.deploy() == 503
     assert ("start", uuid) not in built.hosting.changes
+
+
+def test_rule_27_a_container_that_goes_while_its_looked_at_isnt_the_app_running(built):
+    containers = built.docker.containers
+
+    def goes_once_listed(label):
+        found = containers(label)
+        built.docker.hosted = {}
+        return found
+
+    def starts(app, image):
+        built.runs(image)
+        built.docker.containers = goes_once_listed
+
+    built.hosting.starts = starts
+    assert built.deploy() == 503

@@ -136,11 +136,16 @@ def _name_and_start(docker: Docker, hosting: Hosting, own: OwnApp, commit: str, 
     image, runs_already = own.image(commit), _why_not_running(docker, own, built) is None
     # Read again, since a build and a wait can come between, in which a person can change it.
     if _check_the_hosting(hosting, own) != image or not runs_already:
-        hosting.name_image(own.uuid, commit)
-        if hosting.app_image(own.uuid) != image:
-            raise VendorFailed(NOT_NAMED)
+        name_it(hosting, own, commit)
     if not runs_already:
         hosting.start(own.uuid)
+
+
+def name_it(hosting: Hosting, own: OwnApp, commit: str) -> None:
+    """Has the hosting name the commit's image for the app, and reads the whole name back."""
+    hosting.name_image(own.uuid, commit)
+    if hosting.app_image(own.uuid) != own.image(commit):
+        raise VendorFailed(NOT_NAMED)
 
 
 @contextmanager
@@ -222,7 +227,14 @@ def dockerfile_that_builds(own: OwnApp, context: bytes) -> str:
 
 def _why_not_running(docker: Docker, own: OwnApp, built: str) -> str | None:
     """Why the image of the id `built` isn't what the app runs, or None when it is."""
-    running = [each for each in containers_of(docker, own.uuid) if each.running]
+    return _why_others_run(_running(docker, own), built)
+
+
+def _running(docker: Docker, own: OwnApp) -> list[Container]:
+    return [each for each in containers_of(docker, own.uuid) if each.running]
+
+
+def _why_others_run(running: list[Container], built: str) -> str | None:
     if not running:
         return "the app has no running container"
     if any(each.image_id != built for each in running):
@@ -239,13 +251,17 @@ def _why_under_way(hosting: Hosting, own: OwnApp) -> str | None:
 def _why_not_well(docker: Docker, hosting: Hosting, own: OwnApp, built: str) -> str | None:
     """Why the app doesn't run the image of the id `built` well, or None when it does. A container
     that gives no health isn't well: the hosting's check gives each one its own."""
-    if why := _why_not_running(docker, own, built):
+    # Listed once: one that goes, or that another takes the place of, meanwhile isn't well.
+    running = _running(docker, own)
+    if why := _why_others_run(running, built):
         return why
-    for each in containers_of(docker, own.uuid):
-        found = docker.inspect(each.id) if each.running else None
-        if found is not None and found.health in NO_HEALTH:
+    for each in running:
+        found = docker.inspect(each.id)
+        if found is None or not found.running:
+            return "the app's container stopped while it was looked at"
+        if found.health in NO_HEALTH:
             return UNCHECKED
-        if each.running and (found is None or found.health != HEALTHY):
+        if found.health != HEALTHY:
             return "the app's container isn't healthy"
     return _why_under_way(hosting, own)
 

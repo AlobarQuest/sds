@@ -24,7 +24,8 @@ that meets it, or that fails, ends where it is, with at least one of the two run
 the one that doesn't answer, when the run ends in step 4 before `by` is started again.
 
 The new application is never started while the hosting names another image for it than the
-landlord's own (`check_its_name`): it would run other code, with the app's settings and domains.
+landlord's own (`check_its_name`): it would run other code, with the app's settings and domains. A
+tag of another commit is put right first (`name_it`).
 
 The new application is made at most once: an unfinished create is finished with the one that the
 hosting has under its name, or asked for again once it has settled, as `create_asks` does.
@@ -35,7 +36,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from sds.landlord.app_copies import AppCopy, differing
-from sds.landlord.app_images import check_its_name, deploy_own
+from sds.landlord.app_images import check_its_name, deploy_own, name_it
 from sds.landlord.app_standing import commit_in, containers_of
 from sds.landlord.asks import NO_LIMITS
 from sds.landlord.build_moves import BuildMove, with_state, write_build_move
@@ -281,7 +282,9 @@ class BuildMoveSteps:
         if uuid == self.move.old:
             hosting.deploy(uuid, commit)
         else:
-            check_its_name(hosting, self.move.own(uuid))
+            own = self.move.own(uuid)
+            if check_its_name(hosting, own) != own.image(commit):
+                name_it(hosting, own, commit)
             hosting.start(uuid)
         self.steps.wait_for_deployments_of(uuid)
         self.steps.pace.until(lambda: self._why_not_up(uuid, serving), SETTLE_SECONDS)
