@@ -92,8 +92,9 @@ Each ask reaches the one resource named (rule 25), and each reply is checked bef
   containers some time after the answer. With `docker_cleanup` false it prunes no image, which it
   would otherwise do.
 - What a takeover's move reads of how an application or a database is set, and of an application's
-  latest deployments (`coolify_setups` checks each). A put-back sets the application's pin to what
-  it was, with the deploy's own `PATCH` and no start after it.
+  latest deployments (`coolify_setups` checks each). A deploy of the landlord's image reads the
+  same, for the application's health check and for a deployment that's under way. A put-back sets
+  the application's pin to what it was, with the deploy's own `PATCH` and no start after it.
 - Coolify's own version is text, not JSON (`GET /api/v1/version`, answered `200`), such as `4.7.13`:
   `coolify_version` judges it.
 - These are Coolify's documented API. The restart, the engine, and the branch have run against a

@@ -42,7 +42,7 @@ from sds.landlord.release_note import RELEASE_NOTE
 from sds.landlord.running_release import RunningRelease
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.settings import DEFAULT_LOGS_CAPS
-from sds.landlord.setups import Deployments
+from sds.landlord.setups import AppSetup, Deployments, HealthCheck, Limits
 from sds.landlord.vendors import (
     AppBranch,
     IssuedToken,
@@ -164,6 +164,10 @@ class FakeHosting:
     changes: list[tuple[str, ...]] = field(default_factory=list)
     starts: Callable[[str, str], None] = lambda app, image: None
     under_way: bool = False
+    # Its health check of each app, none when it's off; and what it doesn't give of an app's setup,
+    # if anything.
+    health_check: HealthCheck | None = HealthCheck("/", 200)
+    unread: str = ""
 
     def version(self) -> str:
         self.versions_read += 1
@@ -198,6 +202,23 @@ class FakeHosting:
         if self.failing:
             raise VendorFailed("Coolify didn't start a deployment of the application")
         self.starts(app, self.named[app])
+
+    def app_setup(self, app: str) -> AppSetup:
+        if self.unread:
+            raise VendorFailed(f"Coolify's reply doesn't give {self.unread} as it should")
+        flags = dict.fromkeys(
+            (
+                "has_previews",
+                "has_a_fixed_name",
+                "has_a_fixed_address",
+                "has_host_entries",
+                "publishes_a_port",
+                "has_more_names",
+                "deploys_on_a_push",
+            ),
+            False,
+        )
+        return AppSetup(pin="HEAD", limits=Limits(500, 256), health=self.health_check, **flags)
 
     def deployments(self, app: str) -> Deployments:
         return Deployments(self.under_way, "finished")

@@ -1,6 +1,7 @@
-"""How the hosting is set to run an app or a database, as a takeover's move reads it before it
-changes anything (`move_checks`), and where a deployment of an app stands. `coolify_setups` reads
-them from Coolify's replies. None holds a setting's value or an address."""
+"""How the hosting is set to run an app or a database, as a takeover's move (`move_checks`) and a
+deploy of an image the landlord built (`app_images`) read it before they change anything, and
+where a deployment of an app stands. `coolify_setups` reads them from Coolify's replies. None
+holds a setting's value or an address."""
 
 from dataclasses import dataclass
 

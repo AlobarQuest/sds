@@ -7,10 +7,11 @@ asks are in `launch_asks`.
 - `DEPLOY_PATH` `{resource, commit}`: `202` with the ask echoed, once the deploy has started. A
   commit not on the branch the hosting deploys the app from is refused, `commit_not_on_branch`,
   and nothing is deployed (`on_branch`). For an app the landlord builds itself (`app_sources`), the
-  commit's image is built first, and the deploy has started once the app runs that image
+  commit's image is built first, and the deploy has started once the app runs that image, healthy
   (`app_images`); a build that failed, or one that needs BuildKit, is refused, `build_failed`, and
-  nothing is changed in the hosting. With no build limits set (`MigrationSettings`), it's couldn't
-  check. An app the hosting builds is pinned to the commit and started there.
+  nothing is changed in the hosting. Such deploys go by the order they came in, before any check.
+  With no build limits set (`MigrationSettings`), it's couldn't check. An app the hosting builds is
+  pinned to the commit and started there.
 - `SET_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value never echoed.
 - `PLACE_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value placed in the app's
   container as a read-only file (`place_secret`), and never echoed.
@@ -127,10 +128,13 @@ class Landlord:
 class _Ask:
     keys: frozenset[str]
     shaped: Callable[[dict[str, str]], bool]
-    act: Callable[[Landlord, str, Client, dict[str, str]], Answer]
+    act: Callable[[Landlord, str, Client, dict[str, str], int], Answer]
+    """Its last is the ask's place in the order the asks came in (`Launches.next_place`)."""
 
 
-def _github_token(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
+def _github_token(
+    landlord: Landlord, name: str, client: Client, ask: dict[str, str], in_order: int
+) -> Answer:
     resource = ask[RESOURCE]
     repository = client.repositories.get(resource)
     if repository is None:
@@ -158,7 +162,9 @@ def apps_turn(landlord: Landlord, name: str, app: str) -> Iterator[Client]:
         yield landlord.clients.read().get(name, NOBODYS)
 
 
-def _deploy(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
+def _deploy(
+    landlord: Landlord, name: str, client: Client, ask: dict[str, str], in_order: int
+) -> Answer:
     resource, commit = ask[RESOURCE], ask[COMMIT_KEY]
     app = client.apps.get(resource)
     if app is None:
@@ -175,11 +181,13 @@ def _deploy(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) 
         hosting.deploy(app, commit)
     else:
         limits, pace = landlord.migrations, landlord.pace
-        deploy_own(launches, hosting, limits, client, own, checked, commit, pace)
+        deploy_own(launches, hosting, limits, client, own, checked, commit, pace, in_order)
     return Answer(STARTED_STATUS, dict(deploy_body(resource, commit)), resource)
 
 
-def _set(landlord: Landlord, name: str, client: Client, ask: dict[str, str]) -> Answer:
+def _set(
+    landlord: Landlord, name: str, client: Client, ask: dict[str, str], in_order: int
+) -> Answer:
     resource, variable = ask[RESOURCE], ask[NAME_KEY]
     app = client.apps.get(resource)
     if app is None:
@@ -201,13 +209,15 @@ ASKS: Final = {
     PLACE_PATH: _Ask(
         frozenset({RESOURCE, NAME_KEY, VALUE_KEY}),
         is_placeable,
-        lambda landlord, name, client, ask: place(landlord.launches, client, ask),
+        lambda landlord, name, client, ask, _: place(landlord.launches, client, ask),
     ),
 }
 
 
 def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
     """The answer to `client`'s ask at `path`, one of `ASKS`, with `body`."""
+    # Before anything that can hold it up, so a later ask never has an earlier place.
+    in_order = landlord.launches.next_place()
     ask = ASKS[path]
     given = object_from(body)
     if given is None or set(given) != ask.keys or not is_a_name(given[RESOURCE]):
@@ -217,7 +227,7 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
         with apps_turn(landlord, client, checked[RESOURCE]) as listed:
-            return ask.act(landlord, client, listed, checked)
+            return ask.act(landlord, client, listed, checked, in_order)
     except BuildFailed:
         # Not swallowed: the refusal says it, and the log line with it. Docker's own words for why
         # can quote the member's code, so they go nowhere.

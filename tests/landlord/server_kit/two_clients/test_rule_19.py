@@ -25,6 +25,7 @@ from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_labels import APP_LABEL
+from sds.landlord.docker_moving import HEALTHY
 from sds.landlord.settings import MigrationSettings
 from sds.landlord.vendors import Container
 from tests.landlord.conftest import (
@@ -38,13 +39,13 @@ from tests.landlord.conftest import (
     write_hashes,
 )
 from tests.landlord.migrate.conftest import DOCKERFILE
+from tests.landlord.move_build.conftest import application
 from tests.landlord.server_kit.conftest import CLIENTS_FILE, PROXY, SECRETS
 
 LIMITS = {"cpu_millicores": 50, "memory_mib": 64}
 APP, DATABASE = "made-up-app", "made-up-database"
 # What a build of the app takes of the client's share, and its time limit.
 BUILDS = MigrationSettings(cpu_millicores=50, memory_mib=64, seconds=60)
-RUNS_AN_IMAGE = {"build_pack": "dockerimage", "settings": {"is_auto_deploy_enabled": False}}
 # What Coolify takes to publish a resource's port on the server, or to put it on more networks.
 PUBLISHES = ("ports_mappings", "public_port", "is_public", "connect_to_docker_network")
 DOCKERS_OPTIONS = re.compile(r"(?:^|\s)(?:-[pP]|--(?:publish|publish-all|net|network)\b)")
@@ -66,7 +67,8 @@ class ForTheLandlord:
         if path.startswith("/deployments/"):
             return Reply(200, b'{"deployments": []}')
         if method == "GET":
-            app = self.coolify.resources[uuid] | RUNS_AN_IMAGE
+            plain = application(uuid, APP, (), build_pack="dockerimage")
+            app = plain | self.coolify.resources[uuid]
             return Reply(200, json.dumps(app).encode())
         reply = self.coolify(method, url, headers, body, timeout, largest_body)
         # A pin is answered with the uuid alone.
@@ -84,9 +86,12 @@ class ServersDocker(FakeDocker):
         key, _, uuid = label.partition("=")
         if key == APP_LABEL:
             tag = self.world.coolify.resources[uuid]["docker_registry_image_tag"]
-            [built] = [found for image, found in self.image_ids.items() if image.endswith(tag)]
+            # None before the first build, when nothing of the app runs either.
+            built = next((i for image, i in self.image_ids.items() if image.endswith(tag)), "")
             self.hosted = {
-                name: Container(name, {key: uuid}, running=True, id="c" * 64, image_id=built)
+                "c" * 64: Container(
+                    name, {key: uuid}, running=True, id="c" * 64, image_id=built, health=HEALTHY
+                )
                 for name in self.world.server.boxes
                 if name.startswith(f"{uuid}-")
             }

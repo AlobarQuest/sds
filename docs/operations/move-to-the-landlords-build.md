@@ -74,8 +74,8 @@ The last line, `move to the landlord's build ended`, gives the answer.
 
 **Whatever the answer, one of the two applications runs, and but for one case it serves.** The case: the other one is
 stopped, the one that took over doesn't answer alone, and the run ends before it has started the other one again. That's
-when the Warden's stop is set in that same minute, when the command is killed or interrupted, or when Coolify fails that
-start. **The app is down then, so run the same command again at once,** once the stop is clear and Coolify answers. It
+when the Warden's stop is set in that same minute, when the command is killed or interrupted, when Coolify fails that
+start, or when someone changed the image's name of the new application and it's the one to start. **The app is down then, so run the same command again at once,** once the stop is clear and Coolify answers. It
 starts the other one again, and ends as `failed`, with `with the other application stopped, …`.
 
 After `failed` or `couldn't check`, put right what `reason`
@@ -106,6 +106,9 @@ docker exec -it <landlord> /app/.venv/bin/python -m sds.landlord.move_build show
 | `the landlord's build of the app failed: …` | Mend the Dockerfile, deploy the mended commit after [taking the app back](#the-way-back), and start again |
 | `after … seconds, the app has no running container`, `… isn't healthy` | The new one didn't come up. Its logs are in Coolify. Both have the same variables, so look for what it can't do twice at once |
 | `… has to be stopped to take over what changed` | A variable or a setting changed since the last run, and the application that should serve meanwhile isn't up. Start that one in Coolify, wait until it's healthy, and run it again |
+| `the hosting names another image for the app than the landlord's own` | Someone changed the new application's image name in Coolify, and it isn't started, since it would run other code. Find out who and why, put back the name that `source` gives as `image` in `<state>/build-moves/<client>.<name>.json`, and run it again |
+| `the app's health check is off in the hosting (health_check_enabled)` | Turn it on in Coolify, on the new application, and run it again |
+| `the app's container gives no health, …` | The new application was started while its health check was off. Restart it in Coolify, and run it again |
 | `after … seconds, … answered …` | An address didn't answer. While both serve, this can't tell which of the two it was |
 | `with the other application stopped, …` | The one that took over doesn't answer alone. The other one is started again, and serves. Look at the first one's logs, and run it again or take the app back |
 | `another resource holds a domain of the application's` | Something else in Coolify has one of the app's domains. Find out what it is |

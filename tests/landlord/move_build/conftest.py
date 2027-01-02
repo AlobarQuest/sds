@@ -325,7 +325,7 @@ class FakeCoolify:
                 new = f"{self.newest(uuid)}"
                 self._take_away(uuid, lambda each, new=new: (each != new) is is_healthy)
                 self.docker.standing.pop(new, None)
-                self.docker.health_of.pop(new, None)
+                self.docker.health_of[new] = lambda: HEALTHY
 
     def deleted(self, *uuids):
         """Each is deleted in Coolify, with its containers and its deployments."""
@@ -366,9 +366,9 @@ class FakeCoolify:
         self.docker.hosted[container] = Container(
             name, labels, networks, True, image, container, image_id
         )
+        self.docker.health_of[container] = lambda: health
         if health != HEALTHY:
             self.docker.standing[container] = {"health": health}
-            self.docker.health_of[container] = lambda: health
 
 
 @dataclass

@@ -11,6 +11,10 @@ declares, never whatever is on its volume.
   whatever its name.
 - A symlink is never followed. A journal's folder that is one, or isn't a folder, makes no
   copy, since a copy without its records would look whole.
+- An app the landlord builds is in two records, what was created and where it's built from, and one
+  whose build was moved in a third, its move's. A copy never gives the client an app without the
+  source that it had, or a move at rest that the other two don't agree with (`_apps_records`).
+  No ask waits for a copy.
 - Each file is replaced whole by the code that writes it (`replace_file`), and is read here from one
   open file, so it's a whole old one or a whole new one. One removed meanwhile is left out.
 
@@ -58,6 +62,10 @@ BY_CLIENT: Final = (
     BUILD_MOVES,
     RESTORES,
 )
+# The journals whose records say together who builds an app, and which application it is.
+OF_AN_APP: Final = (BUILD_MOVES, CREATED, APP_SOURCES)
+# How often those are read, before a copy is given up because an app's move goes on meanwhile.
+READS: Final = 5
 # What `take_over` holds while it runs.
 TAKE_OVER_LOCK: Final = "take-over.lock"
 # What `hold_moves` holds across each read of the moves' records and what it does for them.
@@ -120,7 +128,7 @@ class StateFiles:
         def leave_out(path: Path, mark: str = "") -> None:
             of_an_app = path.parent == self.state / BUILD_MOVES and path.suffix == LOCK_SUFFIX
             if path not in known and not of_an_app:
-                left_out.append(f"{path.relative_to(folder)}{mark}")
+                left_out.append(f"{path.relative_to(self.folder)}{mark}")
 
         try:
             for at, folders, names, descriptor in os.fwalk(folder, onerror=_raised):
@@ -130,19 +138,48 @@ class StateFiles:
                     raise StateFailed(f"one of {', '.join(sorted(inside))} isn't a folder")
                 for name in sorted(set(folders) - inside):
                     leave_out(here / name, "/")
-                folders[:] = sorted(inside)
-                for name in sorted(names):
-                    path = here / name
-                    if not self._goes_in(path) or not stat.S_ISREG(_mode(name, descriptor)):
-                        leave_out(path)
-                        continue
-                    content = _content(path, descriptor, never)
+                folders[:] = sorted(each for each in inside if each not in OF_AN_APP)
+                for path in (here / name for name in sorted(names)):
+                    content = self._taken(path, descriptor, never)
                     if content is None:
                         leave_out(path)
                     else:
                         yield path, content
+                if here == self.state:
+                    yield from self._apps_records(never, left_out)
         except OSError as error:
             raise StateFailed(f"the state can't be read: {type(error).__name__}") from None
+
+    def _taken(self, path: Path, folder: int, never: "_Never") -> bytes | None:
+        """What the file in the open `folder` holds, or None for one that doesn't go in."""
+        if not self._goes_in(path) or not stat.S_ISREG(_mode(path.name, folder)):
+            return None
+        return _content(path, folder, never)
+
+    def _apps_records(self, never: "_Never", left_out: list[str]) -> Iterator[tuple[Path, bytes]]:
+        """The files of `OF_AN_APP`, which belong together though asks and a move go on meanwhile.
+
+        A create writes an app's source before it writes its uuid, and one that made nothing has no
+        uuid to lose. So what was created is read first, and each app with a uuid there has its
+        source after it. A move, and its way back, change both records only between two writes of
+        the move's own, each with its time. So with the moves' records the same before and after, an
+        app whose move is at rest had neither changed. One whose move is under way is finished by
+        the same command, run again, whichever of the two it finds."""
+        for _ in range(READS):
+            left: list[str] = []
+            moves, created, sources = (self._records_in(each, never, left) for each in OF_AN_APP)
+            if self._records_in(BUILD_MOVES, never, []) == moves:
+                left_out += left
+                yield from (moves | created | sources).items()
+                return
+        raise StateFailed("an app's move to the landlord's build went on while it was read")
+
+    def _records_in(self, journal: str, never: "_Never", left_out: list[str]) -> dict[Path, bytes]:
+        """Each file in the journal's folder that goes in; none when there's no folder yet."""
+        folder = self.state / journal
+        if not _mode(str(folder)):
+            return {}
+        return dict(self._walked(folder, never, left_out))
 
     def _journals(self, here: Path, given: Collection[str]) -> set[str]:
         """Those of `given`, names in `here`, that are the journals' folders."""
@@ -197,8 +234,8 @@ def _raised(error: OSError) -> None:
     raise error
 
 
-def _mode(name: str, folder: int) -> int:
-    """The mode of `name` in the open folder, a symlink's own; 0 once it's gone."""
+def _mode(name: str, folder: int | None = None) -> int:
+    """The mode of `name`, in the open `folder` if it's given, a symlink's own; 0 when it's gone."""
     try:
         return os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode
     except FileNotFoundError:

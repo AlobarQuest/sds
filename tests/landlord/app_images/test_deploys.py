@@ -117,6 +117,7 @@ def test_no_container_in_time_is_couldnt_check(built):
 def test_a_deployment_still_under_way_isnt_started_yet(built):
     built.hosting.under_way = True
     assert built.deploy() == 503
+    assert built.hosting.changes == []
 
 
 def test_an_image_that_runs_already_is_started_with_no_build_and_no_restart(built):
