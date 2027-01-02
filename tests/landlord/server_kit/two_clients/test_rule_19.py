@@ -89,7 +89,7 @@ class ServersDocker(FakeDocker):
             # None before the first build, when nothing of the app runs either.
             built = next((i for image, i in self.image_ids.items() if image.endswith(tag)), "")
             self.hosted = {
-                name: Container(
+                "c" * 64: Container(
                     name, {key: uuid}, running=True, id="c" * 64, image_id=built, health=HEALTHY
                 )
                 for name in self.world.server.boxes
