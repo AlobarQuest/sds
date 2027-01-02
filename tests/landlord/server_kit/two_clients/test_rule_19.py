@@ -86,7 +86,8 @@ class ServersDocker(FakeDocker):
         key, _, uuid = label.partition("=")
         if key == APP_LABEL:
             tag = self.world.coolify.resources[uuid]["docker_registry_image_tag"]
-            [built] = [found for image, found in self.image_ids.items() if image.endswith(tag)]
+            # None before the first build, when nothing of the app runs either.
+            built = next((i for image, i in self.image_ids.items() if image.endswith(tag)), "")
             self.hosted = {
                 name: Container(
                     name, {key: uuid}, running=True, id="c" * 64, image_id=built, health=HEALTHY
