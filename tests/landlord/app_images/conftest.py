@@ -16,6 +16,7 @@ from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
 from sds.landlord.app_sources import own_app
 from sds.landlord.coolify_labels import APP_LABEL
 from sds.landlord.created import DATABASE, created_record
+from sds.landlord.docker_moving import HEALTHY
 from sds.landlord.pace import Pace
 from sds.landlord.settings import MigrationSettings
 from sds.landlord.vendors import Container
@@ -79,7 +80,7 @@ class OwnBuilt:
         return own_app(self.launches.journal, "client-a", APP)
 
     def runs(
-        self, image: str, image_id: str | None = None, health: Callable[[], str] = lambda: ""
+        self, image: str, image_id: str | None = None, health: Callable[[], str] = lambda: HEALTHY
     ) -> None:
         """Puts up the app's container from `image`, in place of the one before. Docker says
         `health` of it at each look."""

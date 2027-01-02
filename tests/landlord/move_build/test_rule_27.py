@@ -46,3 +46,21 @@ def test_rule_27_the_old_application_deployed_meanwhile_stops_the_move(moving):
     moving.old_runs_as(image=f"{OLD}:{OTHER_COMMIT}")
     assert moving.move().answer is Answer.FAILED
     assert moving.serving() == [OLD]
+
+
+def test_rule_27_an_image_name_changed_in_the_hosting_is_never_started_with_the_domains(moving):
+    changes = moving.coolify._changes
+
+    def changed_meanwhile(uuid, given):
+        reply = changes(uuid, given)
+        if uuid != OLD and "domains" in given:
+            moving.coolify.apps[uuid]["docker_registry_image_name"] = (
+                "registry.example.test/another"
+            )
+        return reply
+
+    moving.coolify._changes = changed_meanwhile
+    found = moving.move()
+    assert found.answer is Answer.COULDNT_CHECK and "names another image" in found.reason
+    assert [uuid for uuid, _ in moving.coolify.started] == [moving.new]
+    assert moving.serving() == [OLD] and moving.gaps == []

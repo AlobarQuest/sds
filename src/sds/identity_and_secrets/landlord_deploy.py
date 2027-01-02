@@ -44,8 +44,8 @@ DEPLOY_REFUSALS: Final = frozenset(
     {Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH, Refusal.BUILD_FAILED}
 )
 # Seconds: the landlord's most for one build (1800), and an hour, for the commit's copy with every
-# request tried three times (1440), the probe of the build's network (120), its look for the image
-# to run (300), and its reads of GitHub and the hosting.
+# request tried three times (1440), the probe of the build's network (120), its waits for another
+# deployment to end and for the image to run (300 together), and its asks of GitHub and the hosting.
 DEPLOY_TIMEOUT: Final = 5400.0
 
 

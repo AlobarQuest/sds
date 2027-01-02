@@ -131,6 +131,11 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
   backups, and migrations, [each database's last good restore](restore.md#what-the-landlord-keeps-of-a-restore), [each takeover's list](take-over.md#whats-kept), [each move's record](take-over.md#what-the-landlord-holds-for-a-move), [each move's to the landlord's build](move-to-the-landlords-build.md), and [the running release's note](releases.md#the-time-limit). Nothing else does. The log line `left out of the state's copy` names each
   other file or folder it found. No secret goes in: not a dump, not a placed file, and not a file that a
   `credential` line names, wherever it is.
+- **While things change.** Asks go on during a copy. An app that's being created is in the copy with where
+  it's built from, or as a create that's unfinished, or not at all. An app that's being [moved to the
+  landlord's build](move-to-the-landlords-build.md), or back, is in it as it was before or after, or as under
+  way, and then the same command finishes it. If such a move keeps changing its record while it's read, there's no
+  copy, and the next look tries again.
 - **Where.** `landlord-state/<UTC time>.<id>.dump`, a tar, and beside it the same with
   `.manifest.json`: the tar's size and SHA-256, and each file's path, size, and SHA-256.
 - **How long.** Copies older than 30 days are deleted after a good copy, each named in a log line first.

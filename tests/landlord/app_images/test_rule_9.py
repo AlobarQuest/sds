@@ -30,9 +30,22 @@ def test_rule_9_a_version_is_started_once_its_healthy(built):
     assert built.ticks.at > 0
 
 
-def test_rule_9_an_image_nothing_checks_the_health_of_is_started_once_it_runs(built):
-    becomes(built, "")
-    assert built.deploy() == 202
+@pytest.mark.parametrize("says", ["", "none"])
+def test_rule_9_a_version_docker_gives_no_health_for_is_never_started(built, says, capfd):
+    becomes(built, says)
+    assert built.deploy() == 503
+    assert "isn't healthy" in log_lines(capfd.readouterr())[-1]["reason"]
+
+
+@pytest.mark.parametrize("is_off", [True, False])
+def test_rule_9_with_coolifys_check_off_or_unread_nothing_is_changed(built, is_off, capfd):
+    if is_off:
+        built.hosting.health_check = None
+    else:
+        built.hosting.unread = "health_check_enabled"
+    assert built.deploy() == 503
+    assert built.docker.builds == [] and built.hosting.changes == []
+    assert "health_check_enabled" in log_lines(capfd.readouterr())[-1]["reason"]
 
 
 def test_rule_9_asked_again_an_unhealthy_version_isnt_started_or_restarted(built):
@@ -49,3 +62,15 @@ def test_rule_9_a_version_coolify_wont_roll_out_leaves_the_one_before(built):
     built.hosting.starts = lambda app, image: None
     assert built.deploy(OTHER_COMMIT) == 503
     assert built.docker.hosted == before
+
+
+def test_rule_9_a_check_turned_off_during_the_build_starts_nothing(built):
+    build_image = built.docker.build_image
+
+    def turned_off_meanwhile(*given, **limits):
+        build_image(*given, **limits)
+        built.hosting.health_check = None
+
+    built.docker.build_image = turned_off_meanwhile
+    assert built.deploy() == 503
+    assert built.hosting.changes == []

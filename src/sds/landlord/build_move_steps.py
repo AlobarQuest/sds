@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from sds.landlord.app_copies import AppCopy, differing
-from sds.landlord.app_images import deploy_own
+from sds.landlord.app_images import check_its_name, deploy_own
 from sds.landlord.app_standing import commit_in, containers_of
 from sds.landlord.asks import NO_LIMITS
 from sds.landlord.build_moves import BuildMove, with_state, write_build_move
@@ -195,8 +195,9 @@ class BuildMoveSteps:
         self.check_the_stop()
         limits, pace = landlord.migrations, self.steps.pace
         commit, launches = self.move.commit, landlord.launches
+        hosting, place = landlord.hosting, launches.next_place()
         try:
-            deploy_own(launches, landlord.hosting, limits, client, own, repository, commit, pace)
+            deploy_own(launches, hosting, limits, client, own, repository, commit, pace, place)
         except BuildFailed as error:
             raise HeldUp(f"the landlord's build of the app failed: {error}") from None
 
@@ -277,6 +278,7 @@ class BuildMoveSteps:
         if uuid == self.move.old:
             hosting.deploy(uuid, commit)
         else:
+            check_its_name(hosting, self.move.own(uuid))
             hosting.start(uuid)
         self.steps.wait_for_deployments_of(uuid)
         self.steps.pace.until(lambda: self._why_not_up(uuid, serving), SETTLE_SECONDS)

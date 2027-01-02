@@ -1,8 +1,10 @@
 """Rule 27, for an app the landlord builds: a deploy is started only when the app's running
 containers have the id of the image built from the commit it names."""
 
+import pytest
+
 from sds.landlord.vendors import Container
-from tests.landlord.conftest import COMMIT
+from tests.landlord.conftest import COMMIT, OTHER_COMMIT, log_lines
 
 
 def test_rule_27_an_older_container_beside_the_new_one_isnt_started_yet(built):
@@ -32,3 +34,32 @@ def test_rule_27_the_tag_of_the_commit_with_another_image_under_it_is_deployed_a
     built.hosting.changes.clear()
     assert built.deploy() == 202
     assert [change[0] for change in built.hosting.changes] == ["name", "start"]
+
+
+@pytest.mark.parametrize("has_run", [True, False])
+def test_rule_27_another_image_name_in_the_hosting_changes_and_starts_nothing(
+    built, has_run, capfd
+):
+    """Coolify would start whatever it names, with the app's own settings."""
+    if has_run:
+        assert built.deploy() == 202
+    built.hosting.starts = lambda app, image: built.runs(image, "sha256:" + "f" * 64)
+    built.hosting.named[built.own.uuid] = f"registry.example.test/another:{COMMIT}"
+    built.hosting.changes.clear()
+    built.docker.builds.clear()
+    assert built.deploy(OTHER_COMMIT) == 503
+    assert built.docker.builds == [] and built.hosting.changes == []
+    assert "names another image" in log_lines(capfd.readouterr())[-1]["reason"]
+
+
+def test_rule_27_an_image_name_changed_during_the_build_is_never_started(built):
+    build_image, uuid = built.docker.build_image, built.own.uuid
+
+    def changed_meanwhile(*given, **limits):
+        build_image(*given, **limits)
+        built.hosting.named[uuid] = "registry.example.test/another:made-up"
+
+    built.docker.build_image = changed_meanwhile
+    built.hosting.starts = lambda app, image: built.runs(image, "sha256:" + "f" * 64)
+    assert built.deploy() == 503
+    assert ("start", uuid) not in built.hosting.changes

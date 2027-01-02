@@ -8,15 +8,25 @@ run by the hosting, and a few kept to go back to.
 - What needs BuildKit is refused before anything is built or changed (`classic_builder`), as a build
   that failed is, and the log line says why. A Dockerfile that can't be judged is couldn't check.
 - Everything done for one app takes turns, so an ask made while another builds waits, and finds the
-  image. The last commit asked for is the one that's deployed: an ask that waited while another
-  commit was asked for changes nothing, and is couldn't check. So one left waiting by a caller that
-  gave up never puts back what was just replaced.
-- A deploy names the image in the hosting and has it started. It's started only once every running
-  container of the app's has the built image's id and isn't unhealthy or still starting by its
-  health check, and no deployment of it is under way, looked for `RUNS_WITHIN_S` seconds at most;
-  otherwise it's couldn't check (rule 9). Coolify leaves the version before running until the new
-  one passes its check (`coolify`). An image that runs already is started with nothing built or
-  restarted, once it's healthy, and is only named again if the hosting names another.
+  image. The last commit asked for is the one that's deployed. An ask has its place in the order
+  from when it came in, and counts once the checks before its build pass: so one held up in a check,
+  or left waiting by a caller that gave up, never puts back what a newer one deployed, and is
+  couldn't check, and one that's refused there replaces nothing. An earlier commit asked for later
+  is a newer ask, so it's deployed.
+- Before anything is built or changed, the hosting has to name the landlord's own image for the app,
+  whatever its tag, and to have its health check of the app on. Without the first it would start
+  other code with the app's settings, and without the second it wouldn't wait for the new version.
+  Either one otherwise, or unread, is couldn't check, and is for a person to put right (rule 30).
+- A deployment of the app that's under way, whoever asked for it and for whichever commit, is waited
+  for before anything is named or started, and what runs is judged after it. So a start whose reply
+  was lost, or one from before a restart of the landlord, is never asked for twice (rule 21).
+- A deploy then names the image in the hosting, reads the whole name back, and has it started. It's
+  started only once every running container of the app's has the built image's id and is healthy by
+  its health check, and no deployment of it is under way; otherwise it's couldn't check (rule 9).
+  The two waits take `RUNS_WITHIN_S` seconds together at most. Coolify leaves the version before
+  running until the new one passes its check (`coolify`). An image that runs already is started with
+  nothing built or restarted, once it's healthy, and is only named again if the hosting names
+  another of the app's.
 - The reaper keeps each app's newest `KEPT_IMAGES`. It removes an older one only when no container
   uses it, the hosting doesn't name it, and nothing is being done for the app or its client.
 """
@@ -54,14 +64,15 @@ IMAGE_LABEL: Final = f"{LABEL}.app-image"
 BUILT_AT_LABEL: Final = f"{LABEL}.built-at"
 # How many of an app's newest images are kept: the one that runs, and two to go back to.
 KEPT_IMAGES: Final = 3
-# How long a deploy looks for the built image to run.
+# How long a deploy waits in all: for a deployment under way to end, and for the built image to run.
 RUNS_WITHIN_S: Final = 300.0
-# The health of a container that's well, in Docker's word: nothing checks it, or it's healthy.
-WELL: Final = frozenset({"", "none", HEALTHY})
 WHOSE: Final = "an app's"
 NOT_PLAIN: Final = "the commit holds no Dockerfile that's a plain file of text"
 ANOTHER_ASKED: Final = "another commit was asked for since, so this one isn't deployed"
 GONE: Final = "the image isn't there after its build"
+ANOTHER_NAME: Final = "the hosting names another image for the app than the landlord's own"
+NOT_NAMED: Final = "the hosting doesn't name the commit's image after it was named"
+CHECK_OFF: Final = "the app's health check is off in the hosting (health_check_enabled)"
 
 
 def deploy_own(
@@ -73,30 +84,58 @@ def deploy_own(
     repository: Repository,
     commit: str,
     pace: Pace,
+    place: int,
 ) -> None:
     """Has the app run the commit's image, built here if it isn't there, or raises `VendorFailed`:
-    `BuildFailed` for a build that failed or can't be done."""
-    launches.asked_for[own.build] = commit
+    `BuildFailed` for a build that failed or can't be done. `place` is the ask's, from when it came
+    in (`Launches.next_place`)."""
+    _count(launches, own, commit, place)
     with launches.lock(_turns(own)):
         _check_still_asked_for(launches, own, commit)
-        image = own.image(commit)
-        # Read first, so an app that Coolify doesn't run an image for is built and changed by none.
-        named = hosting.app_image(own.uuid)
-        built, runs_already = launches.docker.image_id(image), False
+        _check_the_hosting(hosting, own)
+        built = launches.docker.image_id(own.image(commit))
         if built is None:
             with claimed(launches, own.build, own.client, client, limits):
                 built = _built(launches, limits, own, repository, commit)
-            _check_still_asked_for(launches, own, commit)
-        else:
-            runs_already = _why_not_running(launches.docker, hosting, own, built) is None
-        if not runs_already or named != image:
-            hosting.name_image(own.uuid, commit)
-        if not runs_already:
-            hosting.start(own.uuid)
+        ends = pace.now() + RUNS_WITHIN_S
         try:
-            pace.until(lambda: _why_not_well(launches.docker, hosting, own, built), RUNS_WITHIN_S)
+            pace.until(lambda: _why_under_way(hosting, own), RUNS_WITHIN_S)
+            _check_still_asked_for(launches, own, commit)
+            _name_and_start(launches.docker, hosting, own, commit, built)
+            left = max(ends - pace.now(), 0.0)
+            pace.until(lambda: _why_not_well(launches.docker, hosting, own, built), left)
         except CouldntCheck as error:
             raise VendorFailed(str(error)) from None
+
+
+def check_its_name(hosting: Hosting, own: OwnApp) -> str:
+    """The image the hosting names for the app, tag and all; `VendorFailed` unless it's one of the
+    landlord's own for it, whatever the tag."""
+    named = hosting.app_image(own.uuid)
+    if named.rpartition(":")[0] != own.image_name:
+        raise VendorFailed(ANOTHER_NAME)
+    return named
+
+
+def _check_the_hosting(hosting: Hosting, own: OwnApp) -> str:
+    """The image the hosting names for the app; `VendorFailed` unless a start there would run the
+    landlord's own image, and wait until it's healthy."""
+    named = check_its_name(hosting, own)
+    if hosting.app_setup(own.uuid).health is None:
+        raise VendorFailed(CHECK_OFF)
+    return named
+
+
+def _name_and_start(docker: Docker, hosting: Hosting, own: OwnApp, commit: str, built: str) -> None:
+    """Has the hosting name the commit's image, and start it unless the app runs it already."""
+    image, runs_already = own.image(commit), _why_not_running(docker, own, built) is None
+    # Read again, since a build and a wait can come between, in which a person can change it.
+    if _check_the_hosting(hosting, own) != image or not runs_already:
+        hosting.name_image(own.uuid, commit)
+        if hosting.app_image(own.uuid) != image:
+            raise VendorFailed(NOT_NAMED)
+    if not runs_already:
+        hosting.start(own.uuid)
 
 
 @contextmanager
@@ -124,8 +163,17 @@ def _turns(own: OwnApp) -> str:
     return f"image {own.build}"
 
 
+def _count(launches: Launches, own: OwnApp, commit: str, place: int) -> None:
+    """Makes the ask the app's newest, unless one that came in after it is that already."""
+    with launches.lock(f"newest {own.build}"):
+        newest = launches.asked_for.get(own.build)
+        if newest is None or newest[0] < place:
+            launches.asked_for[own.build] = place, commit
+
+
 def _check_still_asked_for(launches: Launches, own: OwnApp, commit: str) -> None:
-    if launches.asked_for.get(own.build) != commit:
+    newest = launches.asked_for.get(own.build)
+    if newest is None or newest[1] != commit:
         raise VendorFailed(ANOTHER_ASKED)
 
 
@@ -167,13 +215,17 @@ def dockerfile_that_builds(own: OwnApp, context: bytes) -> str:
     raise BuildFailed(judged.reason)
 
 
-def _why_not_running(docker: Docker, hosting: Hosting, own: OwnApp, built: str) -> str | None:
+def _why_not_running(docker: Docker, own: OwnApp, built: str) -> str | None:
     """Why the image of the id `built` isn't what the app runs, or None when it is."""
     running = [each for each in containers_of(docker, own.uuid) if each.running]
     if not running:
         return "the app has no running container"
     if any(each.image_id != built for each in running):
         return "the app runs another image than the one built"
+    return None
+
+
+def _why_under_way(hosting: Hosting, own: OwnApp) -> str | None:
     if hosting.deployments(own.uuid).under_way:
         return "a deployment of the app is still under way"
     return None
@@ -181,12 +233,14 @@ def _why_not_running(docker: Docker, hosting: Hosting, own: OwnApp, built: str) 
 
 def _why_not_well(docker: Docker, hosting: Hosting, own: OwnApp, built: str) -> str | None:
     """Why the app doesn't run the image of the id `built` well, or None when it does. A container
-    that nothing checks the health of is well once it runs."""
+    that gives no health isn't well: the hosting's check gives each one its own."""
+    if why := _why_not_running(docker, own, built):
+        return why
     for each in containers_of(docker, own.uuid):
         found = docker.inspect(each.id) if each.running else None
-        if found is not None and found.health not in WELL:
+        if each.running and (found is None or found.health != HEALTHY):
             return "the app's container isn't healthy"
-    return _why_not_running(docker, hosting, own, built)
+    return _why_under_way(hosting, own)
 
 
 def reap_app_images(launches: Launches, hosting: Hosting) -> list[str]:

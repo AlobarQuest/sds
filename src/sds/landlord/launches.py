@@ -13,6 +13,7 @@ A container is the landlord's own only when its kind's label and its name both s
 """
 
 import hashlib
+import itertools
 import json
 import re
 import threading
@@ -133,13 +134,19 @@ class Launches:
     # Each migration this process is building or running, and each app's image it's building, by its
     # name: its client, and the limits it takes of its share.
     migrating: dict[str, tuple[str, int, int]] = field(default_factory=dict)
-    # The commit each app the landlord builds was last asked to be deployed at, by its build's name.
-    asked_for: dict[str, str] = field(default_factory=dict)
+    # The newest deploy ask of each app the landlord builds, of those whose checks passed, by its
+    # build's name: its place in the order the asks came in, and its commit.
+    asked_for: dict[str, tuple[int, str]] = field(default_factory=dict)
+    _places: Iterator[int] = field(default_factory=itertools.count)
     _locks: dict[str, threading.Lock] = field(default_factory=dict)
     _locks_lock: threading.Lock = field(default_factory=threading.Lock)
     networks_lock: threading.Lock = field(default_factory=threading.Lock)
     # What the last probe found, a start's or the schedule's; none before the first.
     probed: Probed | None = None
+
+    def next_place(self) -> int:
+        """The place of an ask that came in now, after that of each one before it."""
+        return next(self._places)
 
     def lock(self, launch: str) -> threading.Lock:
         """One lock for each launch: the asks on one launch take turns."""

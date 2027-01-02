@@ -19,28 +19,37 @@ how many of those are left, a Change Manager listed by hand among them. It chang
 `POST /v1/deploy` with `{"resource": "<app name>", "commit": "<40 hex>"}`:
 
 1. Refuses an app that isn't the client's, and a commit that isn't on the app's branch.
-2. Answers started, with nothing built or restarted, when the app runs the commit's image already. A
-   setting changed since the app started needs a restart (`POST /v1/restart`).
+2. Reads from Coolify, before it builds or changes anything, that the app names the landlord's own image
+   and that its health check is on. If either isn't so, or can't be read, it's couldn't check.
 3. Uses the commit's image if it's there, from a migration, an earlier ask, or an earlier deploy.
    Otherwise it builds it as a migration's is built (step 4 below), within the same limits and the
    client's share, on a proven network of the build's own, named `app-build-<fingerprint>`. The image
    is `images.invalid/app-<random>:<commit>`, a name no registry answers for, made up at the create, or as its
    move begins, and kept with the app's source, so no other client's Dockerfile can name it.
-4. Names the image in the Coolify app (`PATCH /api/v1/applications/{uuid}`, its
-   `docker_registry_image_tag` and `git_commit_sha`), then starts it
-   (`POST /api/v1/deploy?uuid=...`). Coolify tries to pull the image, fails, and runs the one on the
+4. Waits while a deployment of the app is under way in Coolify, whoever asked for it and for whichever
+   commit, a restart too. Nothing is named or started meanwhile. Then, when the app runs the commit's
+   image already, it isn't restarted: a setting changed since the app started needs a restart
+   (`POST /v1/restart`).
+5. Otherwise reads both of step 2 again, names the image in the Coolify app
+   (`PATCH /api/v1/applications/{uuid}`, its `docker_registry_image_tag` and `git_commit_sha`), reads the
+   whole name back, and starts it (`POST /api/v1/deploy?uuid=...`). Coolify tries to pull the image, fails, and runs the one on the
    server. It starts the new container beside the old one, and stops the old one only once the new one
    passes Coolify's health check. One that doesn't pass is stopped, and the old one goes on.
-5. Answers `202` once the app's running container has the built image's id, its health check doesn't
-   say it's starting or unhealthy, and no deployment is under way, looked for 5 minutes. Otherwise it's
-   couldn't check, and its log line says why.
+6. Answers `202` once the app's running container has the built image's id, Docker says it's healthy,
+   and no deployment is under way. A container that gives no health isn't healthy. The waits of step 4 and
+   of this one take 5 minutes together at most. After that it's couldn't check, and its log line says why.
+
+Asking again after couldn't check is safe: a deployment that's still going, such as one whose start's
+reply was lost, or one from before the landlord was restarted, is waited for, and no second one is started.
 
 **The health check is Coolify's own,** on by the create, as it was for the apps Coolify builds. It asks for `/` on
 the app's port, from inside the container, with `curl` or `wget`, so the image needs one of them, and an answer
 below 400. For an app with no page at `/`, set the health check's path in Coolify to the app's own health address
 before its first deploy. It stands in place of a `HEALTHCHECK` in the Dockerfile. Don't turn it off: Coolify
 then stops the old version without waiting for the new one, since it doesn't read an image's own
-`HEALTHCHECK`.
+`HEALTHCHECK`. With it off, each deploy of the app is couldn't check, with `the app's health check is
+off in the hosting (health_check_enabled)` in the landlord's log, and nothing is built or changed. Turn
+it on in Coolify, and ask again. The create asks for it on, and doesn't read it back, since each deploy does.
 
 A build that failed, or a Dockerfile that needs BuildKit, is refused, `{"refused": "build_failed"}`,
 and nothing in Coolify is changed. For BuildKit the landlord's log says which line uses what
@@ -50,9 +59,13 @@ network is couldn't check, and nothing in Coolify is changed either.
 While an app is moved to the landlord's build, or back, its deploys and migrations are couldn't check until that's done.
 
 Asks for one app take turns. An instance that stopped waiting asks again, and finds the build going or
-the image there. If another commit was asked for meanwhile, the older ask changes nothing, and is
-couldn't check. Don't change the image's name in Coolify: a deploy sets only its tag, so each is couldn't
-check until the name in `<state>/app-sources/` is put back.
+the image there. The newest ask is the one that's deployed, by when each came in, also when an older one
+is held up in a check. Once a newer ask for another commit has passed its checks (step 1), the older
+one changes nothing, and is couldn't check. A newer one that's refused there stops nothing.
+
+Don't change the image's name in Coolify. A deploy sets only its tag, and never starts another image: it's
+couldn't check, with `the hosting names another image for the app than the landlord's own` in the log, until
+a person puts the name in `<state>/app-sources/` back. Find out first who changed it, and why.
 
 If the landlord itself goes back to a release from before this, it can't deploy these apps, and answers
 couldn't check or refused: Coolify doesn't know their repository. They go on running, and deploy again
@@ -180,6 +193,13 @@ test member's app:
 - A deploy of a commit that starts and is unhealthy: couldn't check, and the version before goes on
   answering all through it.
 - The same deploy again: no build and no restart. The commit before: no build, and the app goes back.
+- Coolify gives the image's name back just as the create gave it, and the new tag right after it was named.
+  If it doesn't, every deploy is couldn't check.
+- The app's setup can be read (`GET /api/v1/applications/{uuid}`), its `health_check_enabled` among it, and
+  `docker inspect` gives the container's health as `healthy`. With the check off: couldn't check, and
+  nothing changes.
+- The same deploy while the first one's deployment still goes on, and a deploy during a restart asked for
+  in Coolify: Coolify's list shows the one under way until the old container is gone, and no second start.
 - A migration, then the deploy: one build.
 - After more than 3 deploys: 3 images are left, and the one that runs is among them. Coolify's own
   cleanup leaves what runs.
