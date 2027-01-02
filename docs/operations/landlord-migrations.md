@@ -49,7 +49,9 @@ before its first deploy. It stands in place of a `HEALTHCHECK` in the Dockerfile
 then stops the old version without waiting for the new one, since it doesn't read an image's own
 `HEALTHCHECK`. With it off, each deploy of the app is couldn't check, with `the app's health check is
 off in the hosting (health_check_enabled)` in the landlord's log, and nothing is built or changed. Turn
-it on in Coolify, and ask again. The create asks for it on, and doesn't read it back, since each deploy does.
+it on in Coolify, and ask again. A container that was started while it was off goes on giving no health, and
+a deploy of the commit that it runs doesn't restart it: when the log says `the app's container gives no
+health`, restart the app in Coolify, and ask again. The create asks for it on, and doesn't read it back, since each deploy does.
 
 A build that failed, or a Dockerfile that needs BuildKit, is refused, `{"refused": "build_failed"}`,
 and nothing in Coolify is changed. For BuildKit the landlord's log says which line uses what

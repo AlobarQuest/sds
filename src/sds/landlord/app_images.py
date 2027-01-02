@@ -72,6 +72,11 @@ ANOTHER_ASKED: Final = "another commit was asked for since, so this one isn't de
 GONE: Final = "the image isn't there after its build"
 ANOTHER_NAME: Final = "the hosting names another image for the app than the landlord's own"
 NOT_NAMED: Final = "the hosting doesn't name the commit's image after it was named"
+# What Docker says of a container that nothing checks the health of.
+NO_HEALTH: Final = frozenset({"", "none"})
+UNCHECKED: Final = (
+    "the app's container gives no health, as one started with its health check off: restart the app"
+)
 CHECK_OFF: Final = "the app's health check is off in the hosting (health_check_enabled)"
 
 
@@ -238,6 +243,8 @@ def _why_not_well(docker: Docker, hosting: Hosting, own: OwnApp, built: str) -> 
         return why
     for each in containers_of(docker, own.uuid):
         found = docker.inspect(each.id) if each.running else None
+        if found is not None and found.health in NO_HEALTH:
+            return UNCHECKED
         if each.running and (found is None or found.health != HEALTHY):
             return "the app's container isn't healthy"
     return _why_under_way(hosting, own)

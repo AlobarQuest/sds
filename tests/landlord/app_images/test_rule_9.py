@@ -32,9 +32,10 @@ def test_rule_9_a_version_is_started_once_its_healthy(built):
 
 @pytest.mark.parametrize("says", ["", "none"])
 def test_rule_9_a_version_docker_gives_no_health_for_is_never_started(built, says, capfd):
+    """As one that was started with the check off, before it was turned on."""
     becomes(built, says)
     assert built.deploy() == 503
-    assert "isn't healthy" in log_lines(capfd.readouterr())[-1]["reason"]
+    assert "restart the app" in log_lines(capfd.readouterr())[-1]["reason"]
 
 
 @pytest.mark.parametrize("is_off", [True, False])
